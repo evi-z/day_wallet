@@ -27,9 +27,9 @@
                 <q-btn flat round dense icon="sym_o_more_horiz" class="period-menu">
                     <q-menu>
                         <q-list dense style="min-width: 220px">
-                            <q-item clickable v-close-popup @click="makeTemplate">
+                            <q-item clickable v-close-popup @click="saveAllToCatalog">
                                 <q-item-section avatar><q-icon name="sym_o_bookmark_added" size="18px" /></q-item-section>
-                                <q-item-section>Сделать шаблоном</q-item-section>
+                                <q-item-section>Сохранить статьи в каталог</q-item-section>
                             </q-item>
                             <q-separator />
                             <q-item clickable v-close-popup @click="confirmDelete">
@@ -55,6 +55,7 @@
                     <div class="income-list">
                         <BudgetIncomeBlock v-for="income in period.incomes" :key="income.id" :income="income"
                             :period="period" :accounts="accounts" :ensure-account="ensureAccount"
+                            :catalog="catalog" :save-to-catalog="saveToCatalog"
                             :show-amount="period.incomes.length > 1" :show-totals="period.incomes.length > 1"
                             @remove="removeIncome" />
                     </div>
@@ -112,7 +113,13 @@ import {
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import { createIncome } from 'src/domain/budget/defaults';
-import type { BudgetCategory, BudgetIncome, BudgetSavingsAccount } from 'src/domain/budget/types';
+import type {
+    BudgetCategory,
+    BudgetCategoryDefinition,
+    BudgetIncome,
+    BudgetSavingsAccount,
+    BudgetSubcategory,
+} from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
 const props = defineProps<{
@@ -120,13 +127,15 @@ const props = defineProps<{
     periods: BudgetPeriodDBData[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
+    catalog: BudgetCategoryDefinition[],
+    saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void,
     isLatest?: boolean,
 }>()
 
 const emit = defineEmits<{
     delete: [docId: string],
     changed: [],
-    'make-template': [categories: BudgetCategory[]],
+    'save-to-catalog': [categories: BudgetCategory[]],
 }>()
 
 const $q = useQuasar()
@@ -201,13 +210,13 @@ const removeIncome = (income: BudgetIncome) => {
     if (index !== -1) period.value.incomes.splice(index, 1)
 }
 
-const makeTemplate = () => {
+const saveAllToCatalog = () => {
     $q.dialog({
-        title: 'Сделать шаблоном?',
-        message: 'Новые периоды будут начинаться с этого набора статей и подстатей.',
+        title: 'Сохранить статьи в каталог?',
+        message: 'Локальные статьи и подстатьи периода будут добавлены в каталог. Существующие определения не изменятся.',
         cancel: { label: 'Отмена', flat: true },
-        ok: { label: 'Сохранить шаблон', color: 'primary', flat: true },
-    }).onOk(() => emit('make-template', period.value.categories))
+        ok: { label: 'Сохранить', color: 'primary', flat: true },
+    }).onOk(() => emit('save-to-catalog', period.value.categories))
 }
 
 const confirmDelete = () => {

@@ -73,22 +73,26 @@ export const calcBudgetSummary = (
         summary.freeByPeriod[period._id] = totals.freeTotal
 
         for (const category of period.categories) {
-            let node = categoryMap.get(category.id)
+            // Статьи периода самостоятельны; историческую общность задаёт originId.
+            // Для старых данных originId нет, и id совпадает с определением каталога.
+            const categoryKey = category.originId ?? category.id
+            let node = categoryMap.get(categoryKey)
             if (!node) {
-                node = emptyNode(category.id, category.name, false, true)
-                categoryMap.set(category.id, node)
-                categoryOrder.push(category.id)
-                childMaps.set(category.id, new Map())
+                node = emptyNode(categoryKey, category.name, false, true)
+                categoryMap.set(categoryKey, node)
+                categoryOrder.push(categoryKey)
+                childMaps.set(categoryKey, new Map())
             }
             node.name = category.name
 
             if (category.children.length) {
                 for (const child of category.children) {
-                    const childMap = childMaps.get(category.id)!
-                    let childNode = childMap.get(child.id)
+                    const childKey = child.originId ?? child.id
+                    const childMap = childMaps.get(categoryKey)!
+                    let childNode = childMap.get(childKey)
                     if (!childNode) {
-                        childNode = emptyNode(child.id, child.name, !!child.savingsAccountId, false)
-                        childMap.set(child.id, childNode)
+                        childNode = emptyNode(childKey, child.name, !!child.savingsAccountId, false)
+                        childMap.set(childKey, childNode)
                     }
                     childNode.name = child.name
                     childNode.isSavings = !!child.savingsAccountId

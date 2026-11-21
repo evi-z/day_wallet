@@ -1,7 +1,6 @@
 import { useDatabaseDocumentRef } from './base'
 import app from 'src/services/app'
 import type { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData } from 'src/models/database'
-import type { BudgetCategory } from 'src/domain/budget/types'
 import { createDefaultCategories } from 'src/domain/budget/defaults'
 
 const remoteBinding = () => (app.userDb!.isSyncActive ? app.userDb! : undefined)
@@ -38,18 +37,7 @@ export const useBudgetSettingsRef = () => {
     })
 }
 
-/** Шаблон статей: создаёт стартовый набор при первом использовании */
-export const ensureBudgetTemplate = async (): Promise<BudgetCategory[]> => {
-    const doc = await app.userDb!.fetchBudgetTemplate()
-    if (doc?.categories?.length) return doc.categories
-
-    const categories = createDefaultCategories()
-    if (doc) await app.userDb!.saveBudgetTemplate({ ...doc, categories })
-    else await app.userDb!.createBudgetTemplate(categories)
-    return categories
-}
-
-/** Шаблон статей с автосохранением — для страницы «Структура» */
+/** Каталог постоянных статей с автосохранением — для страницы «Структура» */
 export const useBudgetTemplateRef = () => {
     return useDatabaseDocumentRef<BudgetTemplateDBData>({
         initFn: async () => {

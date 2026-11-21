@@ -187,12 +187,14 @@ test('несколько сберегательных счетов считаю�
     assert.equal(balances['acc-car']!.deltaInPeriod, 700)
 })
 
-test('новая статья из шаблона получает новые id, копия периода сохраняет связь', () => {
+test('статья из каталога получает новый id и хранит originId определения', () => {
     const template = createDefaultCategories()
     const a = createPeriodData({ label: 'Ноябрь 2026', seq: 1, categories: template })
     const b = createPeriodData({ label: 'Декабрь 2026', seq: 2, categories: template })
 
-    assert.deepEqual(b.categories.map(c => c.id), a.categories.map(c => c.id))
+    assert.notDeepEqual(b.categories.map(c => c.id), a.categories.map(c => c.id))
+    assert.deepEqual(b.categories.map(c => c.originId), template.map(c => c.id))
+    assert.deepEqual(a.categories.map(c => c.originId), template.map(c => c.id))
     assert.equal(a.incomes.length, 1)
     assert.equal(a.incomes[0]!.name, 'Зарплата')
 })

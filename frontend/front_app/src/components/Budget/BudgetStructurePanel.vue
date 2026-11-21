@@ -1,15 +1,16 @@
 <template>
     <div class="structure-panel">
         <q-card flat bordered class="structure-card">
-            <q-card-section class="structure-card__title">Шаблон статей</q-card-section>
+            <q-card-section class="structure-card__title">Постоянные статьи</q-card-section>
             <q-separator />
             <q-card-section>
                 <div class="structure-hint">
-                    Новые периоды начинаются с этого набора. Правки здесь не меняют уже созданные
-                    периоды: их статьи редактируются прямо в приходе.
+                    Новые периоды начинаются с отмеченных статей. Правки здесь не меняют уже созданные
+                    периоды: их статьи редактируются прямо в приходе. Архивные статьи скрыты из выбора.
                 </div>
-                <BudgetCategoryRows v-if="templateReady" :categories="templateCategories"
-                    :accounts="accounts" :ensure-account="ensureAccount" :has-allocations="noAllocations" />
+                <BudgetCategoryRows v-if="catalogReady" :categories="catalog" mode="catalog"
+                    :accounts="accounts" :ensure-account="ensureAccount" :has-allocations="noAllocations"
+                    :usage-of="usageOf" />
             </q-card-section>
         </q-card>
 
@@ -57,14 +58,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCategoryRows from './BudgetCategoryRows.vue';
-import { useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
 import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
+import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
 import { formatMoney } from 'src/domain/budget/format';
-import type { BudgetSavingsAccount } from 'src/domain/budget/types';
+import type { BudgetCategoryDefinition, BudgetSavingsAccount } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
 const props = defineProps<{
@@ -72,28 +73,18 @@ const props = defineProps<{
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
     removeAccount: (accountId: string) => void,
+    catalog: BudgetCategoryDefinition[],
+    catalogReady: boolean,
 }>()
 
 const $q = useQuasar()
-const templateRef = useBudgetTemplateRef()
-
-const templateReady = ref(false)
-
-const templateCategories = computed(() => templateRef.value.categories ?? [])
 const noAllocations = () => false
 
 const balances = computed(() => calcAllSavingsBalances(props.periods, props.accounts))
 const balanceOf = (accountId: string) => balances.value[accountId]?.balance ?? 0
 
-onMounted(async () => {
-    try {
-        await templateRef.initFromDB()
-        templateReady.value = true
-    } catch (error) {
-        console.error('Не удалось загрузить шаблон статей:', error)
-        $q.notify({ type: 'negative', message: 'Не удалось загрузить шаблон статей' })
-    }
-})
+const usageOf = (definitionId: string) =>
+    countPeriodsUsingDefinition(props.periods, definitionId, props.catalog)
 
 const addAccount = () => {
     $q.dialog({
@@ -113,7 +104,7 @@ const removeAccount = (account: BudgetSavingsAccount) => {
     if (isSavingsAccountUsed(props.periods, account.id) || isAccountLinked(account.id)) {
         $q.notify({
             type: 'warning',
-            message: 'Счёт используется в периодах или шаблоне. Сначала отвяжите его от статей.',
+            message: 'Счёт используется в периодах или каталоге. Сначала отвяжите его от статей.',
         })
         return
     }
@@ -131,7 +122,7 @@ const isAccountLinked = (accountId: string): boolean => {
     const inPeriods = props.periods.some(period => listLeaves(period.categories)
         .some(leaf => leaf.savingsAccountId === accountId))
     if (inPeriods) return true
-    return listLeaves(templateCategories.value)
+    return listLeaves(props.catalog)
         .some(leaf => leaf.savingsAccountId === accountId)
 }
 </script>

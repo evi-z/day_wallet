@@ -6,20 +6,55 @@
  * Статьи и подстатьи — пользовательские направления, а не банковские операции.
  */
 
-export type BudgetSubcategory = {
+/** Общая часть подстатьи: и в каталоге, и в периоде. */
+export type BudgetSubcategoryBase = {
     id: string
     name: string
     /** Если задан, распределения по подстатье пополняют этот сберегательный счёт */
     savingsAccountId?: string | undefined
 }
 
-export type BudgetCategory = {
+/** Общая часть статьи: и в каталоге, и в периоде. */
+export type BudgetCategoryBase = {
     id: string
     name: string
     /** Если задан, распределения по статье пополняют этот сберегательный счёт */
     savingsAccountId?: string | undefined
+}
+
+/** Структурная статья с детьми: используется общими функциями дерева. */
+export type BudgetCategoryLike = BudgetCategoryBase & {
+    children: BudgetSubcategoryBase[]
+}
+
+/** Постоянная подстатья в каталоге. */
+export type BudgetSubcategoryDefinition = BudgetSubcategoryBase & {
+    archived?: boolean
+}
+
+/** Постоянная статья в каталоге. */
+export type BudgetCategoryDefinition = BudgetCategoryBase & {
+    archived?: boolean
+    /** Предлагать ли статью по умолчанию при создании нового периода */
+    inDefault?: boolean
+    children: BudgetSubcategoryDefinition[]
+}
+
+/** Подстатья внутри конкретного периода. */
+export type BudgetSubcategory = BudgetSubcategoryBase & {
+    /** Определение в каталоге, из которого создана эта подстатья */
+    originId?: string | undefined
+}
+
+/** Статья внутри конкретного периода. Живёт самостоятельно, даже если связана с каталогом. */
+export type BudgetCategory = BudgetCategoryBase & {
+    /** Определение в каталоге, из которого создана эта статья */
+    originId?: string | undefined
     children: BudgetSubcategory[]
 }
+
+export type BudgetCategoryNode = BudgetCategory | BudgetCategoryDefinition
+export type BudgetSubcategoryNode = BudgetSubcategory | BudgetSubcategoryDefinition
 
 export type BudgetIncome = {
     id: string
@@ -53,7 +88,7 @@ export type BudgetSettingsData = {
 }
 
 export type BudgetTemplateData = {
-    categories: BudgetCategory[]
+    categories: BudgetCategoryDefinition[]
 }
 
 /** Лист дерева статей — то, по чему вводится сумма */

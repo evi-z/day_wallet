@@ -30,8 +30,9 @@
                 <div v-if="periods.length" class="budget-list">
                     <BudgetPeriodCard v-for="(doc, index) in periods" :key="doc._id" :doc-id="doc._id"
                         :periods="periods" :accounts="accounts" :ensure-account="ensureAccount"
+                        :catalog="catalog" :save-to-catalog="saveCategoryToCatalog"
                         :is-latest="index === periods.length - 1" @delete="handleDelete"
-                        @changed="scheduleReload" @make-template="handleMakeTemplate" />
+                        @changed="scheduleReload" @save-to-catalog="handleSaveToCatalog" />
                 </div>
             </q-tab-panel>
 
@@ -41,7 +42,8 @@
 
             <q-tab-panel name="structure" class="budget-panel">
                 <BudgetStructurePanel :periods="periods" :accounts="accounts"
-                    :ensure-account="ensureAccount" :remove-account="removeAccount" />
+                    :ensure-account="ensureAccount" :remove-account="removeAccount"
+                    :catalog="catalog" :catalog-ready="catalogReady" />
             </q-tab-panel>
         </q-tab-panels>
 
@@ -58,9 +60,10 @@ import BudgetPeriodDialog from 'src/components/Budget/BudgetPeriodDialog.vue';
 import BudgetSummary from 'src/components/Budget/BudgetSummary.vue';
 import BudgetStructurePanel from 'src/components/Budget/BudgetStructurePanel.vue';
 import app from 'src/services/app';
-import { ensureBudgetTemplate, useBudgetSettingsRef } from 'src/services/database/wrappers/budget';
+import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
 import { createBudgetId, createPeriodData, nextPeriodSeq, suggestNextLabel } from 'src/domain/budget/defaults';
-import type { BudgetCategory } from 'src/domain/budget/types';
+import { promotePeriodCategory, promotePeriodSubcategory } from 'src/domain/budget/catalog';
+import type { BudgetCategory, BudgetSubcategory } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
 const $q = useQuasar()
@@ -70,8 +73,11 @@ const periods = ref<BudgetPeriodDBData[]>([])
 const createOpen = ref(false)
 const tab = ref<'allocations' | 'summary' | 'structure'>('allocations')
 const settingsRef = useBudgetSettingsRef()
+const templateRef = useBudgetTemplateRef()
+const catalogReady = ref(false)
 
 const accounts = computed(() => settingsRef.value.savingsAccounts ?? [])
+const catalog = computed(() => templateRef.value.categories ?? [])
 const suggestedLabel = computed(() => suggestNextLabel(periods.value))
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
@@ -92,13 +98,27 @@ onMounted(async () => {
     try {
         await settingsRef.initFromDB()
         if (!settingsRef.value.savingsAccounts) settingsRef.value.savingsAccounts = []
+    } catch (error) {
+        console.error('Не удалось загрузить настройки бюджетирования:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось загрузить настройки бюджета' })
+    }
+
+    try {
+        await templateRef.initFromDB()
+        if (!templateRef.value.categories) templateRef.value.categories = []
+        catalogReady.value = true
+    } catch (error) {
+        console.error('Не удалось загрузить каталог статей:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось загрузить каталог статей' })
+    }
+
+    try {
         await loadPeriods()
     } catch (error) {
-        console.error('Не удалось загрузить бюджетирование:', error)
+        console.error('Не удалось загрузить периоды бюджета:', error)
         $q.notify({ type: 'negative', message: 'Не удалось загрузить периоды бюджета' })
-    } finally {
-        loading.value = false
     }
+    loading.value = false
 })
 
 onBeforeUnmount(() => {
@@ -126,12 +146,15 @@ const removeAccount = (accountId: string) => {
 }
 
 const handleCreate = async (payload: { label: string, incomeName: string, incomeAmount: number }) => {
+    if (!catalogReady.value) {
+        $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
+        return
+    }
     try {
-        const categories = await ensureBudgetTemplate()
         const data = createPeriodData({
             label: payload.label,
             seq: nextPeriodSeq(periods.value),
-            categories,
+            categories: catalog.value,
             incomeName: payload.incomeName,
             incomeAmount: payload.incomeAmount,
         })
@@ -149,19 +172,52 @@ const handleDelete = async (docId: string) => {
     await loadPeriods()
 }
 
-const handleMakeTemplate = async (categories: BudgetCategory[]) => {
+const handleSaveToCatalog = (categories: BudgetCategory[]) => {
+    if (!catalogReady.value) {
+        $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
+        return
+    }
     try {
-        const snapshot = categories.map(category => ({
-            ...category,
-            children: category.children.map(child => ({ ...child })),
-        }))
-        const template = await app.userDb!.fetchBudgetTemplate()
-        if (template) await app.userDb!.saveBudgetTemplate({ ...template, categories: snapshot })
-        else await app.userDb!.createBudgetTemplate(snapshot)
-        $q.notify({ type: 'positive', message: 'Шаблон обновлён' })
+        let changed = false
+        for (const category of categories) {
+            if (!category.name.trim()) continue
+            const result = promotePeriodCategory(category, catalog.value)
+            changed = changed || result.created
+        }
+        $q.notify({
+            type: 'positive',
+            message: changed
+                ? 'Каталог обновлён. Включать статьи в новые периоды можно в «Структуре».'
+                : 'Все статьи уже есть в каталоге',
+        })
     } catch (error) {
-        console.error('Не удалось сохранить шаблон статей:', error)
-        $q.notify({ type: 'negative', message: 'Не удалось сохранить шаблон' })
+        console.error('Не удалось сохранить статьи в каталог:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось сохранить статьи в каталог' })
+    }
+}
+
+const saveCategoryToCatalog = (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => {
+    if (!catalogReady.value) {
+        $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
+        return
+    }
+    if (!node.name.trim()) {
+        $q.notify({ type: 'warning', message: 'Сначала назовите статью' })
+        return
+    }
+    try {
+        const result = parent
+            ? promotePeriodSubcategory(node as BudgetSubcategory, parent, catalog.value)
+            : promotePeriodCategory(node as BudgetCategory, catalog.value)
+        $q.notify({
+            type: 'positive',
+            message: result.created
+                ? 'Добавлено в каталог. Включать статью в новые периоды можно в «Структуре».'
+                : 'Уже есть в каталоге',
+        })
+    } catch (error) {
+        console.error('Не удалось сохранить статью в каталог:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось сохранить статью в каталог' })
     }
 }
 </script>

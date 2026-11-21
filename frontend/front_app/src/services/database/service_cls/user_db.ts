@@ -1,5 +1,5 @@
 import { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, UserDBDataType } from 'src/models/database'
-import type { BudgetCategory, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
+import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
 import { createBudgetId } from 'src/domain/budget/defaults'
 import { BaseTypeDatabaseService } from './base'
 import { DBWithRemoteSync } from './mixins'
@@ -167,7 +167,7 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
     }
 
     /** Создаёт шаблон статей */
-    async createBudgetTemplate(categories: BudgetCategory[]) {
+    async createBudgetTemplate(categories: BudgetCategoryDefinition[]) {
         const now = new Date().toISOString()
         return this.db.put({
             _id: 'budget_template',

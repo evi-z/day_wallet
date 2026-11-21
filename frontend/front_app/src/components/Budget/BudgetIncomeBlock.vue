@@ -35,7 +35,8 @@
             </div>
 
             <BudgetCategoryRows :categories="period.categories" :accounts="accounts"
-                :ensure-account="ensureAccount" :income="income" :has-allocations="hasAllocations" />
+                :ensure-account="ensureAccount" :income="income" :has-allocations="hasAllocations"
+                :catalog="catalog" :save-to-catalog="saveToCatalog" />
         </div>
     </div>
 </template>
@@ -47,16 +48,26 @@ import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCategoryRows from './BudgetCategoryRows.vue';
 import { calcIncomeTotals, hasLeafAllocations } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
-import type { BudgetIncome, BudgetPeriodData, BudgetSavingsAccount } from 'src/domain/budget/types';
+import type {
+    BudgetCategory,
+    BudgetCategoryDefinition,
+    BudgetIncome,
+    BudgetPeriodData,
+    BudgetSavingsAccount,
+    BudgetSubcategory,
+} from 'src/domain/budget/types';
 
 const props = withDefaults(defineProps<{
     income: BudgetIncome,
     period: BudgetPeriodData,
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
+    catalog?: BudgetCategoryDefinition[],
+    saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void,
     showAmount?: boolean,
     showTotals?: boolean,
 }>(), {
+    catalog: () => [],
     showAmount: true,
     showTotals: true,
 })

@@ -24,6 +24,11 @@ withDefaults(defineProps<Props>(), {
 
 const value = defineModel<number>({ required: true })
 
+const emit = defineEmits<{
+    focus: [],
+    blur: [],
+}>()
+
 const { inputRef, formattedValue, numberValue, setValue } = useCurrencyInput({
     currency: 'RUB',
     locale: 'ru-RU',
@@ -43,8 +48,14 @@ watch(numberValue, (val) => {
     if (val !== value.value) value.value = val
 })
 
-const handleFocus = () => inputRef.value?.select()
-const handleBlur = () => { value.value = numberValue.value ?? 0 }
+const handleFocus = () => {
+    inputRef.value?.select()
+    emit('focus')
+}
+const handleBlur = () => {
+    value.value = numberValue.value ?? 0
+    emit('blur')
+}
 const handleEnter = () => inputRef.value?.blur()
 </script>
 

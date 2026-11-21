@@ -1,4 +1,11 @@
-import type { BudgetCategory, BudgetIncome, BudgetPeriodData } from './types'
+import type {
+    BudgetCategory,
+    BudgetCategoryDefinition,
+    BudgetIncome,
+    BudgetPeriodData,
+    BudgetSubcategory,
+    BudgetSubcategoryDefinition,
+} from './types'
 
 export const createBudgetId = (): string => {
     const cryptoObj = globalThis.crypto as Crypto | undefined
@@ -10,7 +17,7 @@ export const createBudgetId = (): string => {
  * Стартовый набор статей по мотивам личной книги «Финансовый учёт».
  * Это только названия разделов: суммы и подстатьи пользователь задаёт сам.
  */
-export const createDefaultCategories = (): BudgetCategory[] => [
+export const createDefaultCategories = (): BudgetCategoryDefinition[] => [
     'Долги',
     'Жизнь',
     'Дом и шмот',
@@ -22,16 +29,40 @@ export const createDefaultCategories = (): BudgetCategory[] => [
 ].map(name => ({
     id: createBudgetId(),
     name,
+    inDefault: true,
     children: [],
 }))
 
-/** Глубокая копия дерева статей с сохранением id: они связывают периоды. */
-export const cloneCategories = (categories: BudgetCategory[]): BudgetCategory[] => {
-    return categories.map(category => ({
-        ...category,
-        children: category.children.map(child => ({ ...child })),
-    }))
-}
+/** Копия подстатьи каталога в период: новый id, ссылка на определение через originId. */
+export const instantiateSubcategory = (definition: BudgetSubcategoryDefinition): BudgetSubcategory => ({
+    id: createBudgetId(),
+    name: definition.name,
+    originId: definition.id,
+    savingsAccountId: definition.savingsAccountId,
+})
+
+/** Копия статьи каталога в период: новые id у статьи и всех подстатей. */
+export const instantiateCategory = (definition: BudgetCategoryDefinition): BudgetCategory => ({
+    id: createBudgetId(),
+    name: definition.name,
+    originId: definition.id,
+    savingsAccountId: definition.savingsAccountId,
+    children: definition.children
+        .filter(child => child.archived !== true)
+        .map(instantiateSubcategory),
+})
+
+/** Все активные статьи каталога, выбранные явно. */
+export const instantiateCategories = (definitions: BudgetCategoryDefinition[]): BudgetCategory[] =>
+    definitions
+        .filter(definition => definition.archived !== true)
+        .map(instantiateCategory)
+
+/** Статьи для нового периода: активные и включённые в набор по умолчанию. */
+export const instantiateDefaultCategories = (definitions: BudgetCategoryDefinition[]): BudgetCategory[] =>
+    definitions
+        .filter(definition => definition.archived !== true && definition.inDefault !== false)
+        .map(instantiateCategory)
 
 export const createIncome = (name = 'Зарплата', amount = 0): BudgetIncome => ({
     id: createBudgetId(),
@@ -43,14 +74,14 @@ export const createIncome = (name = 'Зарплата', amount = 0): BudgetIncom
 export const createPeriodData = (params: {
     label: string
     seq: number
-    categories: BudgetCategory[]
+    categories: BudgetCategoryDefinition[]
     incomeName?: string
     incomeAmount?: number
 }): BudgetPeriodData => ({
     label: params.label,
     seq: params.seq,
     incomes: [createIncome(params.incomeName || 'Зарплата', params.incomeAmount || 0)],
-    categories: cloneCategories(params.categories),
+    categories: instantiateDefaultCategories(params.categories),
     savingsDeltas: {},
     notes: '',
 })

@@ -1,5 +1,5 @@
 import type {
-    BudgetCategory,
+    BudgetCategoryLike,
     BudgetIncome,
     BudgetLeaf,
     BudgetPeriodData,
@@ -14,7 +14,7 @@ const toNumber = (value: unknown): number => {
 }
 
 /** Все листья дерева статей: подстатья, а при их отсутствии — сама статья. */
-export const listLeaves = (categories: BudgetCategory[]): BudgetLeaf[] => {
+export const listLeaves = (categories: BudgetCategoryLike[]): BudgetLeaf[] => {
     const leaves: BudgetLeaf[] = []
     for (const category of categories) {
         if (category.children.length) {
