@@ -9,7 +9,17 @@
         <div v-for="category in visibleCategories" :key="category.id" class="group">
             <div class="cat-row cat-row--category">
                 <div class="cat-name-wrap">
-                    <q-input v-model="category.name" dense borderless class="cat-name" placeholder="Статья" />
+                    <q-input v-if="editingId === category.id" v-model="draftName" dense borderless autofocus
+                        class="cat-name cat-name-edit" placeholder="Статья"
+                        @blur="commitEditing(category)" @keyup.enter="commitEditing(category)"
+                        @keyup.esc="cancelEditing" />
+                    <button v-else type="button" class="cat-name-button"
+                        :aria-label="`Переименовать: ${category.name || 'статья'}`"
+                        @click.stop="startEditing(category)">
+                        <span>{{ category.name || 'Статья' }}</span>
+                        <q-icon name="sym_o_edit" size="12px" class="cat-edit-icon" />
+                        <q-tooltip>Переименовать</q-tooltip>
+                    </button>
                     <q-icon v-if="category.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
                     <q-icon v-if="linkState(category) === 'linked'" name="sym_o_link" size="14px" class="cat-link">
                         <q-tooltip>Связана с каталогом</q-tooltip>
@@ -18,6 +28,7 @@
                         class="cat-link cat-link--missing">
                         <q-tooltip>Определение в каталоге удалено</q-tooltip>
                     </q-icon>
+                    <span class="cat-leader" />
                 </div>
 
                 <MoneyInput v-if="!category.children.length" :model-value="amountOf(category.id)"
@@ -73,7 +84,17 @@
 
             <div v-for="child in visibleChildren(category)" :key="child.id" class="cat-row cat-row--sub">
                 <div class="cat-name-wrap">
-                    <q-input v-model="child.name" dense borderless class="cat-name" placeholder="Подстатья" />
+                    <q-input v-if="editingId === child.id" v-model="draftName" dense borderless autofocus
+                        class="cat-name cat-name-edit" placeholder="Подстатья"
+                        @blur="commitEditing(child)" @keyup.enter="commitEditing(child)"
+                        @keyup.esc="cancelEditing" />
+                    <button v-else type="button" class="cat-name-button"
+                        :aria-label="`Переименовать: ${child.name || 'подстатья'}`"
+                        @click.stop="startEditing(child)">
+                        <span>{{ child.name || 'Подстатья' }}</span>
+                        <q-icon name="sym_o_edit" size="12px" class="cat-edit-icon" />
+                        <q-tooltip>Переименовать</q-tooltip>
+                    </button>
                     <q-icon v-if="child.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
                     <q-icon v-if="childLinkState(category, child) === 'linked'" name="sym_o_link" size="13px"
                         class="cat-link">
@@ -83,6 +104,7 @@
                         size="13px" class="cat-link cat-link--missing">
                         <q-tooltip>Определение в каталоге удалено</q-tooltip>
                     </q-icon>
+                    <span class="cat-leader" />
                 </div>
 
                 <MoneyInput :model-value="amountOf(child.id)" dense outlined class="cat-amount budget-field"
@@ -184,6 +206,24 @@ const props = defineProps<{
 const $q = useQuasar()
 const catalogOpen = ref(false)
 const catalogDefinitions = computed(() => props.catalog ?? [])
+const editingId = ref<string>()
+const draftName = ref('')
+
+const startEditing = (node: BudgetCategory | BudgetSubcategory) => {
+    editingId.value = node.id
+    draftName.value = node.name
+}
+
+const commitEditing = (node: BudgetCategory | BudgetSubcategory) => {
+    if (editingId.value !== node.id) return
+    const name = draftName.value.trim()
+    if (name) node.name = name
+    editingId.value = undefined
+}
+
+const cancelEditing = () => {
+    editingId.value = undefined
+}
 
 const amountOf = (leafId: string) => props.income.allocations?.[leafId] ?? 0
 
@@ -410,6 +450,53 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     min-width: 0;
 }
 
+.cat-name-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #1f2937;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: text;
+}
+
+.cat-name-button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cat-edit-icon {
+    flex: 0 0 auto;
+    color: #9ca3af;
+    opacity: 0.28;
+    transition: opacity 0.15s ease;
+}
+
+.cat-name-button:hover .cat-edit-icon,
+.cat-name-button:focus-visible .cat-edit-icon {
+    opacity: 1;
+}
+
+.cat-leader {
+    flex: 1 1 auto;
+    min-width: 16px;
+    margin: 0 6px;
+    border-bottom: 1px dotted #d5dbe3;
+}
+
+.cat-name-edit {
+    flex: 0 1 auto;
+    width: min(100%, 360px);
+    max-width: 360px;
+}
+
 .cat-savings {
     flex: 0 0 auto;
     color: #0f766e;
@@ -434,6 +521,11 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 }
 
 .cat-row--sub .cat-name :deep(input) {
+    color: #4b5563;
+    font-size: 12.5px;
+}
+
+.cat-row--sub .cat-name-button {
     color: #4b5563;
     font-size: 12.5px;
 }
@@ -491,6 +583,10 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     .cat-row {
         grid-template-columns: minmax(0, 1fr) 104px 24px;
         gap: 6px;
+    }
+
+    .cat-edit-icon {
+        opacity: 0.45;
     }
 }
 </style>

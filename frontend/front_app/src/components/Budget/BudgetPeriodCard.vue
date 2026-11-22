@@ -5,28 +5,29 @@
         </div>
 
         <template v-else>
-            <div class="period-head">
+            <div class="period-head" @click="toggleCollapsed">
                 <q-btn flat round dense size="sm" class="period-toggle"
                     :icon="collapsed ? 'sym_o_expand_more' : 'sym_o_expand_less'"
-                    :aria-label="collapsed ? 'Развернуть период' : 'Свернуть период'" @click="toggleCollapsed" />
+                    :aria-label="collapsed ? 'Развернуть период' : 'Свернуть период'"
+                    @click.stop="toggleCollapsed" />
 
-                <q-input v-model="period.label" dense borderless class="period-label"
-                    placeholder="Название периода" />
+                <span class="period-title">{{ period.label || 'Период' }}</span>
 
                 <div class="period-chips">
-                    <span v-if="period.incomes.length === 1" class="period-income-label">Доход</span>
-                    <MoneyInput v-if="period.incomes.length === 1" v-model="period.incomes[0]!.amount"
-                        class="period-income budget-field" dense outlined />
-                    <span v-else class="chip chip--muted">Доход {{ formatMoney(totals.incomeTotal) }}</span>
+                    <span class="chip chip--muted">Доход {{ formatMoney(totals.incomeTotal) }}</span>
                     <span class="chip chip--muted">Распределено {{ formatMoney(totals.allocatedTotal) }}</span>
                     <span class="chip" :class="totals.freeTotal < 0 ? 'chip--negative' : 'chip--positive'">
                         Свободно {{ formatMoney(totals.freeTotal) }}
                     </span>
                 </div>
 
-                <q-btn flat round dense icon="sym_o_more_horiz" class="period-menu">
+                <q-btn flat round dense icon="sym_o_more_horiz" class="period-menu" @click.stop>
                     <q-menu>
                         <q-list dense style="min-width: 220px">
+                            <q-item clickable v-close-popup @click="renamePeriod">
+                                <q-item-section avatar><q-icon name="sym_o_edit" size="18px" /></q-item-section>
+                                <q-item-section>Переименовать период</q-item-section>
+                            </q-item>
                             <q-item clickable v-close-popup @click="saveAllToCatalog">
                                 <q-item-section avatar><q-icon name="sym_o_bookmark_added" size="18px" /></q-item-section>
                                 <q-item-section>Сохранить статьи в каталог</q-item-section>
@@ -56,7 +57,7 @@
                         <BudgetIncomeBlock v-for="income in period.incomes" :key="income.id" :income="income"
                             :period="period" :accounts="accounts" :ensure-account="ensureAccount"
                             :catalog="catalog" :save-to-catalog="saveCategory"
-                            :show-amount="period.incomes.length > 1" :show-totals="period.incomes.length > 1"
+                            :can-remove="period.incomes.length > 1"
                             @remove="removeIncome" />
                     </div>
                     <template v-if="accounts.length">
@@ -264,8 +265,25 @@ const addIncome = () => {
 }
 
 const removeIncome = (income: BudgetIncome) => {
+    if (period.value.incomes.length <= 1) return
     const index = period.value.incomes.findIndex(item => item.id === income.id)
     if (index !== -1) period.value.incomes.splice(index, 1)
+}
+
+const renamePeriod = () => {
+    $q.dialog({
+        title: 'Название периода',
+        prompt: {
+            model: period.value.label,
+            type: 'text',
+            isValid: value => !!String(value).trim(),
+        },
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Сохранить', color: 'primary', flat: true },
+        persistent: true,
+    }).onOk((label: string) => {
+        period.value.label = String(label).trim()
+    })
 }
 
 const saveAllToCatalog = () => {
@@ -303,27 +321,22 @@ const confirmDelete = () => {
     align-items: center;
     gap: 6px 10px;
     padding: 6px 10px 6px 8px;
+    cursor: pointer;
 }
 
 .period-toggle {
     color: #6b7280;
 }
 
-.period-label {
+.period-title {
     flex: 0 1 auto;
     min-width: 140px;
+    overflow: hidden;
     font-size: 15px;
     font-weight: 600;
-}
-
-.period-label :deep(.q-field__control) {
-    height: 30px;
-    min-height: 30px;
-}
-
-.period-label :deep(input) {
-    font-size: 14px;
-    font-weight: 600;
+    color: #1f2937;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .period-chips {
@@ -332,28 +345,6 @@ const confirmDelete = () => {
     align-items: center;
     gap: 4px;
     margin-left: auto;
-}
-
-.period-income {
-    flex: 0 0 132px;
-    width: 132px;
-    margin-right: 4px;
-}
-
-.period-income :deep(.q-field__control) {
-    height: 30px;
-    min-height: 30px;
-}
-
-.period-income :deep(.q-field__marginal) {
-    height: 30px;
-}
-
-.period-income-label {
-    color: #9ca3af;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
 }
 
 .chip {
@@ -532,7 +523,7 @@ const confirmDelete = () => {
         padding: 6px 10px 10px;
     }
 
-    .period-label {
+    .period-title {
         flex: 1 1 150px;
     }
 

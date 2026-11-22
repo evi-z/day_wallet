@@ -5,23 +5,27 @@
                 :icon="expanded ? 'sym_o_expand_less' : 'sym_o_expand_more'"
                 :aria-label="expanded ? 'Свернуть приход' : 'Раскрыть приход'" @click.stop="expanded = !expanded" />
 
-            <q-input v-model="income.name" dense borderless class="income-name" placeholder="Название прихода"
-                @click.stop />
+            <span class="income-title" :title="income.name">{{ income.name || 'Приход' }}</span>
 
-            <div v-if="showTotals" class="income-chips">
+            <div class="income-chips">
                 <span class="chip chip--muted">Распределено {{ formatMoney(totals.allocated) }}</span>
                 <span class="chip" :class="totals.free < 0 ? 'chip--negative' : 'chip--positive'">
                     Свободно {{ formatMoney(totals.free) }}
                 </span>
             </div>
 
-            <MoneyInput v-if="showAmount" v-model="income.amount" class="income-amount budget-field" dense outlined
+            <MoneyInput v-model="income.amount" class="income-amount budget-field" dense outlined
                 @click.stop />
 
             <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="income-menu" @click.stop>
                 <q-menu>
                     <q-list dense style="min-width: 190px">
-                        <q-item clickable v-close-popup @click="confirmRemove">
+                        <q-item clickable v-close-popup @click="renameIncome">
+                            <q-item-section avatar><q-icon name="sym_o_edit" size="18px" /></q-item-section>
+                            <q-item-section>Переименовать приход</q-item-section>
+                        </q-item>
+                        <q-item v-if="canRemove" clickable v-close-popup @click="confirmRemove">
+                            <q-item-section avatar><q-icon name="sym_o_delete" size="18px" color="negative" /></q-item-section>
                             <q-item-section>Удалить приход</q-item-section>
                         </q-item>
                     </q-list>
@@ -65,12 +69,10 @@ const props = withDefaults(defineProps<{
     ensureAccount: (name: string) => string,
     catalog?: BudgetCategoryDefinition[],
     saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
-    showAmount?: boolean,
-    showTotals?: boolean,
+    canRemove?: boolean,
 }>(), {
     catalog: () => [],
-    showAmount: true,
-    showTotals: true,
+    canRemove: true,
 })
 
 const emit = defineEmits<{
@@ -85,6 +87,22 @@ const { state: expanded } = usePersistentBoolean({
 
 const totals = computed(() => calcIncomeTotals(props.period, props.income))
 const hasAllocations = (leafId: string) => hasLeafAllocations(props.period, leafId)
+
+const renameIncome = () => {
+    $q.dialog({
+        title: 'Название прихода',
+        prompt: {
+            model: props.income.name,
+            type: 'text',
+            isValid: value => !!String(value).trim(),
+        },
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Сохранить', color: 'primary', flat: true },
+        persistent: true,
+    }).onOk((name: string) => {
+        props.income.name = String(name).trim()
+    })
+}
 
 const confirmRemove = () => {
     $q.dialog({
@@ -125,20 +143,15 @@ const confirmRemove = () => {
     color: #6b7280;
 }
 
-.income-name {
+.income-title {
     flex: 1 1 auto;
     min-width: 90px;
+    overflow: hidden;
     font-size: 13px;
     font-weight: 600;
-}
-
-.income-name :deep(.q-field__control) {
-    height: 30px;
-    min-height: 30px;
-}
-
-.income-name :deep(input) {
-    font-size: 13px;
+    color: #1f2937;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .income-amount {
@@ -211,7 +224,7 @@ const confirmRemove = () => {
         flex-wrap: wrap;
     }
 
-    .income-name {
+    .income-title {
         flex: 1 1 120px;
     }
 
