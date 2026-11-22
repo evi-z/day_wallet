@@ -1,15 +1,29 @@
 <template>
     <div class="structure-panel">
         <q-card flat bordered class="structure-card">
-            <q-card-section class="structure-card__title">Постоянные статьи</q-card-section>
+            <q-card-section class="structure-card__title structure-title-row">
+                <span class="col">Постоянные статьи</span>
+                <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm"
+                    class="archive-visibility"
+                    :icon="showArchived ? 'sym_o_visibility_off' : 'sym_o_visibility'"
+                    :aria-label="showArchived ? 'Скрыть архивные статьи' : 'Показать архивные статьи'"
+                    @click="showArchived = !showArchived">
+                    <q-tooltip>
+                        {{ showArchived ? 'Скрыть архивные' : `Показать архивные (${archivedCount})` }}
+                    </q-tooltip>
+                </q-btn>
+                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Статья"
+                    @click="addCatalogCategory" />
+            </q-card-section>
             <q-separator />
             <q-card-section>
                 <div class="structure-hint">
                     Новые периоды начинаются с отмеченных статей. Правки здесь не меняют уже созданные
-                    периоды: их статьи редактируются прямо в приходе. Архивные статьи скрыты из выбора.
+                    периоды: их статьи редактируются прямо в приходе. Архивные скрыты, глазик в заголовке
+                    показывает их.
                 </div>
                 <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
-                    :ensure-account="ensureAccount" :usage-of="usageOf" />
+                    :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived" />
             </q-card-section>
         </q-card>
 
@@ -34,8 +48,11 @@
                     </div>
 
                     <div v-for="account in accounts" :key="account.id" class="account-row">
-                        <q-input v-model="account.name" dense borderless class="account-name"
-                            placeholder="Название счёта" />
+                        <div class="account-name-wrap">
+                            <q-input v-model="account.name" dense borderless class="account-name"
+                                placeholder="Название счёта" />
+                            <span class="account-leader" />
+                        </div>
                         <div class="account-field">
                             <span class="account-label">начальный остаток</span>
                             <MoneyInput v-model="account.initialBalance" dense outlined
@@ -63,7 +80,9 @@ import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
+import { createBudgetId } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
+import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
 import type { BudgetCategoryDefinition, BudgetSavingsAccount } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -77,11 +96,24 @@ const props = defineProps<{
 }>()
 
 const $q = useQuasar()
+const { state: showArchived } = usePersistentBoolean({
+    key: () => budgetStateKey('structure', 'show-archived'),
+    defaultValue: () => false,
+})
 const balances = computed(() => calcAllSavingsBalances(props.periods, props.accounts))
 const balanceOf = (accountId: string) => balances.value[accountId]?.balance ?? 0
 
 const usageOf = (definitionId: string) =>
     countPeriodsUsingDefinition(props.periods, definitionId, props.catalog)
+
+const archivedCount = computed(() => props.catalog.reduce((total, definition) =>
+    total
+    + (definition.archived === true ? 1 : 0)
+    + definition.children.filter(child => child.archived === true).length, 0))
+
+const addCatalogCategory = () => {
+    props.catalog.push({ id: createBudgetId(), name: '', inDefault: true, children: [] })
+}
 
 const addAccount = () => {
     $q.dialog({
@@ -147,6 +179,11 @@ const isAccountLinked = (accountId: string): boolean => {
 .structure-title-row {
     display: flex;
     align-items: center;
+    gap: 4px;
+}
+
+.archive-visibility {
+    color: #6b7280;
 }
 
 .structure-hint {
@@ -162,10 +199,10 @@ const isAccountLinked = (accountId: string): boolean => {
 
 .account-row {
     display: grid;
-    grid-template-columns: 260px 170px 120px 32px;
-    gap: 14px;
+    grid-template-columns: minmax(220px, 1fr) 128px 120px 32px;
+    gap: 12px;
     align-items: center;
-    justify-content: start;
+    justify-content: stretch;
     padding: 5px 0;
     border-bottom: 1px solid #f1f5f9;
 }
@@ -184,8 +221,23 @@ const isAccountLinked = (accountId: string): boolean => {
     text-align: right;
 }
 
+.account-name-wrap {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
 .account-name {
+    flex: 0 0 auto;
+    width: min(240px, 100%);
     font-size: 13px;
+}
+
+.account-leader {
+    flex: 1 1 auto;
+    min-width: 16px;
+    margin-left: 8px;
+    border-bottom: 1px dotted #d5dbe3;
 }
 
 .account-balance {
@@ -198,6 +250,7 @@ const isAccountLinked = (accountId: string): boolean => {
 
 .account-money {
     width: 100%;
+    max-width: 128px;
 }
 
 .account-field {
@@ -228,9 +281,18 @@ const isAccountLinked = (accountId: string): boolean => {
         display: none;
     }
 
-    .account-name {
+    .account-name-wrap {
         grid-column: 1 / 2;
         grid-row: 1;
+    }
+
+    .account-name {
+        width: 100%;
+        max-width: none;
+    }
+
+    .account-leader {
+        display: none;
     }
 
     .account-field {

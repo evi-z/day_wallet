@@ -1,6 +1,6 @@
 <template>
     <div class="rows rows--catalog">
-        <div v-for="category in categories" :key="category.id" class="group"
+        <div v-for="category in visibleCategories" :key="category.id" class="group"
             :class="{ 'group--archived': isArchived(category) }">
             <div class="cat-row cat-row--category">
                 <div class="cat-name-wrap">
@@ -46,7 +46,7 @@
                 </q-btn>
             </div>
 
-            <div v-for="child in category.children" :key="child.id" class="cat-row cat-row--sub"
+            <div v-for="child in visibleChildren(category)" :key="child.id" class="cat-row cat-row--sub"
                 :class="{ 'cat-row--archived': isArchived(child) }">
                 <div class="cat-name-wrap">
                     <q-input v-model="child.name" dense borderless class="cat-name" placeholder="Подстатья" />
@@ -76,12 +76,14 @@
             </div>
         </div>
 
-        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить статью"
-            class="rows-add" @click="addCategory" />
+        <div v-if="!visibleCategories.length" class="catalog-empty">
+            {{ categories.length ? 'Все статьи в архиве.' : 'Постоянных статей пока нет.' }}
+        </div>
     </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useQuasar } from 'quasar';
 import BudgetSavingsMenuItems from './BudgetSavingsMenuItems.vue';
 import { createBudgetId } from 'src/domain/budget/defaults';
@@ -91,12 +93,15 @@ import type {
     BudgetSubcategoryDefinition,
 } from 'src/domain/budget/types';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     categories: BudgetCategoryDefinition[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
     usageOf?: (definitionId: string) => number,
-}>()
+    showArchived?: boolean,
+}>(), {
+    showArchived: false,
+})
 
 const $q = useQuasar()
 
@@ -105,9 +110,10 @@ const isArchived = (node: BudgetCategoryDefinition | BudgetSubcategoryDefinition
 
 const isCategoryDefault = (category: BudgetCategoryDefinition) => category.inDefault !== false
 
-const addCategory = () => {
-    props.categories.push({ id: createBudgetId(), name: '', inDefault: true, children: [] })
-}
+const visibleCategories = computed(() => props.categories
+    .filter(category => props.showArchived || category.archived !== true))
+const visibleChildren = (category: BudgetCategoryDefinition) => category.children
+    .filter(child => props.showArchived || child.archived !== true)
 
 const addChild = (category: BudgetCategoryDefinition) => {
     category.savingsAccountId = undefined
@@ -265,9 +271,10 @@ const removeChild = (category: BudgetCategoryDefinition, child: BudgetSubcategor
     color: #9ca3af;
 }
 
-.rows-add {
-    align-self: flex-start;
-    margin-top: 2px;
+.catalog-empty {
+    padding: 6px;
+    color: #6b7280;
+    font-size: 12px;
 }
 
 @media (max-width: 599px) {
