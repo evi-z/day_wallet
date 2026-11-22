@@ -357,6 +357,7 @@ const confirmDelete = () => {
 
 .period-date {
     flex: 0 0 auto;
+    margin-left: auto;
     color: #6b7280;
     font-size: 11px;
 }
@@ -366,7 +367,7 @@ const confirmDelete = () => {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    margin-left: auto;
+    margin-left: 0;
 }
 
 .chip {
@@ -552,6 +553,10 @@ const confirmDelete = () => {
     .period-chips {
         order: 5;
         width: 100%;
+        margin-left: 0;
+    }
+
+    .period-date {
         margin-left: 0;
     }
 
