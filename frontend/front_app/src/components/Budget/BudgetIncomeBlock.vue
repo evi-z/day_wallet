@@ -17,7 +17,10 @@
             <MoneyInput v-model="income.amount" class="income-amount budget-field" dense outlined
                 @click.stop />
 
-            <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="income-menu" @click.stop>
+            <ReorderControls v-if="reorderMode" :can-up="canMoveUp" :can-down="canMoveDown"
+                @up="emit('move', -1)" @down="emit('move', 1)" />
+            <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="income-menu"
+                @click.stop>
                 <q-menu>
                     <q-list dense style="min-width: 190px">
                         <q-item clickable v-close-popup @click="renameIncome">
@@ -40,7 +43,7 @@
 
             <BudgetPeriodRows :categories="period.categories" :accounts="accounts"
                 :ensure-account="ensureAccount" :income="income" :has-allocations="hasAllocations"
-                :catalog="catalog" :save-to-catalog="saveToCatalog" />
+                :catalog="catalog" :save-to-catalog="saveToCatalog" :reorder-mode="reorderMode" />
         </div>
     </div>
 </template>
@@ -50,6 +53,7 @@ import { computed } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetPeriodRows from './BudgetPeriodRows.vue';
+import ReorderControls from './ReorderControls.vue';
 import { calcIncomeTotals, hasLeafAllocations } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
@@ -70,13 +74,20 @@ const props = withDefaults(defineProps<{
     catalog?: BudgetCategoryDefinition[],
     saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
     canRemove?: boolean,
+    reorderMode?: boolean,
+    canMoveUp?: boolean,
+    canMoveDown?: boolean,
 }>(), {
     catalog: () => [],
     canRemove: true,
+    reorderMode: false,
+    canMoveUp: false,
+    canMoveDown: false,
 })
 
 const emit = defineEmits<{
     remove: [income: BudgetIncome],
+    move: [delta: number],
 }>()
 
 const $q = useQuasar()

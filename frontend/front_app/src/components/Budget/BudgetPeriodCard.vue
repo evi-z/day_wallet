@@ -57,16 +57,28 @@
                 <div class="period-body">
                     <div class="section-head">
                         <div class="section-label">Приходы</div>
-                        <q-btn flat round dense size="sm" icon="sym_o_add" class="section-add"
-                            aria-label="Добавить приход" @click="addIncome">
-                            <q-tooltip>Добавить приход</q-tooltip>
-                        </q-btn>
+                        <div class="section-actions">
+                            <q-btn v-if="period.incomes.length > 1 || period.categories.length > 1"
+                                flat dense no-caps size="sm"
+                                :icon="reorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
+                                :label="reorderMode ? 'Готово' : 'Порядок'"
+                                @click="reorderMode = !reorderMode">
+                                <q-tooltip>Порядок приходов и статей</q-tooltip>
+                            </q-btn>
+                            <q-btn flat round dense size="sm" icon="sym_o_add" class="section-add"
+                                aria-label="Добавить приход" @click="addIncome">
+                                <q-tooltip>Добавить приход</q-tooltip>
+                            </q-btn>
+                        </div>
                     </div>
                     <div class="income-list">
-                        <BudgetIncomeBlock v-for="income in period.incomes" :key="income.id" :income="income"
+                        <BudgetIncomeBlock v-for="(income, index) in period.incomes" :key="income.id" :income="income"
                             :period="period" :accounts="accounts" :ensure-account="ensureAccount"
                             :catalog="catalog" :save-to-catalog="saveCategory"
                             :can-remove="period.incomes.length > 1"
+                            :reorder-mode="reorderMode"
+                            :can-move-up="index > 0" :can-move-down="index < period.incomes.length - 1"
+                            @move="delta => moveIncome(income, delta)"
                             @remove="removeIncome" />
                     </div>
                     <template v-if="accounts.length">
@@ -144,6 +156,7 @@ import {
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import { formatPeriodDate, isIsoDate, suggestPeriodLabel } from 'src/domain/budget/periods';
+import { moveById } from 'src/domain/budget/order';
 import { createIncome } from 'src/domain/budget/defaults';
 import {
     budgetStateKey,
@@ -182,6 +195,7 @@ const emit = defineEmits<{
 const $q = useQuasar()
 const periodRef = useBudgetPeriodRef(props.docId)
 const ready = ref(false)
+const reorderMode = ref(false)
 
 const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentBoolean({
     key: () => budgetStateKey('period', props.docId, 'collapsed'),
@@ -284,6 +298,10 @@ const removeIncome = (income: BudgetIncome) => {
     if (period.value.incomes.length <= 1) return
     const index = period.value.incomes.findIndex(item => item.id === income.id)
     if (index !== -1) period.value.incomes.splice(index, 1)
+}
+
+const moveIncome = (income: BudgetIncome, delta: number) => {
+    moveById(period.value.incomes, income.id, delta)
 }
 
 const renamePeriod = () => {
@@ -430,6 +448,12 @@ const confirmDelete = () => {
 
 .section-add {
     color: #4b5563;
+}
+
+.section-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
 }
 
 .section-head--savings {

@@ -36,7 +36,10 @@
                     @focus="focusedLeafId = category.id" @blur="focusedLeafId = undefined" />
                 <div v-else class="cat-total">{{ formatMoney(categoryTotal(category.id)) }}</div>
 
-                <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
+                <ReorderControls v-if="reorderMode" :can-up="canMoveCategory(category, -1)"
+                    :can-down="canMoveCategory(category, 1)"
+                    @up="moveCategory(category, -1)" @down="moveCategory(category, 1)" />
+                <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
                     aria-label="Действия со статьёй">
                     <q-menu>
                         <q-list dense style="min-width: 250px">
@@ -109,7 +112,10 @@
                     @update:model-value="value => setAmount(child.id, value)"
                     @focus="focusedLeafId = child.id" @blur="focusedLeafId = undefined" />
 
-                <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
+                <ReorderControls v-if="reorderMode" :can-up="canMoveChild(category, child, -1)"
+                    :can-down="canMoveChild(category, child, 1)"
+                    @up="moveChild(category, child, -1)" @down="moveChild(category, child, 1)" />
+                <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
                     aria-label="Действия с подстатьёй">
                     <q-menu>
                         <q-list dense style="min-width: 240px">
@@ -139,10 +145,12 @@
         <div class="rows-footer">
             <q-btn v-if="showEmpty || hiddenCount > 0" flat dense no-caps size="sm" color="primary"
                 class="rows-toggle"
-                :label="showEmpty ? 'Скрыть пустые статьи' : `Показать пустые статьи (${hiddenCount})`"
+                :label="showEmpty ? 'Скрыть пустые' : `Показать пустые (${hiddenCount})`"
                 @click="toggleShowEmpty" />
 
-            <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить статью"
+            <q-space />
+
+            <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить"
                 class="rows-add">
                 <q-menu>
                     <q-list dense style="min-width: 220px">
@@ -173,7 +181,9 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogPicker from './BudgetCatalogPicker.vue';
 import BudgetSavingsMenuItems from './BudgetSavingsMenuItems.vue';
+import ReorderControls from './ReorderControls.vue';
 import { useBudgetCategoryVisibility } from './useBudgetCategoryVisibility';
+import { moveVisibleById } from 'src/domain/budget/order';
 import { listLeaves } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import {
@@ -196,7 +206,7 @@ import type {
     BudgetSubcategoryDefinition,
 } from 'src/domain/budget/types';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     categories: BudgetCategory[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
@@ -204,7 +214,10 @@ const props = defineProps<{
     hasAllocations: (leafId: string) => boolean,
     catalog: BudgetCategoryDefinition[],
     saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
-}>()
+    reorderMode?: boolean,
+}>(), {
+    reorderMode: false,
+})
 
 const $q = useQuasar()
 const catalogOpen = ref(false)
@@ -241,6 +254,28 @@ const updateEditWidth = async () => {
 watch([editingId, draftName], () => {
     if (editingId.value) void updateEditWidth()
 })
+
+const visibleCategoryIds = computed(() => visibleCategories.value.map(category => category.id))
+
+const canMoveCategory = (category: BudgetCategory, delta: number) => {
+    const index = visibleCategoryIds.value.indexOf(category.id)
+    return index >= 0 && index + delta >= 0 && index + delta < visibleCategoryIds.value.length
+}
+
+const moveCategory = (category: BudgetCategory, delta: number) => {
+    moveVisibleById(props.categories, visibleCategoryIds.value, category.id, delta)
+}
+
+const canMoveChild = (category: BudgetCategory, child: BudgetSubcategory, delta: number) => {
+    const ids = visibleChildren(category).map(item => item.id)
+    const index = ids.indexOf(child.id)
+    return index >= 0 && index + delta >= 0 && index + delta < ids.length
+}
+
+const moveChild = (category: BudgetCategory, child: BudgetSubcategory, delta: number) => {
+    const ids = visibleChildren(category).map(item => item.id)
+    moveVisibleById(category.children, ids, child.id, delta)
+}
 
 const amountOf = (leafId: string) => props.income.allocations?.[leafId] ?? 0
 
@@ -597,7 +632,7 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 }
 
 .rows-add {
-    margin-left: auto;
+    margin-left: 0;
 }
 
 .rows-toggle {

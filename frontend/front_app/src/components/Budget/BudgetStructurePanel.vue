@@ -12,6 +12,10 @@
                         {{ showArchived ? 'Скрыть архивные' : `Показать архивные (${archivedCount})` }}
                     </q-tooltip>
                 </q-btn>
+                <q-btn v-if="catalog.length > 1" flat dense no-caps size="sm"
+                    :icon="catalogReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
+                    :label="catalogReorderMode ? 'Готово' : 'Порядок'"
+                    @click="catalogReorderMode = !catalogReorderMode" />
                 <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Статья"
                     @click="addCatalogCategory" />
             </q-card-section>
@@ -23,13 +27,18 @@
                     показывает их.
                 </div>
                 <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
-                    :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived" />
+                    :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived"
+                    :reorder-mode="catalogReorderMode" />
             </q-card-section>
         </q-card>
 
         <q-card flat bordered class="structure-card">
             <q-card-section class="structure-card__title structure-title-row">
                 <span class="col">Сберегательные счета</span>
+                <q-btn v-if="accounts.length > 1" flat dense no-caps size="sm"
+                    :icon="savingsReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
+                    :label="savingsReorderMode ? 'Готово' : 'Порядок'"
+                    @click="savingsReorderMode = !savingsReorderMode" />
                 <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Счёт"
                     @click="addAccount" />
             </q-card-section>
@@ -47,7 +56,7 @@
                         <span />
                     </div>
 
-                    <div v-for="account in accounts" :key="account.id" class="account-row">
+                    <div v-for="(account, index) in accounts" :key="account.id" class="account-row">
                         <div class="account-name-wrap">
                             <q-input v-model="account.name" dense borderless class="account-name"
                                 placeholder="Название счёта" />
@@ -62,7 +71,10 @@
                             <span class="account-label">сейчас</span>
                             <span class="account-balance">{{ formatMoney(balanceOf(account.id)) }}</span>
                         </div>
-                        <q-btn flat round dense size="sm" icon="sym_o_delete" class="account-delete"
+                        <ReorderControls v-if="savingsReorderMode" :can-up="index > 0"
+                            :can-down="index < accounts.length - 1"
+                            @up="moveAccount(account, -1)" @down="moveAccount(account, 1)" />
+                        <q-btn v-else flat round dense size="sm" icon="sym_o_delete" class="account-delete"
                             @click="removeAccount(account)">
                             <q-tooltip>Удалить счёт</q-tooltip>
                         </q-btn>
@@ -74,14 +86,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
+import ReorderControls from './ReorderControls.vue';
 import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
 import { createBudgetId } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
+import { moveById } from 'src/domain/budget/order';
 import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
 import type { BudgetCategoryDefinition, BudgetSavingsAccount } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
@@ -100,6 +114,8 @@ const { state: showArchived } = usePersistentBoolean({
     key: () => budgetStateKey('structure', 'show-archived'),
     defaultValue: () => false,
 })
+const catalogReorderMode = ref(false)
+const savingsReorderMode = ref(false)
 const balances = computed(() => calcAllSavingsBalances(props.periods, props.accounts))
 const balanceOf = (accountId: string) => balances.value[accountId]?.balance ?? 0
 
@@ -113,6 +129,10 @@ const archivedCount = computed(() => props.catalog.reduce((total, definition) =>
 
 const addCatalogCategory = () => {
     props.catalog.push({ id: createBudgetId(), name: '', inDefault: true, children: [] })
+}
+
+const moveAccount = (account: BudgetSavingsAccount, delta: number) => {
+    moveById(props.accounts, account.id, delta)
 }
 
 const addAccount = () => {
@@ -251,6 +271,19 @@ const isAccountLinked = (accountId: string): boolean => {
 .account-money {
     width: 100%;
     max-width: 128px;
+}
+
+.account-money :deep(.q-field__control) {
+    height: 30px;
+    min-height: 30px;
+}
+
+.account-money :deep(.q-field__marginal) {
+    height: 30px;
+}
+
+.account-money :deep(input) {
+    font-size: 12.5px;
 }
 
 .account-field {
