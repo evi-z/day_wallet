@@ -14,7 +14,6 @@ const account: BudgetSavingsAccount = {
 const makePeriod = (id: string, seq: number, label: string, overrides: Partial<BudgetPeriodData> = {}): BudgetPeriodData & { _id: string } => ({
     _id: id,
     label,
-    seq,
     incomes: [],
     categories: [
         { id: 'cat-life', name: 'Жизнь', children: [] },
@@ -27,6 +26,7 @@ const makePeriod = (id: string, seq: number, label: string, overrides: Partial<B
     savingsDeltas: {},
     notes: '',
     ...overrides,
+    date: overrides.date ?? `2026-${String(seq + 9).padStart(2, '0')}-15`,
 })
 
 test('сводка раскладывает распределения по периодам и считает итог', () => {

@@ -66,8 +66,10 @@ export type BudgetIncome = {
 
 export type BudgetPeriodData = {
     label: string
-    /** Порядок периодов; точные даты для бюджета не обязательны */
-    seq: number
+    /** Дата периода: задаёт порядок и приблизительный месяц. Формат YYYY-MM-DD */
+    date: string
+    /** Устаревший порядковый номер; нужен только для чтения старых документов */
+    seq?: number
     incomes: BudgetIncome[]
     categories: BudgetCategory[]
     /** Фактические дополнительные пополнения сбережений: accountId → рубли */

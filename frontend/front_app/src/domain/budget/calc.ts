@@ -5,6 +5,7 @@ import type {
     BudgetPeriodData,
     BudgetSavingsAccount,
 } from './types'
+import { sortBudgetPeriods } from './periods.ts'
 
 export const roundMoney = (value: number): number => Math.round(value * 100) / 100
 
@@ -164,7 +165,7 @@ export const listActiveSavingsAccountIds = (period: BudgetPeriodData): Set<strin
 export type BudgetSavingsHistoryEntry = {
     periodId: string
     label: string
-    seq: number
+    date: string
     allocated: number
     delta: number
     balance: number
@@ -180,14 +181,14 @@ export type BudgetSavingsBalance = {
 
 /**
  * Остаток сберегательного счёта: начальный остаток плюс распределения
- * из приходов и ручные фактические пополнения. Периоды применяются по seq.
+ * из приходов и ручные фактические пополнения. Периоды применяются по дате.
  */
 export const calcSavingsBalance = (
     periods: Array<BudgetPeriodData & { _id?: string }>,
     account: BudgetSavingsAccount,
     currentPeriod?: BudgetPeriodData & { _id?: string },
 ): BudgetSavingsBalance => {
-    const ordered = [...periods].sort((a, b) => a.seq - b.seq)
+    const ordered = sortBudgetPeriods(periods)
     const history: BudgetSavingsHistoryEntry[] = []
     let balance = roundMoney(toNumber(account.initialBalance))
 
@@ -199,7 +200,7 @@ export const calcSavingsBalance = (
         history.push({
             periodId: period._id ?? '',
             label: period.label,
-            seq: period.seq,
+            date: period.date,
             allocated,
             delta,
             balance,
@@ -233,12 +234,10 @@ export const calcSavingsBalanceUpTo = (
     account: BudgetSavingsAccount,
     periodId: string,
 ): number => {
-    const target = periods.find(period => period._id === periodId)
-    if (!target) return calcSavingsBalance(periods, account).balance
-    return calcSavingsBalance(
-        periods.filter(period => period.seq <= target.seq),
-        account,
-    ).balance
+    const ordered = sortBudgetPeriods(periods)
+    const index = ordered.findIndex(period => period._id === periodId)
+    if (index === -1) return calcSavingsBalance(ordered, account).balance
+    return calcSavingsBalance(ordered.slice(0, index + 1), account).balance
 }
 
 /** Проверяет, есть ли по листу распределения хотя бы в одном приходе. */

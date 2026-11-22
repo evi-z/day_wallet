@@ -9,12 +9,19 @@
             </q-bar>
 
             <q-card-section class="q-gutter-y-md">
-                <q-input v-model="form.label" outlined dense label="Название периода"
-                    placeholder="Например, Ноябрь 2026" :error="!!error" :error-message="error"
-                    @update:model-value="error = ''" />
+                <div class="create-row">
+                    <q-input v-model="form.label" outlined dense label="Название периода"
+                        placeholder="Например, Ноябрь 2026" :error="!!labelError"
+                        :error-message="labelError" class="create-label"
+                        @update:model-value="labelError = ''" />
+                    <q-input v-model="form.date" type="date" outlined dense label="Дата периода"
+                        :error="!!dateError" :error-message="dateError" class="create-date"
+                        @update:model-value="dateError = ''" />
+                </div>
 
                 <div class="create-hint" :class="{ 'create-hint--warning': defaultCount === 0 }">
-                    Точные даты не нужны: период — это бакет для приходов и распределений.
+                    Дата задаёт порядок периодов; точный день можно выбрать примерно. Период —
+                    это бакет для приходов и распределений.
                     <template v-if="defaultCount > 0">
                         В новый период попадут статьи из набора постоянных статей: {{ defaultCount }}.
                         Их можно изменить позже.
@@ -45,10 +52,12 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
+import { isIsoDate, suggestPeriodLabel } from 'src/domain/budget/periods';
 
 const props = withDefaults(defineProps<{
     modelValue: boolean,
     suggestedLabel: string,
+    suggestedDate: string,
     defaultCount: number,
     submitting?: boolean,
 }>(), {
@@ -57,10 +66,12 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     'update:modelValue': [value: boolean],
-    create: [payload: { label: string, incomeName: string, incomeAmount: number }],
+    create: [payload: { label: string, date: string, incomeName: string, incomeAmount: number }],
 }>()
 
-const error = ref('')
+const labelError = ref('')
+const dateError = ref('')
+const initialSuggestedLabel = ref('')
 
 const open = computed({
     get: () => props.modelValue,
@@ -69,6 +80,7 @@ const open = computed({
 
 const form = reactive({
     label: '',
+    date: '',
     incomeName: 'Зарплата',
     incomeAmount: 0,
 })
@@ -76,10 +88,20 @@ const form = reactive({
 watch(() => props.modelValue, (isOpen) => {
     if (!isOpen) return
     form.label = props.suggestedLabel
+    initialSuggestedLabel.value = props.suggestedLabel
+    form.date = props.suggestedDate
     form.incomeName = 'Зарплата'
     form.incomeAmount = 0
-    error.value = ''
+    labelError.value = ''
+    dateError.value = ''
 }, { immediate: true })
+
+watch(() => form.date, date => {
+    if (!isIsoDate(date)) return
+    if (form.label !== initialSuggestedLabel.value) return
+    form.label = suggestPeriodLabel(date)
+    initialSuggestedLabel.value = form.label
+})
 
 const close = () => { open.value = false }
 
@@ -88,13 +110,14 @@ const submit = () => {
     ;(document.activeElement as HTMLElement | null)?.blur()
 
     const label = form.label.trim()
-    if (!label) {
-        error.value = 'Укажите название периода'
-        return
-    }
+    const date = form.date.trim()
+    labelError.value = label ? '' : 'Укажите название периода'
+    dateError.value = isIsoDate(date) ? '' : 'Укажите дату периода'
+    if (labelError.value || dateError.value) return
 
     emit('create', {
         label,
+        date,
         incomeName: form.incomeName.trim() || 'Приход',
         incomeAmount: Number(form.incomeAmount) || 0,
     })
@@ -128,6 +151,15 @@ const submit = () => {
     gap: 8px;
 }
 
+.create-label {
+    flex: 1 1 auto;
+}
+
+.create-date {
+    flex: 0 0 160px;
+    width: 160px;
+}
+
 .create-income-name {
     flex: 1 1 auto;
 }
@@ -145,6 +177,17 @@ const submit = () => {
     .create-income-amount {
         width: auto;
         flex: 1 1 auto;
+    }
+}
+
+@media (max-width: 599px) {
+    .create-row {
+        flex-wrap: wrap;
+    }
+
+    .create-date {
+        flex: 1 1 100%;
+        width: 100%;
     }
 }
 </style>

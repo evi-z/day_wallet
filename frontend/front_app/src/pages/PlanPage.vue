@@ -49,7 +49,8 @@
         </q-tab-panels>
 
         <BudgetPeriodDialog v-model="createOpen" :suggested-label="suggestedLabel"
-            :default-count="defaultCategoryCount" :submitting="creating" @create="handleCreate" />
+            :suggested-date="suggestedDate" :default-count="defaultCategoryCount"
+            :submitting="creating" @create="handleCreate" />
     </q-page>
 </template>
 
@@ -64,7 +65,8 @@ import BudgetStructurePanel from 'src/components/Budget/BudgetStructurePanel.vue
 import { budgetStateKey, usePersistentString } from 'src/components/Budget/useBudgetPageState';
 import app from 'src/services/app';
 import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
-import { createBudgetId, createPeriodData, nextPeriodSeq, suggestNextLabel } from 'src/domain/budget/defaults';
+import { createBudgetId, createPeriodData, suggestNextLabel } from 'src/domain/budget/defaults';
+import { assignPeriodDates, sortBudgetPeriods, suggestNextPeriodDate } from 'src/domain/budget/periods';
 import {
     findSameNameCategory,
     findSameNameChild,
@@ -96,11 +98,36 @@ const catalog = computed(() => templateRef.value.categories ?? [])
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)
 const suggestedLabel = computed(() => suggestNextLabel(periods.value))
+const suggestedDate = computed(() => suggestNextPeriodDate(periods.value))
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
 
+const savePeriodWithRetry = async (doc: BudgetPeriodDBData) => {
+    let current = doc
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+            await app.userDb!.saveBudgetPeriod(current)
+            return
+        } catch (error) {
+            if ((error as { status?: number } | null)?.status !== 409) throw error
+            const fresh = await app.userDb!.getByIdOrNull<BudgetPeriodDBData>(doc._id)
+            if (!fresh) return
+            current = { ...current, _rev: fresh._rev }
+        }
+    }
+}
+
 const loadPeriods = async () => {
-    periods.value = await app.userDb!.fetchBudgetPeriods()
+    const fetched = await app.userDb!.fetchBudgetPeriods()
+    const { periods: normalized, changed } = assignPeriodDates(fetched)
+    if (changed.length) {
+        try {
+            await Promise.all(changed.map(savePeriodWithRetry))
+        } catch (error) {
+            console.error('Не удалось сохранить даты периодов:', error)
+        }
+    }
+    periods.value = sortBudgetPeriods(normalized)
 }
 
 const scheduleReload = () => {
@@ -176,7 +203,7 @@ const removeAccount = (accountId: string) => {
     settingsRef.value.savingsAccounts = accountsList.filter(account => account.id !== accountId)
 }
 
-const handleCreate = async (payload: { label: string, incomeName: string, incomeAmount: number }) => {
+const handleCreate = async (payload: { label: string, date: string, incomeName: string, incomeAmount: number }) => {
     if (!catalogReady.value) {
         $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
         return
@@ -185,7 +212,7 @@ const handleCreate = async (payload: { label: string, incomeName: string, income
     try {
         const data = createPeriodData({
             label: payload.label,
-            seq: nextPeriodSeq(periods.value),
+            date: payload.date,
             categories: catalog.value,
             incomeName: payload.incomeName,
             incomeAmount: payload.incomeAmount,

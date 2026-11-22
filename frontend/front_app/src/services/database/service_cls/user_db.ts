@@ -1,5 +1,6 @@
 import { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
+import { sortBudgetPeriods } from 'src/domain/budget/periods'
 import { createBudgetId } from 'src/domain/budget/defaults'
 import { BaseTypeDatabaseService } from './base'
 import { DBWithRemoteSync } from './mixins'
@@ -97,10 +98,10 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
 
     /** Получает все периоды бюджетирования в порядке следования */
     async fetchBudgetPeriods() {
-        // Сортировка в памяти: pouchdb-find требует готового индекса по seq,
+        // Сортировка в памяти: pouchdb-find требует готового индекса,
         // а порядок периодов — предметное правило приложения, а не запроса.
         const docs = await this._findByType<BudgetPeriodDBData>(UserDBDataType.budget_period)
-        return docs.sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0))
+        return sortBudgetPeriods(docs)
     }
 
     /** Создаёт новый финансовый период бюджетирования */

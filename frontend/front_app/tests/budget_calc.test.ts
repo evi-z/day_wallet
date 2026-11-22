@@ -23,7 +23,6 @@ const account: BudgetSavingsAccount = {
 
 const period = (overrides: Partial<BudgetPeriodData> = {}): BudgetPeriodData => ({
     label: 'Ноябрь 2026',
-    seq: 1,
     incomes: [],
     categories: [
         {
@@ -41,6 +40,7 @@ const period = (overrides: Partial<BudgetPeriodData> = {}): BudgetPeriodData => 
     savingsDeltas: {},
     notes: '',
     ...overrides,
+    date: overrides.date ?? '2026-11-15',
 })
 
 test('листья дерева: подстатья, а без них — сама статья', () => {
@@ -140,16 +140,16 @@ test('дельта не меняет свободный остаток и рас
     assert.equal(totals.byCategory['cat-savings'], undefined)
 })
 
-test('остаток сбережений накапливается по периодам в порядке seq', () => {
+test('остаток сбережений накапливается по периодам в порядке дат', () => {
     const first = period({
         label: 'Октябрь 2026',
-        seq: 1,
+        date: '2026-10-15',
         incomes: [{ id: 'inc-a', name: 'Зарплата', amount: 100000, allocations: { 'sub-pillow': 10000 } }],
         savingsDeltas: { 'acc-pillow': 500 },
     })
     const second = period({
         label: 'Ноябрь 2026',
-        seq: 2,
+        date: '2026-11-15',
         incomes: [{ id: 'inc-b', name: 'Зарплата', amount: 100000, allocations: { 'sub-pillow': 5000 } }],
         savingsDeltas: { 'acc-pillow': 250 },
     })
@@ -161,19 +161,19 @@ test('остаток сбережений накапливается по пер
 })
 
 test('период без пополнений не попадает в историю сбережений', () => {
-    const first = period({ seq: 1 })
-    const second = period({ seq: 2, label: 'Декабрь 2026' })
+    const first = period({ date: '2026-11-15' })
+    const second = period({ date: '2026-12-15', label: 'Декабрь 2026' })
     assert.deepEqual(calcSavingsBalance([first, second], account).history, [])
 })
 
 test('остаток сбережений на конец выбранного периода', () => {
     const first = { ...period({
-        seq: 1,
+        date: '2026-10-15',
         incomes: [{ id: 'i1', name: 'Зарплата', amount: 100000, allocations: { 'sub-pillow': 10000 } }],
         savingsDeltas: { 'acc-pillow': 500 },
     }), _id: 'p1' }
     const second = { ...period({
-        seq: 2,
+        date: '2026-12-15',
         label: 'Декабрь 2026',
         incomes: [{ id: 'i2', name: 'Зарплата', amount: 100000, allocations: { 'sub-pillow': 5000 } }],
     }), _id: 'p2' }
@@ -218,8 +218,8 @@ test('несколько сберегательных счетов считаю�
 
 test('статья из каталога получает новый id и хранит originId определения', () => {
     const template = createDefaultCategories()
-    const a = createPeriodData({ label: 'Ноябрь 2026', seq: 1, categories: template })
-    const b = createPeriodData({ label: 'Декабрь 2026', seq: 2, categories: template })
+    const a = createPeriodData({ label: 'Ноябрь 2026', date: '2026-11-15', categories: template })
+    const b = createPeriodData({ label: 'Декабрь 2026', date: '2026-12-15', categories: template })
 
     assert.notDeepEqual(b.categories.map(c => c.id), a.categories.map(c => c.id))
     assert.deepEqual(b.categories.map(c => c.originId), template.map(c => c.id))

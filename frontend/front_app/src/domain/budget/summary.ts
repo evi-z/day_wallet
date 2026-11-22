@@ -1,4 +1,5 @@
 import { calcPeriodTotals, calcSavingsAllocatedInPeriod, calcSavingsBalance, calcSavingsDeltaInPeriod, listLeaves } from './calc.ts'
+import { sortBudgetPeriods } from './periods.ts'
 import type { BudgetPeriodData, BudgetSavingsAccount } from './types'
 
 export type BudgetSummaryNode = {
@@ -50,7 +51,7 @@ export const calcBudgetSummary = (
     periods: Array<BudgetPeriodData & { _id: string }>,
     accounts: BudgetSavingsAccount[],
 ): BudgetSummary => {
-    const ordered = [...periods].sort((a, b) => a.seq - b.seq)
+    const ordered = sortBudgetPeriods(periods)
     const summary: BudgetSummary = {
         periodIds: ordered.map(period => period._id),
         periodLabels: ordered.map(period => period.label),

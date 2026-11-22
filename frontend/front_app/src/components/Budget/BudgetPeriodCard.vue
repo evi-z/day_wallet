@@ -13,6 +13,15 @@
 
                 <span class="period-title">{{ period.label || 'Период' }}</span>
 
+                <q-btn flat dense no-caps size="sm" class="period-date" @click.stop>
+                    <q-icon name="sym_o_calendar_today" size="14px" class="q-mr-xs" />
+                    {{ formatPeriodDate(period.date) || 'Дата' }}
+                    <q-menu>
+                        <q-date :model-value="period.date" mask="YYYY-MM-DD" minimal
+                            @update:model-value="setPeriodDate" />
+                    </q-menu>
+                </q-btn>
+
                 <div class="period-chips">
                     <span class="chip chip--muted">Доход {{ formatMoney(totals.incomeTotal) }}</span>
                     <span class="chip chip--muted">Распределено {{ formatMoney(totals.allocatedTotal) }}</span>
@@ -134,6 +143,7 @@ import {
     listActiveSavingsAccountIds,
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
+import { formatPeriodDate, isIsoDate, suggestPeriodLabel } from 'src/domain/budget/periods';
 import { createIncome } from 'src/domain/budget/defaults';
 import {
     budgetStateKey,
@@ -213,6 +223,12 @@ const savings = computed(() => {
 })
 
 const deltaOf = (accountId: string) => calcSavingsDeltaInPeriod(period.value, accountId)
+
+const setPeriodDate = (value: string) => {
+    const labelWasAuto = period.value.label === suggestPeriodLabel(period.value.date)
+    period.value.date = value
+    if (labelWasAuto && isIsoDate(value)) period.value.label = suggestPeriodLabel(value)
+}
 
 const setDelta = (accountId: string, value: number) => {
     if (!period.value.savingsDeltas) period.value.savingsDeltas = {}
@@ -337,6 +353,12 @@ const confirmDelete = () => {
     color: #1f2937;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.period-date {
+    flex: 0 0 auto;
+    color: #6b7280;
+    font-size: 11px;
 }
 
 .period-chips {

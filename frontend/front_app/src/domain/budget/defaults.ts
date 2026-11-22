@@ -73,23 +73,18 @@ export const createIncome = (name = 'Зарплата', amount = 0): BudgetIncom
 
 export const createPeriodData = (params: {
     label: string
-    seq: number
+    date: string
     categories: BudgetCategoryDefinition[]
     incomeName?: string
     incomeAmount?: number
 }): BudgetPeriodData => ({
     label: params.label,
-    seq: params.seq,
+    date: params.date,
     incomes: [createIncome(params.incomeName || 'Зарплата', params.incomeAmount || 0)],
     categories: instantiateDefaultCategories(params.categories),
     savingsDeltas: {},
     notes: '',
 })
-
-export const nextPeriodSeq = (periods: Array<{ seq?: number }>): number => {
-    const max = periods.reduce((acc, period) => Math.max(acc, Number(period.seq) || 0), 0)
-    return max + 1
-}
 
 /** Следующее название периода: если предыдущий — месяц, предлагаем следующий месяц. */
 export const suggestNextLabel = (periods: Array<{ label?: string }>): string => {

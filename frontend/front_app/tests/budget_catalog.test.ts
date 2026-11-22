@@ -22,7 +22,7 @@ const period = (
 ): BudgetPeriodData & { _id: string } => ({
     _id: id,
     label: `Период ${seq}`,
-    seq,
+    date: `2026-${String(seq + 9).padStart(2, '0')}-15`,
     incomes: [{ id: `income-${id}`, name: 'Доход', amount: 100000, allocations }],
     categories,
     savingsDeltas: {},
