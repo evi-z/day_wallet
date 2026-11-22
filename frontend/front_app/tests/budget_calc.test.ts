@@ -8,6 +8,7 @@ import {
     calcSavingsBalance,
     calcSavingsBalanceUpTo,
     hasLeafAllocations,
+    listActiveSavingsAccountIds,
     listLeaves,
 } from '../src/domain/budget/calc.ts'
 import { createDefaultCategories, createPeriodData, suggestNextLabel } from '../src/domain/budget/defaults.ts'
@@ -68,6 +69,34 @@ test('распределение принадлежит приходу, итог
     assert.equal(totals.byLeaf['cat-life'], 37000)
     assert.equal(totals.byCategory['cat-debts'], 24000)
     assert.equal(totals.byCategory['cat-life'], 37000)
+})
+
+test('активные счета периода: распределения и ручные пополнения', () => {
+    const p = period({
+        incomes: [{
+            id: 'inc-1',
+            name: 'Зарплата',
+            amount: 1000,
+            allocations: { 'sub-pillow': 100, 'cat-life': 50 },
+        }],
+        savingsDeltas: { 'acc-car': 700 },
+    })
+
+    assert.deepEqual([...listActiveSavingsAccountIds(p)].sort(), ['acc-car', 'acc-pillow'])
+})
+
+test('нулевые распределения и пополнения не делают счёт активным', () => {
+    const p = period({
+        incomes: [{
+            id: 'inc-1',
+            name: 'Зарплата',
+            amount: 1000,
+            allocations: { 'sub-pillow': 0 },
+        }],
+        savingsDeltas: { 'acc-pillow': 0 },
+    })
+
+    assert.equal(listActiveSavingsAccountIds(p).size, 0)
 })
 
 test('суммы по удалённым статьям не прячутся', () => {

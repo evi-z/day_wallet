@@ -60,34 +60,54 @@
                             @remove="removeIncome" />
                     </div>
                     <template v-if="accounts.length">
-                        <div class="section-label section-label--savings">Сбережения</div>
-                        <div class="savings-line savings-line--head">
-                            <span>Счёт</span>
-                            <span class="savings-head__metric">из приходов</span>
-                            <span class="savings-head__metric">доп. пополнение</span>
-                            <span class="savings-head__metric">остаток</span>
-                            <span />
+                        <div class="section-head section-head--savings">
+                            <div class="section-label">Сбережения</div>
+                            <q-btn v-if="inactiveSavingsCount > 0 || showAllSavings" flat round dense size="sm"
+                                class="savings-visibility"
+                                :icon="showAllSavings ? 'sym_o_visibility_off' : 'sym_o_visibility'"
+                                :aria-label="showAllSavings ? 'Скрыть неиспользуемые счета' : 'Показать все счета'"
+                                @click="toggleShowAllSavings">
+                                <q-tooltip>
+                                    {{ showAllSavings
+                                        ? 'Скрыть неиспользуемые счета'
+                                        : `Показать все счета (${inactiveSavingsCount})` }}
+                                </q-tooltip>
+                            </q-btn>
                         </div>
-                        <div v-for="account in accounts" :key="account.id" class="savings-line">
-                            <div class="savings-line__name">
-                                <q-icon name="sym_o_savings" size="15px" class="savings-line__icon" />
-                                <span>{{ account.name }}</span>
-                                <span class="savings-line__leader" />
+                        <template v-if="visibleAccounts.length">
+                            <div class="savings-line savings-line--head">
+                                <span>Счёт</span>
+                                <span class="savings-head__metric">из приходов</span>
+                                <span class="savings-head__metric">доп. пополнение</span>
+                                <span class="savings-head__metric">остаток</span>
+                                <span />
                             </div>
-                            <div class="savings-line__metric">
-                                <span class="savings-line__label">из приходов</span>
-                                <span class="savings-line__value">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
+                            <div v-for="account in visibleAccounts" :key="account.id" class="savings-line">
+                                <div class="savings-line__name">
+                                    <q-icon name="sym_o_savings" size="15px" class="savings-line__icon" />
+                                    <span>{{ account.name }}</span>
+                                    <span class="savings-line__leader" />
+                                </div>
+                                <div class="savings-line__metric">
+                                    <span class="savings-line__label">из приходов</span>
+                                    <span class="savings-line__value">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
+                                </div>
+                                <div class="savings-line__metric">
+                                    <span class="savings-line__label">доп. пополнение</span>
+                                    <MoneyInput :model-value="deltaOf(account.id)" dense outlined
+                                        class="savings-line__input budget-field"
+                                        @update:model-value="value => setDelta(account.id, value)"
+                                        @focus="focusedSavingsId = account.id"
+                                        @blur="focusedSavingsId = undefined" />
+                                </div>
+                                <div class="savings-line__metric savings-line__metric--balance">
+                                    <span class="savings-line__label">остаток</span>
+                                    <span class="savings-line__value">{{ formatMoney(savings[account.id]?.balance ?? 0) }}</span>
+                                </div>
                             </div>
-                            <div class="savings-line__metric">
-                                <span class="savings-line__label">доп. пополнение</span>
-                                <MoneyInput :model-value="deltaOf(account.id)" dense outlined
-                                    class="savings-line__input budget-field"
-                                    @update:model-value="value => setDelta(account.id, value)" />
-                            </div>
-                            <div class="savings-line__metric savings-line__metric--balance">
-                                <span class="savings-line__label">остаток</span>
-                                <span class="savings-line__value">{{ formatMoney(savings[account.id]?.balance ?? 0) }}</span>
-                            </div>
+                        </template>
+                        <div v-else class="savings-empty">
+                            Нет движения по счетам в этом периоде.
                         </div>
                     </template>
 
@@ -110,6 +130,7 @@ import {
     calcSavingsAllocatedInPeriod,
     calcSavingsBalanceUpTo,
     calcSavingsDeltaInPeriod,
+    listActiveSavingsAccountIds,
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import { createIncome } from 'src/domain/budget/defaults';
@@ -159,6 +180,23 @@ const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentB
 
 const period = computed(() => periodRef.value)
 const totals = computed(() => calcPeriodTotals(period.value))
+
+const { state: showAllSavings } = usePersistentBoolean({
+    key: () => budgetStateKey('period', props.docId, 'show-all-savings'),
+    defaultValue: () => false,
+})
+const focusedSavingsId = ref<string>()
+const activeSavingsIds = computed(() => listActiveSavingsAccountIds(period.value))
+const visibleAccounts = computed(() => props.accounts.filter(account =>
+    showAllSavings.value
+    || activeSavingsIds.value.has(account.id)
+    || focusedSavingsId.value === account.id,
+))
+const inactiveSavingsCount = computed(() => props.accounts
+    .filter(account => !activeSavingsIds.value.has(account.id)).length)
+const toggleShowAllSavings = () => {
+    showAllSavings.value = !showAllSavings.value
+}
 
 const savings = computed(() => {
     const own = { ...period.value, _id: props.docId }
@@ -380,8 +418,19 @@ const confirmDelete = () => {
     color: #4b5563;
 }
 
-.section-label--savings {
+.section-head--savings {
     margin-top: 12px;
+}
+
+.savings-visibility {
+    color: #6b7280;
+}
+
+.savings-empty {
+    padding: 4px 6px;
+    border-bottom: 1px solid #f5f7f9;
+    color: #6b7280;
+    font-size: 12px;
 }
 
 .savings-line {

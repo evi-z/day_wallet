@@ -144,6 +144,23 @@ export const calcSavingsDeltaInPeriod = (
     accountId: string,
 ): number => roundMoney(toNumber(period.savingsDeltas?.[accountId]))
 
+/** Счета, у которых в этом периоде есть движение: распределение или ручное пополнение. */
+export const listActiveSavingsAccountIds = (period: BudgetPeriodData): Set<string> => {
+    const active = new Set<string>()
+    const totals = calcPeriodTotals(period)
+
+    for (const leaf of listLeaves(period.categories)) {
+        if (!leaf.savingsAccountId) continue
+        if (Math.abs(totals.byLeaf[leaf.id] ?? 0) > 0.004) active.add(leaf.savingsAccountId)
+    }
+
+    for (const [accountId, amount] of Object.entries(period.savingsDeltas ?? {})) {
+        if (Math.abs(toNumber(amount)) > 0.004) active.add(accountId)
+    }
+
+    return active
+}
+
 export type BudgetSavingsHistoryEntry = {
     periodId: string
     label: string
