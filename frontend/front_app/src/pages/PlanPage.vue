@@ -61,6 +61,7 @@ import BudgetPeriodCard from 'src/components/Budget/BudgetPeriodCard.vue';
 import BudgetPeriodDialog from 'src/components/Budget/BudgetPeriodDialog.vue';
 import BudgetSummary from 'src/components/Budget/BudgetSummary.vue';
 import BudgetStructurePanel from 'src/components/Budget/BudgetStructurePanel.vue';
+import { budgetStateKey, usePersistentString } from 'src/components/Budget/useBudgetPageState';
 import app from 'src/services/app';
 import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
 import { createBudgetId, createPeriodData, nextPeriodSeq, suggestNextLabel } from 'src/domain/budget/defaults';
@@ -81,7 +82,11 @@ const loading = ref(true)
 const periods = ref<BudgetPeriodDBData[]>([])
 const createOpen = ref(false)
 const creating = ref(false)
-const tab = ref<'allocations' | 'summary' | 'structure'>('allocations')
+const { state: tab } = usePersistentString<'allocations' | 'summary' | 'structure'>({
+    key: () => budgetStateKey('tab'),
+    defaultValue: () => 'allocations',
+    values: ['allocations', 'summary', 'structure'],
+})
 const settingsRef = useBudgetSettingsRef()
 const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)

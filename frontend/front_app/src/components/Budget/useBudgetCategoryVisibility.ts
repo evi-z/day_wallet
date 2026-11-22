@@ -1,5 +1,10 @@
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import type { BudgetCategory, BudgetIncome } from 'src/domain/budget/types'
+import {
+    budgetStateKey,
+    legacyIncomeShowEmptyKey,
+    usePersistentBoolean,
+} from './useBudgetPageState'
 
 /** Видимость строк прихода: по умолчанию скрываем статьи без сумм. */
 export const useBudgetCategoryVisibility = (options: {
@@ -7,16 +12,15 @@ export const useBudgetCategoryVisibility = (options: {
     income: () => BudgetIncome | undefined,
     amountOf: (leafId: string) => number,
 }) => {
-    const showEmpty = ref(false)
-    const focusedLeafId = ref<string>()
-
-    const storageKey = computed(() => {
-        const income = options.income()
-        return income ? `day-wallet:budget-show-empty:${income.id}` : ''
-    })
-
     const hasAllocations = () => Object.values(options.income()?.allocations ?? {})
         .some(value => Number(value) !== 0)
+
+    const { state: showEmpty } = usePersistentBoolean({
+        key: () => budgetStateKey('income', options.income()?.id ?? 'unknown', 'show-empty'),
+        fallbackKey: () => legacyIncomeShowEmptyKey(options.income()?.id ?? 'unknown'),
+        defaultValue: () => !hasAllocations(),
+    })
+    const focusedLeafId = ref<string>()
 
     const leafVisible = (leafId: string) => {
         if (!options.income() || showEmpty.value) return true
@@ -55,21 +59,6 @@ export const useBudgetCategoryVisibility = (options: {
     const toggleShowEmpty = () => {
         showEmpty.value = !showEmpty.value
     }
-
-    onMounted(() => {
-        if (!options.income()) return
-        try {
-            const stored = localStorage.getItem(storageKey.value)
-            showEmpty.value = stored === null ? !hasAllocations() : stored === '1'
-        } catch {
-            showEmpty.value = !hasAllocations()
-        }
-    })
-
-    watch(showEmpty, value => {
-        if (!storageKey.value) return
-        try { localStorage.setItem(storageKey.value, value ? '1' : '0') } catch { /* приватный режим */ }
-    })
 
     return {
         showEmpty,

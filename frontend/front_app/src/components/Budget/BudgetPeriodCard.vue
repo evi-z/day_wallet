@@ -113,6 +113,11 @@ import {
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import { createIncome } from 'src/domain/budget/defaults';
+import {
+    budgetStateKey,
+    legacyPeriodCollapsedKey,
+    usePersistentBoolean,
+} from './useBudgetPageState';
 import type {
     BudgetCategory,
     BudgetCategoryDefinition,
@@ -146,8 +151,11 @@ const $q = useQuasar()
 const periodRef = useBudgetPeriodRef(props.docId)
 const ready = ref(false)
 
-const storageKey = `day-wallet:budget-collapsed:${props.docId}`
-const collapsed = ref(false)
+const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentBoolean({
+    key: () => budgetStateKey('period', props.docId, 'collapsed'),
+    fallbackKey: () => legacyPeriodCollapsedKey(props.docId),
+    defaultValue: () => !props.isLatest,
+})
 
 const period = computed(() => periodRef.value)
 const totals = computed(() => calcPeriodTotals(period.value))
@@ -188,20 +196,10 @@ const handleVisibilityChange = () => {
     if (document.visibilityState === 'hidden') flushPeriod()
 }
 
-const applyDefaultCollapsed = () => {
-    const stored = localStorage.getItem(storageKey)
-    if (stored !== null) {
-        collapsed.value = stored === '1'
-        return
-    }
-    collapsed.value = !props.isLatest
-}
-
 onMounted(async () => {
     try {
         await periodRef.initFromDB()
         ready.value = true
-        applyDefaultCollapsed()
         periodRef.bindValuesWatcher(notifyChanged)
         window.addEventListener('pagehide', flushPeriod)
         document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -217,11 +215,10 @@ onBeforeUnmount(() => {
     periodRef.unbindValuesWatcher(notifyChanged)
 })
 
-watch(() => props.isLatest, () => applyDefaultCollapsed())
+watch(() => props.isLatest, () => resetCollapsedIfUnset())
 
 const toggleCollapsed = () => {
     collapsed.value = !collapsed.value
-    try { localStorage.setItem(storageKey, collapsed.value ? '1' : '0') } catch { /* приватный режим */ }
 }
 
 const addIncome = () => {

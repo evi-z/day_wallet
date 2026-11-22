@@ -8,15 +8,15 @@
             <q-input v-model="income.name" dense borderless class="income-name" placeholder="Название прихода"
                 @click.stop />
 
-            <MoneyInput v-if="showAmount" v-model="income.amount" class="income-amount budget-field" dense outlined
-                @click.stop />
-
             <div v-if="showTotals" class="income-chips">
                 <span class="chip chip--muted">Распределено {{ formatMoney(totals.allocated) }}</span>
                 <span class="chip" :class="totals.free < 0 ? 'chip--negative' : 'chip--positive'">
                     Свободно {{ formatMoney(totals.free) }}
                 </span>
             </div>
+
+            <MoneyInput v-if="showAmount" v-model="income.amount" class="income-amount budget-field" dense outlined
+                @click.stop />
 
             <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="income-menu" @click.stop>
                 <q-menu>
@@ -42,12 +42,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetPeriodRows from './BudgetPeriodRows.vue';
 import { calcIncomeTotals, hasLeafAllocations } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
+import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
 import type {
     BudgetCategory,
     BudgetCategoryDefinition,
@@ -77,7 +78,10 @@ const emit = defineEmits<{
 }>()
 
 const $q = useQuasar()
-const expanded = ref(true)
+const { state: expanded } = usePersistentBoolean({
+    key: () => budgetStateKey('income', props.income.id, 'expanded'),
+    defaultValue: () => true,
+})
 
 const totals = computed(() => calcIncomeTotals(props.period, props.income))
 const hasAllocations = (leafId: string) => hasLeafAllocations(props.period, leafId)
@@ -138,8 +142,8 @@ const confirmRemove = () => {
 }
 
 .income-amount {
-    flex: 0 0 128px;
-    width: 128px;
+    flex: 0 0 112px;
+    width: 112px;
 }
 
 .income-amount :deep(.q-field__control) {
@@ -212,8 +216,8 @@ const confirmRemove = () => {
     }
 
     .income-amount {
-        flex: 1 1 110px;
-        width: auto;
+        flex: 0 0 104px;
+        width: 104px;
     }
 
     .income-chips {

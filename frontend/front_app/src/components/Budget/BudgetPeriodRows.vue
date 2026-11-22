@@ -116,23 +116,26 @@
             </div>
         </div>
 
-        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить статью" class="rows-add">
-            <q-menu>
-                <q-list dense style="min-width: 220px">
-                    <q-item clickable v-close-popup :disable="!catalog.length" @click="catalogOpen = true">
-                        <q-item-section>Из каталога…</q-item-section>
-                    </q-item>
-                    <q-item clickable v-close-popup @click="addCategory">
-                        <q-item-section>Новая статья</q-item-section>
-                    </q-item>
-                </q-list>
-            </q-menu>
-        </q-btn>
+        <div class="rows-footer">
+            <q-btn v-if="showEmpty || hiddenCount > 0" flat dense no-caps size="sm" color="primary"
+                class="rows-toggle"
+                :label="showEmpty ? 'Скрыть пустые статьи' : `Показать пустые статьи (${hiddenCount})`"
+                @click="toggleShowEmpty" />
 
-        <q-btn v-if="showEmpty || hiddenCount > 0" flat dense no-caps size="sm" color="primary"
-            class="rows-toggle"
-            :label="showEmpty ? 'Скрыть пустые статьи' : `Показать пустые статьи (${hiddenCount})`"
-            @click="toggleShowEmpty" />
+            <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить статью"
+                class="rows-add">
+                <q-menu>
+                    <q-list dense style="min-width: 220px">
+                        <q-item clickable v-close-popup :disable="!catalog.length" @click="catalogOpen = true">
+                            <q-item-section>Из каталога…</q-item-section>
+                        </q-item>
+                        <q-item clickable v-close-popup @click="addCategory">
+                            <q-item-section>Новая статья</q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-menu>
+            </q-btn>
+        </div>
 
         <BudgetCatalogPicker v-model="catalogOpen" :definitions="catalog"
             :is-present="isDefinitionPresent" @add="addFromCatalog" />
@@ -469,14 +472,18 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     color: #9ca3af;
 }
 
+.rows-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+}
+
 .rows-add {
-    align-self: flex-start;
-    margin-top: 2px;
+    margin-left: auto;
 }
 
 .rows-toggle {
-    align-self: flex-start;
-    margin: 1px 0 0 6px;
     color: #6b7280;
 }
 
