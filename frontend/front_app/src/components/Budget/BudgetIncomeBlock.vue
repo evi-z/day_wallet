@@ -43,7 +43,9 @@
 
             <BudgetPeriodRows :categories="period.categories" :accounts="accounts"
                 :ensure-account="ensureAccount" :income="income" :has-allocations="hasAllocations"
-                :catalog="catalog" :save-to-catalog="saveToCatalog" :reorder-mode="reorderMode" />
+                :catalog="catalog" :save-to-catalog="saveToCatalog" :reorder-mode="reorderMode"
+                :show-category-percents="showCategoryPercents"
+                :show-subcategory-percents="showSubcategoryPercents" />
         </div>
     </div>
 </template>
@@ -75,12 +77,16 @@ const props = withDefaults(defineProps<{
     saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
     canRemove?: boolean,
     reorderMode?: boolean,
+    showCategoryPercents?: boolean,
+    showSubcategoryPercents?: boolean,
     canMoveUp?: boolean,
     canMoveDown?: boolean,
 }>(), {
     catalog: () => [],
     canRemove: true,
     reorderMode: false,
+    showCategoryPercents: true,
+    showSubcategoryPercents: false,
     canMoveUp: false,
     canMoveDown: false,
 })

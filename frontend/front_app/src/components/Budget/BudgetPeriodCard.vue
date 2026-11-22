@@ -1,5 +1,5 @@
 <template>
-    <q-card flat bordered class="period-card">
+    <q-card flat bordered class="period-card" :class="{ 'period-card--current': isCurrent }">
         <div v-if="!ready" class="period-skeleton">
             <q-skeleton type="text" width="180px" />
         </div>
@@ -12,6 +12,8 @@
                     @click.stop="toggleCollapsed" />
 
                 <span class="period-title">{{ period.label || 'Период' }}</span>
+
+                <span v-if="isCurrent" class="period-current">сейчас</span>
 
                 <q-btn flat dense no-caps size="sm" class="period-date" @click.stop>
                     <q-icon name="sym_o_calendar_today" size="14px" class="q-mr-xs" />
@@ -75,6 +77,8 @@
                         <BudgetIncomeBlock v-for="(income, index) in period.incomes" :key="income.id" :income="income"
                             :period="period" :accounts="accounts" :ensure-account="ensureAccount"
                             :catalog="catalog" :save-to-catalog="saveCategory"
+                            :show-category-percents="showCategoryPercents"
+                            :show-subcategory-percents="showSubcategoryPercents"
                             :can-remove="period.incomes.length > 1"
                             :reorder-mode="reorderMode"
                             :can-move-up="index > 0" :can-move-down="index < period.incomes.length - 1"
@@ -155,7 +159,7 @@ import {
     listActiveSavingsAccountIds,
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
-import { formatPeriodDate, isIsoDate, suggestPeriodLabel } from 'src/domain/budget/periods';
+import { formatPeriodDate, hasPeriodDate, isIsoDate, suggestPeriodLabel } from 'src/domain/budget/periods';
 import { moveById } from 'src/domain/budget/order';
 import { createIncome } from 'src/domain/budget/defaults';
 import {
@@ -184,6 +188,9 @@ const props = defineProps<{
         savePeriod?: () => Promise<void>,
     ) => void | Promise<void>,
     saveAllToCatalog?: (categories: BudgetCategory[], savePeriod?: () => Promise<void>) => void | Promise<void>,
+    showCategoryPercents?: boolean,
+    showSubcategoryPercents?: boolean,
+    isCurrent?: boolean,
     isLatest?: boolean,
 }>()
 
@@ -239,6 +246,10 @@ const savings = computed(() => {
 const deltaOf = (accountId: string) => calcSavingsDeltaInPeriod(period.value, accountId)
 
 const setPeriodDate = (value: string) => {
+    if (hasPeriodDate(props.periods, value, props.docId)) {
+        $q.notify({ type: 'warning', message: 'Период с такой датой уже есть' })
+        return
+    }
     const labelWasAuto = period.value.label === suggestPeriodLabel(period.value.date)
     period.value.date = value
     if (labelWasAuto && isIsoDate(value)) period.value.label = suggestPeriodLabel(value)
@@ -345,6 +356,11 @@ const confirmDelete = () => {
     border-radius: 10px;
 }
 
+.period-card--current {
+    background: #fbfefc;
+    box-shadow: inset 3px 0 0 #059669;
+}
+
 .period-skeleton {
     padding: 14px 16px;
 }
@@ -371,6 +387,18 @@ const confirmDelete = () => {
     color: #1f2937;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.period-current {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #047857;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 16px;
+    text-transform: lowercase;
 }
 
 .period-date {

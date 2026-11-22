@@ -46,6 +46,10 @@ export const suggestPeriodLabel = (value: string): string => {
     return `${MONTHS_NOMINATIVE[month! - 1]} ${year}`
 }
 
+/** Локальная дата в формате YYYY-MM-DD. */
+export const todayIso = (date = new Date()): string =>
+    toIso(date.getFullYear(), date.getMonth() + 1, date.getDate())
+
 const createdAtParts = (value?: string): { year: number, month: number } | undefined => {
     if (!value) return undefined
     const date = new Date(value)
@@ -139,6 +143,27 @@ export const sortBudgetPeriods = <T extends { date?: string, seq?: number, _id?:
     return (left._id ?? '').localeCompare(right._id ?? '')
 })
 
+/** id последнего периода, который уже начался и ещё не сменился следующим. */
+export const findCurrentPeriodId = <T extends { date?: string, _id?: string }>(
+    periods: T[],
+    today = todayIso(),
+): string | undefined => {
+    const ordered = sortBudgetPeriods(periods)
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+        const period = ordered[index]!
+        if (isIsoDate(period.date) && period.date <= today) return period._id
+    }
+    return undefined
+}
+
+export const hasPeriodDate = (
+    periods: Array<{ date?: string, _id?: string }>,
+    date: string,
+    excludeId?: string,
+): boolean => periods.some(period =>
+    period.date === date && (!excludeId || period._id !== excludeId),
+)
+
 /** Следующий период — 15-е число месяца после самого позднего периода. */
 export const suggestNextPeriodDate = (periods: Array<{ date?: string, label?: string, created_at?: string }>): string => {
     const dates = periods
@@ -148,11 +173,24 @@ export const suggestNextPeriodDate = (periods: Array<{ date?: string, label?: st
         .filter((date): date is string => !!date)
         .sort()
 
+    const used = new Set(periods.map(period => period.date).filter(isIsoDate))
     const latest = dates.at(-1)
     const now = new Date()
-    if (!latest) return toIso(now.getFullYear(), now.getMonth() + 1, 15)
+    let candidate: string
+    if (latest) {
+        const [year, month] = latest.split('-').map(Number)
+        const next = new Date(year!, month!, 15)
+        candidate = toIso(next.getFullYear(), next.getMonth() + 1, 15)
+    } else {
+        candidate = toIso(now.getFullYear(), now.getMonth() + 1, 15)
+    }
 
-    const [year, month] = latest.split('-').map(Number)
-    const next = new Date(year!, month!, 15)
-    return toIso(next.getFullYear(), next.getMonth() + 1, 15)
+    let guard = 0
+    while (used.has(candidate) && guard < 240) {
+        const [year, month] = candidate.split('-').map(Number)
+        const next = new Date(year!, month!, 15)
+        candidate = toIso(next.getFullYear(), next.getMonth() + 1, 15)
+        guard += 1
+    }
+    return candidate
 }

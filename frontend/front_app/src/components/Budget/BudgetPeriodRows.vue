@@ -1,23 +1,44 @@
 <template>
     <div class="rows">
         <div class="cat-row cat-head">
-            <span class="cat-head__name">Статья</span>
+            <div class="cat-head__name">
+                <q-btn v-if="parentCategories.length" flat round dense size="xs" class="cat-head__toggle"
+                    :icon="allParentsCollapsed ? 'sym_o_unfold_more' : 'sym_o_unfold_less'"
+                    :aria-label="allParentsCollapsed ? 'Развернуть все подстатьи' : 'Свернуть все подстатьи'"
+                    @click.stop="toggleAllCollapsed">
+                    <q-tooltip>
+                        {{ allParentsCollapsed ? 'Развернуть все подстатьи' : 'Свернуть все подстатьи' }}
+                    </q-tooltip>
+                </q-btn>
+                <span>Статья</span>
+            </div>
             <span class="cat-head__amount">Сумма</span>
             <span />
         </div>
 
         <div v-for="category in visibleCategories" :key="category.id" class="group">
-            <div class="cat-row cat-row--category">
+            <div class="cat-row cat-row--category" :class="{ 'cat-row--parent': category.children.length }"
+                @click="handleCategoryRowClick(category, $event)">
                 <div class="cat-name-wrap">
                     <q-input v-if="editingId === category.id" v-model="draftName" dense borderless autofocus
                         class="cat-name cat-name-edit" :style="{ width: editWidth + 'px' }" placeholder="Статья"
                         @blur="commitEditing(category)" @keyup.enter="commitEditing(category)"
                         @keyup.esc="cancelEditing" />
                     <button v-else type="button" class="cat-name-button"
-                        :aria-label="`Переименовать: ${category.name || 'статья'}`"
-                        @click.stop="startEditing(category, false)">
+                        :class="{ 'cat-name-button--parent': category.children.length }"
+                        :aria-label="category.children.length
+                            ? (isCollapsed(category.id) ? 'Развернуть подстатьи' : 'Свернуть подстатьи')
+                            : `Переименовать: ${category.name || 'статья'}`"
+                        @click.stop="handleNameClick(category)">
+                        <q-icon v-if="category.children.length"
+                            :name="isCollapsed(category.id) ? 'sym_o_chevron_right' : 'sym_o_expand_more'"
+                            size="16px" class="cat-collapse-icon" />
                         <span>{{ category.name || 'Статья' }}</span>
-                        <q-tooltip>Переименовать</q-tooltip>
+                        <q-tooltip>
+                            {{ category.children.length
+                                ? (isCollapsed(category.id) ? 'Развернуть подстатьи' : 'Свернуть подстатьи')
+                                : 'Переименовать' }}
+                        </q-tooltip>
                     </button>
                     <q-icon v-if="category.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
                     <q-icon v-if="linkState(category) === 'linked'" name="sym_o_link" size="14px" class="cat-link">
@@ -28,10 +49,13 @@
                         <q-tooltip>Определение в каталоге удалено</q-tooltip>
                     </q-icon>
                     <span class="cat-leader" />
+                    <span v-if="showCategoryPercents" class="cat-percent">
+                        {{ formatPercent(percentOf(categoryAmount(category))) }}
+                    </span>
                 </div>
 
                 <MoneyInput v-if="!category.children.length" :model-value="amountOf(category.id)"
-                    dense outlined class="cat-amount budget-field"
+                    dense :outlined="false" class="cat-amount cat-amount--editable budget-field"
                     @update:model-value="value => setAmount(category.id, value)"
                     @focus="focusedLeafId = category.id" @blur="focusedLeafId = undefined" />
                 <div v-else class="cat-total">{{ formatMoney(categoryTotal(category.id)) }}</div>
@@ -43,6 +67,10 @@
                     aria-label="Действия со статьёй">
                     <q-menu>
                         <q-list dense style="min-width: 250px">
+                            <q-item v-if="category.children.length" clickable v-close-popup
+                                @click="startEditing(category, false)">
+                                <q-item-section>Переименовать</q-item-section>
+                            </q-item>
                             <q-item clickable v-close-popup @click="addChild(category)">
                                 <q-item-section>Добавить подстатью</q-item-section>
                             </q-item>
@@ -106,9 +134,13 @@
                         <q-tooltip>Определение в каталоге удалено</q-tooltip>
                     </q-icon>
                     <span class="cat-leader" />
+                    <span v-if="showSubcategoryPercents" class="cat-percent">
+                        {{ formatPercent(percentOf(amountOf(child.id))) }}
+                    </span>
                 </div>
 
-                <MoneyInput :model-value="amountOf(child.id)" dense outlined class="cat-amount budget-field"
+                <MoneyInput :model-value="amountOf(child.id)" dense :outlined="false"
+                    class="cat-amount cat-amount--editable budget-field"
                     @update:model-value="value => setAmount(child.id, value)"
                     @focus="focusedLeafId = child.id" @blur="focusedLeafId = undefined" />
 
@@ -185,7 +217,8 @@ import ReorderControls from './ReorderControls.vue';
 import { useBudgetCategoryVisibility } from './useBudgetCategoryVisibility';
 import { moveVisibleById } from 'src/domain/budget/order';
 import { listLeaves } from 'src/domain/budget/calc';
-import { formatMoney } from 'src/domain/budget/format';
+import { formatMoney, formatPercent } from 'src/domain/budget/format';
+import { budgetStateKey, usePersistentState } from './useBudgetPageState';
 import {
     createBudgetId,
     instantiateCategory,
@@ -215,8 +248,12 @@ const props = withDefaults(defineProps<{
     catalog: BudgetCategoryDefinition[],
     saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
     reorderMode?: boolean,
+    showCategoryPercents?: boolean,
+    showSubcategoryPercents?: boolean,
 }>(), {
     reorderMode: false,
+    showCategoryPercents: true,
+    showSubcategoryPercents: false,
 })
 
 const $q = useQuasar()
@@ -227,6 +264,22 @@ const draftName = ref('')
 const editingIsChild = ref(false)
 const editWidth = ref(80)
 const measureRef = ref<HTMLSpanElement>()
+const { state: collapsedIds } = usePersistentState<string[]>({
+    key: () => budgetStateKey('income', props.income.id, 'collapsed-categories'),
+    defaultValue: () => [],
+    parse: raw => {
+        try {
+            const parsed = JSON.parse(raw)
+            return Array.isArray(parsed) ? parsed.filter(item => typeof item === 'string') : undefined
+        } catch {
+            return undefined
+        }
+    },
+    serialize: value => JSON.stringify(value),
+})
+const parentCategories = computed(() => props.categories.filter(category => category.children.length))
+const allParentsCollapsed = computed(() => parentCategories.value.length > 0
+    && parentCategories.value.every(category => collapsedIds.value.includes(category.id)))
 
 const startEditing = (node: BudgetCategory | BudgetSubcategory, isChild: boolean) => {
     editingId.value = node.id
@@ -293,14 +346,69 @@ const {
     showEmpty,
     focusedLeafId,
     visibleCategories,
-    visibleChildren,
-    hiddenCount,
+    visibleChildren: visibleChildrenByAmount,
+    leafVisible,
     toggleShowEmpty,
 } = useBudgetCategoryVisibility({
     categories: () => props.categories,
     income: () => props.income,
     amountOf,
 })
+
+const isCollapsed = (categoryId: string) => collapsedIds.value.includes(categoryId)
+
+const visibleChildren = (category: BudgetCategory) =>
+    isCollapsed(category.id) ? [] : visibleChildrenByAmount(category)
+
+const hiddenCount = computed(() => {
+    if (showEmpty.value) return 0
+    let count = 0
+    for (const category of props.categories) {
+        if (category.children.length) {
+            if (isCollapsed(category.id)) continue
+            count += category.children.filter(child => !leafVisible(child.id)).length
+        } else if (!leafVisible(category.id)) {
+            count += 1
+        }
+    }
+    return count
+})
+
+const toggleCollapsed = (categoryId: string) => {
+    collapsedIds.value = isCollapsed(categoryId)
+        ? collapsedIds.value.filter(id => id !== categoryId)
+        : [...collapsedIds.value, categoryId]
+}
+
+const toggleAllCollapsed = () => {
+    const ids = parentCategories.value.map(category => category.id)
+    if (!ids.length) return
+    if (allParentsCollapsed.value) {
+        collapsedIds.value = collapsedIds.value.filter(id => !ids.includes(id))
+    } else {
+        collapsedIds.value = [...new Set([...collapsedIds.value, ...ids])]
+    }
+}
+
+const handleNameClick = (category: BudgetCategory) => {
+    if (category.children.length) toggleCollapsed(category.id)
+    else startEditing(category, false)
+}
+
+const handleCategoryRowClick = (category: BudgetCategory, event: MouseEvent) => {
+    if (!category.children.length) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('input, button, .q-field, .q-menu, .q-btn')) return
+    toggleCollapsed(category.id)
+}
+
+const categoryAmount = (category: BudgetCategory) =>
+    category.children.length ? categoryTotal(category.id) : amountOf(category.id)
+
+const percentOf = (amount: number) => {
+    const incomeAmount = Number(props.income.amount) || 0
+    return incomeAmount ? amount / incomeAmount * 100 : 0
+}
 
 const linkState = (category: BudgetCategory): 'linked' | 'missing' | 'local' => {
     if (resolveCategoryDefinition(category, catalogDefinitions.value)) return 'linked'
@@ -477,7 +585,14 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 }
 
 .cat-head__name {
+    display: flex;
+    align-items: center;
+    gap: 2px;
     padding-left: 2px;
+}
+
+.cat-head__toggle {
+    color: #6b7280;
 }
 
 .cat-head__amount {
@@ -487,6 +602,10 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 
 .cat-row--sub {
     padding-left: 16px;
+}
+
+.cat-row--parent {
+    cursor: pointer;
 }
 
 .cat-name {
@@ -531,10 +650,24 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     text-underline-offset: 2px;
 }
 
+.cat-name-button--parent {
+    cursor: pointer;
+}
+
+.cat-name-button--parent:hover span,
+.cat-name-button--parent:focus-visible span {
+    text-decoration: none;
+}
+
+.cat-collapse-icon {
+    flex: 0 0 auto;
+    color: #6b7280;
+}
+
 .cat-leader {
-    flex: 1 1 auto;
-    min-width: 16px;
-    margin: 0 6px;
+    flex: 1 1 0;
+    min-width: 8px;
+    margin: 0 4px;
     border-bottom: 1px dotted #d5dbe3;
 }
 
@@ -555,6 +688,16 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 
 .cat-name-measure--sub {
     font-size: 12.5px;
+}
+
+.cat-percent {
+    flex: 0 0 auto;
+    min-width: 34px;
+    margin-left: 2px;
+    color: #9ca3af;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 
 .cat-savings {
@@ -599,6 +742,21 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     width: 100%;
 }
 
+.cat-amount--editable :deep(.q-field__control) {
+    padding: 0 6px;
+    background: #f8fafc;
+    border-radius: 4px;
+}
+
+.cat-amount--editable :deep(.q-field__control:hover) {
+    background: #f1f5f9;
+}
+
+.cat-amount--editable :deep(.q-field--focused .q-field__control) {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #059669;
+}
+
 .cat-amount :deep(.q-field__inner),
 .cat-amount :deep(.q-field__control) {
     width: 100%;
@@ -641,7 +799,7 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 
 @media (max-width: 599px) {
     .cat-row {
-        grid-template-columns: minmax(0, 1fr) 104px 24px;
+        grid-template-columns: minmax(0, 1fr) 96px 24px;
         gap: 6px;
     }
 

@@ -26,7 +26,11 @@ export const useBudgetSettingsRef = () => {
         initFn: async () => {
             let doc = await app.userDb!.fetchBudgetSettings()
             if (!doc) {
-                await app.userDb!.createBudgetSettings({ savingsAccounts: [] })
+                await app.userDb!.createBudgetSettings({
+                    savingsAccounts: [],
+                    showCategoryPercents: true,
+                    showSubcategoryPercents: false,
+                })
                 doc = await app.userDb!.fetchBudgetSettings()
             }
             return doc!

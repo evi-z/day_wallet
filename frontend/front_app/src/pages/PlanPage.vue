@@ -6,7 +6,7 @@
             active-color="primary" indicator-color="primary" :mobile-arrows="false">
             <q-tab name="allocations" label="Распределения" />
             <q-tab name="summary" label="Сводка" />
-            <q-tab name="structure" label="Структура" />
+            <q-tab name="structure" label="Параметры" />
         </q-tabs>
 
         <q-tab-panels v-model="tab" class="budget-panels">
@@ -21,7 +21,7 @@
                     <div class="budget-empty__title">Пока нет ни одного периода</div>
                     <div class="budget-empty__text">
                         Создайте период, укажите приход и распределите его по статьям.
-                        Сберегательные счета настраиваются на вкладке «Структура».
+                        Сберегательные счета настраиваются на вкладке «Параметры».
                     </div>
                     <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Создать период"
                         :disable="!catalogReady" @click="createOpen = true" />
@@ -32,6 +32,9 @@
                         :periods="periods" :accounts="accounts" :ensure-account="ensureAccount"
                         :catalog="catalog" :save-to-catalog="saveCategoryToCatalog"
                         :save-all-to-catalog="handleSaveToCatalog"
+                        :show-category-percents="showCategoryPercents"
+                        :show-subcategory-percents="showSubcategoryPercents"
+                        :is-current="doc._id === currentPeriodId"
                         :is-latest="index === periods.length - 1" @delete="handleDelete"
                         @changed="scheduleReload" />
                 </div>
@@ -44,7 +47,11 @@
             <q-tab-panel name="structure" class="budget-panel">
                 <BudgetStructurePanel :periods="periods" :accounts="accounts"
                     :ensure-account="ensureAccount" :remove-account="removeAccount"
-                    :catalog="catalog" :catalog-ready="catalogReady" />
+                    :catalog="catalog" :catalog-ready="catalogReady"
+                    :show-category-percents="showCategoryPercents"
+                    :show-subcategory-percents="showSubcategoryPercents"
+                    @update:show-category-percents="setShowCategoryPercents"
+                    @update:show-subcategory-percents="setShowSubcategoryPercents" />
             </q-tab-panel>
         </q-tab-panels>
 
@@ -65,8 +72,17 @@ import BudgetStructurePanel from 'src/components/Budget/BudgetStructurePanel.vue
 import { budgetStateKey, usePersistentString } from 'src/components/Budget/useBudgetPageState';
 import app from 'src/services/app';
 import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
-import { createBudgetId, createPeriodData, suggestNextLabel } from 'src/domain/budget/defaults';
-import { assignPeriodDates, sortBudgetPeriods, suggestNextPeriodDate } from 'src/domain/budget/periods';
+import { createBudgetId, createPeriodData } from 'src/domain/budget/defaults';
+import {
+    assignPeriodDates,
+    findCurrentPeriodId,
+    hasPeriodDate,
+    isIsoDate,
+    sortBudgetPeriods,
+    suggestNextPeriodDate,
+    suggestPeriodLabel,
+    todayIso,
+} from 'src/domain/budget/periods';
 import {
     findSameNameCategory,
     findSameNameChild,
@@ -92,15 +108,28 @@ const { state: tab } = usePersistentString<'allocations' | 'summary' | 'structur
 const settingsRef = useBudgetSettingsRef()
 const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)
+const currentDate = ref(todayIso())
 
 const accounts = computed(() => settingsRef.value.savingsAccounts ?? [])
 const catalog = computed(() => templateRef.value.categories ?? [])
+const showCategoryPercents = computed(() => settingsRef.value.showCategoryPercents !== false)
+const showSubcategoryPercents = computed(() => settingsRef.value.showSubcategoryPercents === true)
+
+const setShowCategoryPercents = (value: boolean) => {
+    settingsRef.value.showCategoryPercents = value
+}
+
+const setShowSubcategoryPercents = (value: boolean) => {
+    settingsRef.value.showSubcategoryPercents = value
+}
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)
-const suggestedLabel = computed(() => suggestNextLabel(periods.value))
 const suggestedDate = computed(() => suggestNextPeriodDate(periods.value))
+const suggestedLabel = computed(() => suggestPeriodLabel(suggestedDate.value))
+const currentPeriodId = computed(() => findCurrentPeriodId(periods.value, currentDate.value))
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
+let dateTimer: ReturnType<typeof setInterval> | undefined
 
 const savePeriodWithRetry = async (doc: BudgetPeriodDBData) => {
     let current = doc
@@ -144,12 +173,17 @@ const flushDrafts = () => {
 }
 
 const handleVisibilityChange = () => {
-    if (document.visibilityState === 'hidden') flushDrafts()
+    if (document.visibilityState === 'hidden') {
+        flushDrafts()
+        return
+    }
+    currentDate.value = todayIso()
 }
 
 onMounted(async () => {
     window.addEventListener('pagehide', flushDrafts)
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    dateTimer = setInterval(() => { currentDate.value = todayIso() }, 60_000)
 
     try {
         await settingsRef.initFromDB()
@@ -179,6 +213,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     if (reloadTimer) clearTimeout(reloadTimer)
+    if (dateTimer) clearInterval(dateTimer)
     window.removeEventListener('pagehide', flushDrafts)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
@@ -206,6 +241,14 @@ const removeAccount = (accountId: string) => {
 const handleCreate = async (payload: { label: string, date: string, incomeName: string, incomeAmount: number }) => {
     if (!catalogReady.value) {
         $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
+        return
+    }
+    if (!isIsoDate(payload.date)) {
+        $q.notify({ type: 'warning', message: 'Укажите корректную дату периода' })
+        return
+    }
+    if (hasPeriodDate(periods.value, payload.date)) {
+        $q.notify({ type: 'warning', message: 'Период с такой датой уже есть' })
         return
     }
     creating.value = true

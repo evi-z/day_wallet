@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 
 import {
     assignPeriodDates,
+    findCurrentPeriodId,
     formatPeriodDate,
+    hasPeriodDate,
     isIsoDate,
     parsePeriodLabelDate,
     sortBudgetPeriods,
     suggestNextPeriodDate,
     suggestPeriodLabel,
+    todayIso,
 } from '../src/domain/budget/periods.ts'
 import type { BudgetPeriodData } from '../src/domain/budget/types.ts'
 
@@ -77,4 +80,33 @@ test('форматирование и название месяца', () => {
     assert.equal(formatPeriodDate('2026-11-15'), '15 ноя 2026')
     assert.equal(suggestPeriodLabel('2026-11-15'), 'Ноябрь 2026')
     assert.equal(isIsoDate('2026-02-30'), false)
+})
+
+test('текущий период — последний начавшийся', () => {
+    const periods = [
+        { _id: 'jul', date: '2026-07-15' },
+        { _id: 'nov', date: '2026-11-15' },
+        { _id: 'dec', date: '2026-12-15' },
+    ]
+    assert.equal(todayIso(new Date(2026, 10, 22)), '2026-11-22')
+    assert.equal(findCurrentPeriodId(periods, '2026-11-22'), 'nov')
+    assert.equal(findCurrentPeriodId(periods, '2026-07-01'), undefined)
+    assert.equal(findCurrentPeriodId(periods, '2026-12-20'), 'dec')
+})
+
+test('дата периода не должна повторяться', () => {
+    const periods = [
+        { _id: 'a', date: '2026-11-15' },
+        { _id: 'b', date: '2026-12-15' },
+    ]
+    assert.equal(hasPeriodDate(periods, '2026-11-15'), true)
+    assert.equal(hasPeriodDate(periods, '2026-11-15', 'a'), false)
+    assert.equal(hasPeriodDate(periods, '2027-01-15'), false)
+})
+
+test('следующая дата пропускает уже занятые месяцы', () => {
+    assert.equal(suggestNextPeriodDate([
+        { date: '2026-11-15' },
+        { date: '2026-12-15' },
+    ]), '2027-01-15')
 })

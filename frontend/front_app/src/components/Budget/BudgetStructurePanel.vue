@@ -1,6 +1,17 @@
 <template>
     <div class="structure-panel">
         <q-card flat bordered class="structure-card">
+            <q-card-section class="structure-card__title">Отображение</q-card-section>
+            <q-separator />
+            <q-card-section class="display-settings">
+                <q-toggle dense :model-value="showCategoryPercents" label="Проценты у статей"
+                    @update:model-value="value => emit('update:showCategoryPercents', value)" />
+                <q-toggle dense :model-value="showSubcategoryPercents" label="Проценты у подстатей"
+                    @update:model-value="value => emit('update:showSubcategoryPercents', value)" />
+            </q-card-section>
+        </q-card>
+
+        <q-card flat bordered class="structure-card">
             <q-card-section class="structure-card__title structure-title-row">
                 <span class="col">Постоянные статьи</span>
                 <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm"
@@ -107,6 +118,13 @@ const props = defineProps<{
     removeAccount: (accountId: string) => void,
     catalog: BudgetCategoryDefinition[],
     catalogReady: boolean,
+    showCategoryPercents: boolean,
+    showSubcategoryPercents: boolean,
+}>()
+
+const emit = defineEmits<{
+    'update:showCategoryPercents': [value: boolean],
+    'update:showSubcategoryPercents': [value: boolean],
 }>()
 
 const $q = useQuasar()
@@ -211,6 +229,14 @@ const isAccountLinked = (accountId: string): boolean => {
     color: #6b7280;
     font-size: 12px;
     line-height: 1.45;
+}
+
+.display-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 .accounts-section {

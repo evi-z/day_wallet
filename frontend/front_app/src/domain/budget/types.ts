@@ -87,6 +87,10 @@ export type BudgetSavingsAccount = {
 
 export type BudgetSettingsData = {
     savingsAccounts: BudgetSavingsAccount[]
+    /** Показывать долю статьи от дохода текущего прихода */
+    showCategoryPercents?: boolean
+    /** Показывать долю подстатьи от дохода текущего прихода */
+    showSubcategoryPercents?: boolean
 }
 
 export type BudgetTemplateData = {
