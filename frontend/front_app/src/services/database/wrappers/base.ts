@@ -30,6 +30,8 @@ export type DatabaseDocumentRef<T extends object, A extends readonly string[] = 
     value: ObjectWithoutMetadataFields<T, A>
     initFromDB: () => Promise<void>
     saveToDB: () => Promise<void>
+    /** Немедленно записать накопленные изменения, не дожидаясь debounce */
+    flush: () => Promise<void>
     ignoreValuesUpdates: (updater: () => void) => void
     bindValuesWatcher: (callback: ValuesWatcherCallback<T, A>) => void
     unbindValuesWatcher: (callback: ValuesWatcherCallback<T, A>) => void
@@ -81,6 +83,7 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
     const updateFromDocValues = (values: T) => {
         /** Обновляет значения из документа  */
 
+        lastSaveError = undefined
         ignoreValuesUpdate(() => {
             valueRef.value = omitObject(values, ...metadataFields as any) as ObjectWithoutMetadataFields<T, A>
         })
@@ -107,12 +110,14 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
     /** Сохранения одного документа идут строго по очереди: иначе быстрые правки
      *  двух полей используют одну и ту же _rev и одна из них теряется с 409. */
     let saveChain: Promise<void> = Promise.resolve()
+    let lastSaveError: unknown
 
     const saveOnce = async () => {
         const response = await options.saveFn(  // Вызываем колбек сохранения значений в БД
             { ...valueRef.value, ...metadata.value } as T
         )
         metadata.value._rev = response.rev  // Обновляем ревизию в метаданных
+        lastSaveError = undefined
     }
 
     const saveNow = () => {
@@ -130,6 +135,7 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
                 await saveOnce()
             }
         }).catch((error) => {
+            lastSaveError = error
             console.error('Error saving document to DB:', error)
         })
 
@@ -155,9 +161,30 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
         })
     }
 
+    /** Сбрасывает отложенную запись сразу: используется при уходе со страницы и
+     *  в операциях, где важно сохранить один документ раньше другого. */
+    const flush = async () => {
+        if (saveTimer) {
+            clearTimeout(saveTimer)
+            saveTimer = undefined
+            const resolvers = pendingSaveResolvers
+            pendingSaveResolvers = []
+            try {
+                await saveNow()
+            } finally {
+                resolvers.forEach(callback => callback())
+            }
+        } else {
+            await saveChain
+        }
+
+        if (lastSaveError) throw lastSaveError
+    }
+
     return extendRef(valueRef, {
         initFromDB,
         saveToDB,
+        flush,
         ignoreValuesUpdates: ignoreValuesUpdate,
         bindValuesWatcher,
         unbindValuesWatcher,

@@ -152,6 +152,20 @@ const createDefinitionFromPeriod = (
 const sameName = (left: string, right: string) =>
     left.trim().toLowerCase() === right.trim().toLowerCase()
 
+export const findSameNameCategory = (
+    category: BudgetCategory,
+    definitions: BudgetCategoryDefinition[],
+): BudgetCategoryDefinition | undefined => definitions.find(definition =>
+    definition.archived !== true && sameName(definition.name, category.name),
+)
+
+export const findSameNameChild = (
+    child: BudgetSubcategory,
+    parentDefinition: BudgetCategoryDefinition,
+): BudgetSubcategoryDefinition | undefined => parentDefinition.children.find(item =>
+    item.archived !== true && sameName(item.name, child.name),
+)
+
 /**
  * Сохраняет статью периода в каталог. Если статья уже связана, добавляет в каталог
  * только её новые локальные подстатьи. Одноимённое определение переиспользуется.
@@ -159,16 +173,16 @@ const sameName = (left: string, right: string) =>
 export const promotePeriodCategory = (
     category: BudgetCategory,
     definitions: BudgetCategoryDefinition[],
+    options: { reuseSameName?: boolean } = {},
 ): { definition: BudgetCategoryDefinition, created: boolean } => {
     let definition = resolveCategoryDefinition(category, definitions)
     let created = false
 
-    if (!definition) {
-        for (const candidate of definitions) {
-            if (candidate.archived === true || !sameName(candidate.name, category.name)) continue
+    if (!definition && options.reuseSameName) {
+        const candidate = findSameNameCategory(category, definitions)
+        if (candidate) {
             definition = candidate
             category.originId = candidate.id
-            break
         }
     }
 
@@ -180,12 +194,12 @@ export const promotePeriodCategory = (
 
     for (const child of category.children) {
         if (resolveSubcategoryDefinition(child, category, definitions)) continue
-        const sameChild = definition.children.find(item =>
-            item.archived !== true && sameName(item.name, child.name),
-        )
-        if (sameChild) {
-            child.originId = sameChild.id
-            continue
+        if (options.reuseSameName) {
+            const sameChild = findSameNameChild(child, definition)
+            if (sameChild) {
+                child.originId = sameChild.id
+                continue
+            }
         }
         definition.children.push(createDefinitionFromSubcategory(child))
         created = true
@@ -199,17 +213,18 @@ export const promotePeriodSubcategory = (
     child: BudgetSubcategory,
     parent: BudgetCategory,
     definitions: BudgetCategoryDefinition[],
+    options: { reuseSameName?: boolean } = {},
 ): { definition: BudgetSubcategoryDefinition, created: boolean } => {
-    const parentResult = promotePeriodCategory(parent, definitions)
+    const parentResult = promotePeriodCategory(parent, definitions, options)
     const existing = resolveSubcategoryDefinition(child, parent, definitions)
     if (existing) return { definition: existing, created: parentResult.created }
 
-    const sameChild = parentResult.definition.children.find(item =>
-        item.archived !== true && sameName(item.name, child.name),
-    )
-    if (sameChild) {
-        child.originId = sameChild.id
-        return { definition: sameChild, created: parentResult.created }
+    if (options.reuseSameName) {
+        const sameChild = findSameNameChild(child, parentResult.definition)
+        if (sameChild) {
+            child.originId = sameChild.id
+            return { definition: sameChild, created: parentResult.created }
+        }
     }
 
     const definition = createDefinitionFromSubcategory(child)

@@ -34,7 +34,7 @@
                 Суммы по удалённым статьям: {{ formatMoney(totals.orphaned) }}
             </div>
 
-            <BudgetCategoryRows :categories="period.categories" :accounts="accounts"
+            <BudgetPeriodRows :categories="period.categories" :accounts="accounts"
                 :ensure-account="ensureAccount" :income="income" :has-allocations="hasAllocations"
                 :catalog="catalog" :save-to-catalog="saveToCatalog" />
         </div>
@@ -45,7 +45,7 @@
 import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
-import BudgetCategoryRows from './BudgetCategoryRows.vue';
+import BudgetPeriodRows from './BudgetPeriodRows.vue';
 import { calcIncomeTotals, hasLeafAllocations } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import type {
@@ -63,7 +63,7 @@ const props = withDefaults(defineProps<{
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
     catalog?: BudgetCategoryDefinition[],
-    saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void,
+    saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
     showAmount?: boolean,
     showTotals?: boolean,
 }>(), {

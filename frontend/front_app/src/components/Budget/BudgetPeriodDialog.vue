@@ -13,9 +13,16 @@
                     placeholder="Например, Ноябрь 2026" :error="!!error" :error-message="error"
                     @update:model-value="error = ''" />
 
-                <div class="create-hint">
+                <div class="create-hint" :class="{ 'create-hint--warning': defaultCount === 0 }">
                     Точные даты не нужны: период — это бакет для приходов и распределений.
-                    Статьи возьмём из шаблона, их можно изменить позже.
+                    <template v-if="defaultCount > 0">
+                        В новый период попадут статьи из набора постоянных статей: {{ defaultCount }}.
+                        Их можно изменить позже.
+                    </template>
+                    <template v-else>
+                        В наборе по умолчанию нет статей — период создастся без статей.
+                        Их можно добавить позже.
+                    </template>
                 </div>
 
                 <div class="create-row">
@@ -28,7 +35,8 @@
             <q-separator />
             <q-card-actions align="right" class="q-pa-sm">
                 <q-btn flat no-caps label="Отмена" @click="close" />
-                <q-btn unelevated no-caps color="primary" label="Создать период" @click="submit" />
+                <q-btn unelevated no-caps color="primary" label="Создать период"
+                    :loading="submitting" :disable="submitting" @click="submit" />
             </q-card-actions>
         </q-card>
     </q-dialog>
@@ -38,10 +46,14 @@
 import { computed, reactive, ref, watch } from 'vue';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     modelValue: boolean,
     suggestedLabel: string,
-}>()
+    defaultCount: number,
+    submitting?: boolean,
+}>(), {
+    submitting: false,
+})
 
 const emit = defineEmits<{
     'update:modelValue': [value: boolean],
@@ -86,7 +98,6 @@ const submit = () => {
         incomeName: form.incomeName.trim() || 'Приход',
         incomeAmount: Number(form.incomeAmount) || 0,
     })
-    close()
 }
 </script>
 
@@ -106,6 +117,10 @@ const submit = () => {
     color: #6b7280;
     font-size: 12px;
     line-height: 1.45;
+}
+
+.create-hint--warning {
+    color: #b45309;
 }
 
 .create-row {

@@ -72,9 +72,15 @@ test('локальная статья сохраняется в каталог �
     assert.equal(definitions.length, 1)
 
     const duplicate: BudgetCategory = { id: 'other-life', name: 'Жизнь', children: [] }
-    const third = promotePeriodCategory(duplicate, definitions)
+    const third = promotePeriodCategory(duplicate, definitions, { reuseSameName: true })
     assert.equal(third.created, false)
     assert.equal(duplicate.originId, first.definition.id)
+
+    const separate: BudgetCategory = { id: 'third-life', name: 'Жизнь', children: [] }
+    const fourth = promotePeriodCategory(separate, definitions)
+    assert.equal(fourth.created, true)
+    assert.equal(definitions.length, 2)
+    assert.notEqual(separate.originId, first.definition.id)
 })
 
 test('использование определения считается и для старых id, и для originId', () => {

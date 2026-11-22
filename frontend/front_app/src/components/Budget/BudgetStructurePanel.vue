@@ -8,9 +8,8 @@
                     Новые периоды начинаются с отмеченных статей. Правки здесь не меняют уже созданные
                     периоды: их статьи редактируются прямо в приходе. Архивные статьи скрыты из выбора.
                 </div>
-                <BudgetCategoryRows v-if="catalogReady" :categories="catalog" mode="catalog"
-                    :accounts="accounts" :ensure-account="ensureAccount" :has-allocations="noAllocations"
-                    :usage-of="usageOf" />
+                <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
+                    :ensure-account="ensureAccount" :usage-of="usageOf" />
             </q-card-section>
         </q-card>
 
@@ -61,7 +60,7 @@
 import { computed } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
-import BudgetCategoryRows from './BudgetCategoryRows.vue';
+import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
 import { formatMoney } from 'src/domain/budget/format';
@@ -78,8 +77,6 @@ const props = defineProps<{
 }>()
 
 const $q = useQuasar()
-const noAllocations = () => false
-
 const balances = computed(() => calcAllSavingsBalances(props.periods, props.accounts))
 const balanceOf = (accountId: string) => balances.value[accountId]?.balance ?? 0
 

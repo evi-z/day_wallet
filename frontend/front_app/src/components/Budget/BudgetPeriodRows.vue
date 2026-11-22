@@ -1,0 +1,489 @@
+<template>
+    <div class="rows">
+        <div class="cat-row cat-head">
+            <span class="cat-head__name">Статья</span>
+            <span class="cat-head__amount">Сумма</span>
+            <span />
+        </div>
+
+        <div v-for="category in visibleCategories" :key="category.id" class="group">
+            <div class="cat-row cat-row--category">
+                <div class="cat-name-wrap">
+                    <q-input v-model="category.name" dense borderless class="cat-name" placeholder="Статья" />
+                    <q-icon v-if="category.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
+                    <q-icon v-if="linkState(category) === 'linked'" name="sym_o_link" size="14px" class="cat-link">
+                        <q-tooltip>Связана с каталогом</q-tooltip>
+                    </q-icon>
+                    <q-icon v-else-if="linkState(category) === 'missing'" name="sym_o_link_off" size="14px"
+                        class="cat-link cat-link--missing">
+                        <q-tooltip>Определение в каталоге удалено</q-tooltip>
+                    </q-icon>
+                </div>
+
+                <MoneyInput v-if="!category.children.length" :model-value="amountOf(category.id)"
+                    dense outlined class="cat-amount budget-field"
+                    @update:model-value="value => setAmount(category.id, value)"
+                    @focus="focusedLeafId = category.id" @blur="focusedLeafId = undefined" />
+                <div v-else class="cat-total">{{ formatMoney(categoryTotal(category.id)) }}</div>
+
+                <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
+                    aria-label="Действия со статьёй">
+                    <q-menu>
+                        <q-list dense style="min-width: 250px">
+                            <q-item clickable v-close-popup @click="addChild(category)">
+                                <q-item-section>Добавить подстатью</q-item-section>
+                            </q-item>
+                            <q-item v-if="missingChildren(category).length" clickable>
+                                <q-item-section>Добавить подстатью из каталога</q-item-section>
+                                <q-item-section side><q-icon name="sym_o_chevron_right" size="16px" /></q-item-section>
+                                <q-menu anchor="top end" self="top start">
+                                    <q-list dense style="min-width: 210px">
+                                        <q-item v-for="childDefinition in missingChildren(category)"
+                                            :key="childDefinition.id" clickable v-close-popup
+                                            @click="addCatalogChild(category, childDefinition)">
+                                            <q-item-section>{{ childDefinition.name }}</q-item-section>
+                                        </q-item>
+                                    </q-list>
+                                </q-menu>
+                            </q-item>
+
+                            <q-separator v-if="canSaveCategory(category) || canUnlinkCategory(category)" />
+                            <q-item v-if="canSaveCategory(category)" clickable v-close-popup
+                                @click="saveCategory(category)">
+                                <q-item-section>Сохранить в каталог</q-item-section>
+                            </q-item>
+                            <q-item v-if="canUnlinkCategory(category)" clickable v-close-popup
+                                @click="unlinkCategory(category)">
+                                <q-item-section>Отвязать от каталога</q-item-section>
+                            </q-item>
+
+                            <BudgetSavingsMenuItems v-if="!category.children.length"
+                                :account-id="category.savingsAccountId" :accounts="accounts"
+                                :ensure-account="ensureAccount" :default-name="category.name"
+                                @change="accountId => setSavings(category, accountId)" />
+
+                            <q-separator />
+                            <q-item clickable v-close-popup @click="removeCategory(category)">
+                                <q-item-section class="text-negative">Удалить статью</q-item-section>
+                            </q-item>
+                        </q-list>
+                    </q-menu>
+                </q-btn>
+            </div>
+
+            <div v-for="child in visibleChildren(category)" :key="child.id" class="cat-row cat-row--sub">
+                <div class="cat-name-wrap">
+                    <q-input v-model="child.name" dense borderless class="cat-name" placeholder="Подстатья" />
+                    <q-icon v-if="child.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
+                    <q-icon v-if="childLinkState(category, child) === 'linked'" name="sym_o_link" size="13px"
+                        class="cat-link">
+                        <q-tooltip>Связана с каталогом</q-tooltip>
+                    </q-icon>
+                    <q-icon v-else-if="childLinkState(category, child) === 'missing'" name="sym_o_link_off"
+                        size="13px" class="cat-link cat-link--missing">
+                        <q-tooltip>Определение в каталоге удалено</q-tooltip>
+                    </q-icon>
+                </div>
+
+                <MoneyInput :model-value="amountOf(child.id)" dense outlined class="cat-amount budget-field"
+                    @update:model-value="value => setAmount(child.id, value)"
+                    @focus="focusedLeafId = child.id" @blur="focusedLeafId = undefined" />
+
+                <q-btn flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
+                    aria-label="Действия с подстатьёй">
+                    <q-menu>
+                        <q-list dense style="min-width: 240px">
+                            <q-item v-if="canSaveChild(category, child)" clickable v-close-popup
+                                @click="saveChild(category, child)">
+                                <q-item-section>Сохранить в каталог</q-item-section>
+                            </q-item>
+                            <q-item v-if="canUnlinkChild(category, child)" clickable v-close-popup
+                                @click="unlinkChild(category, child)">
+                                <q-item-section>Отвязать от каталога</q-item-section>
+                            </q-item>
+
+                            <BudgetSavingsMenuItems :account-id="child.savingsAccountId" :accounts="accounts"
+                                :ensure-account="ensureAccount" :default-name="child.name"
+                                @change="accountId => setSavings(child, accountId)" />
+
+                            <q-separator />
+                            <q-item clickable v-close-popup @click="removeChild(category, child)">
+                                <q-item-section class="text-negative">Удалить подстатью</q-item-section>
+                            </q-item>
+                        </q-list>
+                    </q-menu>
+                </q-btn>
+            </div>
+        </div>
+
+        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить статью" class="rows-add">
+            <q-menu>
+                <q-list dense style="min-width: 220px">
+                    <q-item clickable v-close-popup :disable="!catalog.length" @click="catalogOpen = true">
+                        <q-item-section>Из каталога…</q-item-section>
+                    </q-item>
+                    <q-item clickable v-close-popup @click="addCategory">
+                        <q-item-section>Новая статья</q-item-section>
+                    </q-item>
+                </q-list>
+            </q-menu>
+        </q-btn>
+
+        <q-btn v-if="showEmpty || hiddenCount > 0" flat dense no-caps size="sm" color="primary"
+            class="rows-toggle"
+            :label="showEmpty ? 'Скрыть пустые статьи' : `Показать пустые статьи (${hiddenCount})`"
+            @click="toggleShowEmpty" />
+
+        <BudgetCatalogPicker v-model="catalogOpen" :definitions="catalog"
+            :is-present="isDefinitionPresent" @add="addFromCatalog" />
+    </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useQuasar } from 'quasar';
+import MoneyInput from 'src/components/MoneyInput/index.vue';
+import BudgetCatalogPicker from './BudgetCatalogPicker.vue';
+import BudgetSavingsMenuItems from './BudgetSavingsMenuItems.vue';
+import { useBudgetCategoryVisibility } from './useBudgetCategoryVisibility';
+import { listLeaves } from 'src/domain/budget/calc';
+import { formatMoney } from 'src/domain/budget/format';
+import {
+    createBudgetId,
+    instantiateCategory,
+    instantiateSubcategory,
+} from 'src/domain/budget/defaults';
+import {
+    hasCategoryDefinition,
+    missingCatalogChildren,
+    resolveCategoryDefinition,
+    resolveSubcategoryDefinition,
+} from 'src/domain/budget/catalog';
+import type {
+    BudgetCategory,
+    BudgetCategoryDefinition,
+    BudgetIncome,
+    BudgetSavingsAccount,
+    BudgetSubcategory,
+    BudgetSubcategoryDefinition,
+} from 'src/domain/budget/types';
+
+const props = defineProps<{
+    categories: BudgetCategory[],
+    accounts: BudgetSavingsAccount[],
+    ensureAccount: (name: string) => string,
+    income: BudgetIncome,
+    hasAllocations: (leafId: string) => boolean,
+    catalog: BudgetCategoryDefinition[],
+    saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void | Promise<void>,
+}>()
+
+const $q = useQuasar()
+const catalogOpen = ref(false)
+const catalogDefinitions = computed(() => props.catalog ?? [])
+
+const amountOf = (leafId: string) => props.income.allocations?.[leafId] ?? 0
+
+const setAmount = (leafId: string, value: number) => {
+    if (!props.income.allocations) props.income.allocations = {}
+    if (value) props.income.allocations[leafId] = value
+    else delete props.income.allocations[leafId]
+}
+
+const categoryTotal = (categoryId: string) => listLeaves(props.categories)
+    .filter(leaf => leaf.categoryId === categoryId)
+    .reduce((sum, leaf) => sum + amountOf(leaf.id), 0)
+
+const {
+    showEmpty,
+    focusedLeafId,
+    visibleCategories,
+    visibleChildren,
+    hiddenCount,
+    toggleShowEmpty,
+} = useBudgetCategoryVisibility({
+    categories: () => props.categories,
+    income: () => props.income,
+    amountOf,
+})
+
+const linkState = (category: BudgetCategory): 'linked' | 'missing' | 'local' => {
+    if (resolveCategoryDefinition(category, catalogDefinitions.value)) return 'linked'
+    return category.originId ? 'missing' : 'local'
+}
+
+const childLinkState = (
+    category: BudgetCategory,
+    child: BudgetSubcategory,
+): 'linked' | 'missing' | 'local' => {
+    if (resolveSubcategoryDefinition(child, category, catalogDefinitions.value)) return 'linked'
+    return child.originId ? 'missing' : 'local'
+}
+
+const missingChildren = (category: BudgetCategory) =>
+    missingCatalogChildren(category, catalogDefinitions.value)
+
+const hasLocalChildren = (category: BudgetCategory) =>
+    category.children.some(child => childLinkState(category, child) !== 'linked')
+
+const canSaveCategory = (category: BudgetCategory) =>
+    !!props.saveToCatalog && (linkState(category) !== 'linked' || hasLocalChildren(category))
+
+const canSaveChild = (category: BudgetCategory, child: BudgetSubcategory) =>
+    !!props.saveToCatalog && childLinkState(category, child) !== 'linked'
+
+const canUnlinkCategory = (category: BudgetCategory) => linkState(category) !== 'local'
+
+const canUnlinkChild = (category: BudgetCategory, child: BudgetSubcategory) =>
+    childLinkState(category, child) !== 'local'
+
+const saveCategory = (category: BudgetCategory) => {
+    void props.saveToCatalog?.(category)
+}
+
+const saveChild = (category: BudgetCategory, child: BudgetSubcategory) => {
+    void props.saveToCatalog?.(child, category)
+}
+
+const isDefinitionPresent = (definitionId: string) =>
+    hasCategoryDefinition(props.categories, definitionId, catalogDefinitions.value)
+
+const addCategory = () => {
+    props.categories.push({ id: createBudgetId(), name: '', children: [] })
+    showEmpty.value = true
+}
+
+const addChild = (category: BudgetCategory) => {
+    if (props.hasAllocations(category.id)) {
+        $q.notify({ type: 'warning', message: 'По статье уже есть распределения. Сначала обнулите их.' })
+        return
+    }
+    category.savingsAccountId = undefined
+    category.children.push({ id: createBudgetId(), name: '' })
+    showEmpty.value = true
+}
+
+const addFromCatalog = (definitionIds: string[]) => {
+    let added = 0
+    for (const definitionId of definitionIds) {
+        if (isDefinitionPresent(definitionId)) continue
+        const definition = catalogDefinitions.value.find(item => item.id === definitionId)
+        if (!definition || definition.archived === true) continue
+        props.categories.push(instantiateCategory(definition))
+        added += 1
+    }
+    if (added) {
+        showEmpty.value = true
+        $q.notify({ type: 'positive', message: `Добавлено статей: ${added}` })
+    }
+}
+
+const addCatalogChild = (category: BudgetCategory, definition: BudgetSubcategoryDefinition) => {
+    if (props.hasAllocations(category.id)) {
+        $q.notify({ type: 'warning', message: 'По статье уже есть распределения. Сначала обнулите их.' })
+        return
+    }
+    category.savingsAccountId = undefined
+    category.children.push(instantiateSubcategory(definition))
+    showEmpty.value = true
+}
+
+const removeCategory = (category: BudgetCategory) => {
+    const leafBlocked = !category.children.length && props.hasAllocations(category.id)
+    const childBlocked = category.children.some(child => props.hasAllocations(child.id))
+    if (leafBlocked || childBlocked) {
+        $q.notify({ type: 'warning', message: 'По статье есть распределения. Сначала обнулите их.' })
+        return
+    }
+    const index = props.categories.findIndex(item => item.id === category.id)
+    if (index !== -1) props.categories.splice(index, 1)
+}
+
+const removeChild = (category: BudgetCategory, child: BudgetSubcategory) => {
+    if (props.hasAllocations(child.id)) {
+        $q.notify({ type: 'warning', message: 'По подстатье есть распределения. Сначала обнулите их.' })
+        return
+    }
+    const index = category.children.findIndex(item => item.id === child.id)
+    if (index !== -1) category.children.splice(index, 1)
+}
+
+const unlinkCategory = (category: BudgetCategory) => {
+    $q.dialog({
+        title: 'Отвязать статью от каталога?',
+        message: 'Статья останется в этом периоде самостоятельной. В сводке она может перестать объединяться с другими периодами.',
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Отвязать', color: 'primary', flat: true },
+        persistent: true,
+    }).onOk(() => {
+        category.originId = undefined
+        for (const child of category.children) child.originId = undefined
+        $q.notify({ type: 'positive', message: 'Статья отвязана от каталога' })
+    })
+}
+
+const unlinkChild = (category: BudgetCategory, child: BudgetSubcategory) => {
+    $q.dialog({
+        title: 'Отвязать подстатью от каталога?',
+        message: 'Подстатья останется в этом периоде самостоятельной.',
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Отвязать', color: 'primary', flat: true },
+        persistent: true,
+    }).onOk(() => {
+        child.originId = undefined
+        $q.notify({ type: 'positive', message: 'Подстатья отвязана от каталога' })
+    })
+}
+
+const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string | undefined) => {
+    node.savingsAccountId = accountId
+}
+</script>
+
+<style lang="scss" scoped>
+.rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.cat-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 128px 28px;
+    gap: 8px;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 6px;
+    border-radius: 4px;
+}
+
+.cat-row:hover {
+    background: rgba(6, 95, 70, 0.045);
+}
+
+.group:nth-child(even) .cat-row {
+    background: #fbfcfd;
+}
+
+.group:nth-child(even) .cat-row:hover {
+    background: rgba(6, 95, 70, 0.045);
+}
+
+.cat-head {
+    min-height: 24px;
+    color: #9ca3af;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.cat-head:hover {
+    background: transparent;
+}
+
+.cat-head__name {
+    padding-left: 2px;
+}
+
+.cat-head__amount {
+    padding-right: 6px;
+    text-align: right;
+}
+
+.cat-row--sub {
+    padding-left: 16px;
+}
+
+.cat-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    color: #1f2937;
+}
+
+.cat-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.cat-savings {
+    flex: 0 0 auto;
+    color: #0f766e;
+}
+
+.cat-link {
+    flex: 0 0 auto;
+    color: #0f766e;
+}
+
+.cat-link--missing {
+    color: #b45309;
+}
+
+.cat-name :deep(.q-field__control) {
+    height: 28px;
+    min-height: 28px;
+}
+
+.cat-name :deep(input) {
+    font-size: 12.5px;
+}
+
+.cat-row--sub .cat-name :deep(input) {
+    color: #4b5563;
+    font-size: 12.5px;
+}
+
+.cat-amount :deep(.q-field__control) {
+    height: 30px;
+    min-height: 30px;
+}
+
+.cat-amount {
+    width: 100%;
+}
+
+.cat-amount :deep(.q-field__inner),
+.cat-amount :deep(.q-field__control) {
+    width: 100%;
+}
+
+.cat-amount :deep(.q-field__marginal) {
+    height: 30px;
+}
+
+.cat-amount :deep(input) {
+    font-size: 12.5px;
+}
+
+.cat-total {
+    padding-right: 6px;
+    color: #374151;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.cat-menu {
+    color: #9ca3af;
+}
+
+.rows-add {
+    align-self: flex-start;
+    margin-top: 2px;
+}
+
+.rows-toggle {
+    align-self: flex-start;
+    margin: 1px 0 0 6px;
+    color: #6b7280;
+}
+
+@media (max-width: 599px) {
+    .cat-row {
+        grid-template-columns: minmax(0, 1fr) 104px 24px;
+        gap: 6px;
+    }
+}
+</style>

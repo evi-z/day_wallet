@@ -13,7 +13,7 @@
             <q-tab-panel name="allocations" class="budget-panel">
                 <div class="tab-toolbar">
                     <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Период"
-                        @click="createOpen = true" />
+                        :disable="!catalogReady" @click="createOpen = true" />
                 </div>
 
                 <div v-if="!loading && !periods.length" class="budget-empty">
@@ -24,15 +24,16 @@
                         Сберегательные счета настраиваются на вкладке «Структура».
                     </div>
                     <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Создать период"
-                        @click="createOpen = true" />
+                        :disable="!catalogReady" @click="createOpen = true" />
                 </div>
 
                 <div v-if="periods.length" class="budget-list">
                     <BudgetPeriodCard v-for="(doc, index) in periods" :key="doc._id" :doc-id="doc._id"
                         :periods="periods" :accounts="accounts" :ensure-account="ensureAccount"
                         :catalog="catalog" :save-to-catalog="saveCategoryToCatalog"
+                        :save-all-to-catalog="handleSaveToCatalog"
                         :is-latest="index === periods.length - 1" @delete="handleDelete"
-                        @changed="scheduleReload" @save-to-catalog="handleSaveToCatalog" />
+                        @changed="scheduleReload" />
                 </div>
             </q-tab-panel>
 
@@ -47,7 +48,8 @@
             </q-tab-panel>
         </q-tab-panels>
 
-        <BudgetPeriodDialog v-model="createOpen" :suggested-label="suggestedLabel" @create="handleCreate" />
+        <BudgetPeriodDialog v-model="createOpen" :suggested-label="suggestedLabel"
+            :default-count="defaultCategoryCount" :submitting="creating" @create="handleCreate" />
     </q-page>
 </template>
 
@@ -62,7 +64,14 @@ import BudgetStructurePanel from 'src/components/Budget/BudgetStructurePanel.vue
 import app from 'src/services/app';
 import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
 import { createBudgetId, createPeriodData, nextPeriodSeq, suggestNextLabel } from 'src/domain/budget/defaults';
-import { promotePeriodCategory, promotePeriodSubcategory } from 'src/domain/budget/catalog';
+import {
+    findSameNameCategory,
+    findSameNameChild,
+    promotePeriodCategory,
+    promotePeriodSubcategory,
+    resolveCategoryDefinition,
+    resolveSubcategoryDefinition,
+} from 'src/domain/budget/catalog';
 import type { BudgetCategory, BudgetSubcategory } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -71,6 +80,7 @@ const $q = useQuasar()
 const loading = ref(true)
 const periods = ref<BudgetPeriodDBData[]>([])
 const createOpen = ref(false)
+const creating = ref(false)
 const tab = ref<'allocations' | 'summary' | 'structure'>('allocations')
 const settingsRef = useBudgetSettingsRef()
 const templateRef = useBudgetTemplateRef()
@@ -78,6 +88,8 @@ const catalogReady = ref(false)
 
 const accounts = computed(() => settingsRef.value.savingsAccounts ?? [])
 const catalog = computed(() => templateRef.value.categories ?? [])
+const defaultCategoryCount = computed(() => catalog.value
+    .filter(definition => definition.archived !== true && definition.inDefault !== false).length)
 const suggestedLabel = computed(() => suggestNextLabel(periods.value))
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
@@ -94,7 +106,19 @@ const scheduleReload = () => {
     }, 600)
 }
 
+const flushDrafts = () => {
+    void templateRef.flush().catch(() => { /* ошибка уже залогирована в слое БД */ })
+    void settingsRef.flush().catch(() => { /* ошибка уже залогирована в слое БД */ })
+}
+
+const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') flushDrafts()
+}
+
 onMounted(async () => {
+    window.addEventListener('pagehide', flushDrafts)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     try {
         await settingsRef.initFromDB()
         if (!settingsRef.value.savingsAccounts) settingsRef.value.savingsAccounts = []
@@ -123,6 +147,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     if (reloadTimer) clearTimeout(reloadTimer)
+    window.removeEventListener('pagehide', flushDrafts)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
 const ensureAccount = (name: string): string => {
@@ -150,6 +176,7 @@ const handleCreate = async (payload: { label: string, incomeName: string, income
         $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
         return
     }
+    creating.value = true
     try {
         const data = createPeriodData({
             label: payload.label,
@@ -161,9 +188,12 @@ const handleCreate = async (payload: { label: string, incomeName: string, income
         await app.userDb!.createBudgetPeriod(data)
         await loadPeriods()
         tab.value = 'allocations'
+        createOpen.value = false
     } catch (error) {
         console.error('Не удалось создать период бюджета:', error)
         $q.notify({ type: 'negative', message: 'Не удалось создать период' })
+    } finally {
+        creating.value = false
     }
 }
 
@@ -172,18 +202,58 @@ const handleDelete = async (docId: string) => {
     await loadPeriods()
 }
 
-const handleSaveToCatalog = (categories: BudgetCategory[]) => {
+const askSameNameChoice = (names: string[]) => new Promise<'link' | 'create' | 'cancel'>(resolve => {
+    $q.dialog({
+        title: 'Такие статьи уже есть в каталоге',
+        message: `Совпадение: ${names.join(', ')}. Связать статьи периода с существующими определениями или создать новые?`,
+        options: {
+            type: 'radio',
+            model: 'link',
+            items: [
+                { label: 'Связать с существующими', value: 'link' },
+                { label: 'Создать новые', value: 'create' },
+            ],
+        },
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Продолжить', color: 'primary', flat: true },
+        persistent: true,
+    })
+        .onOk((value: 'link' | 'create') => resolve(value))
+        .onCancel(() => resolve('cancel'))
+})
+
+const flushCatalogAndPeriod = async (savePeriod?: () => Promise<void>) => {
+    // Сначала фиксируем каталог, потом период: при сбое второй записи статья
+    // периода не останется со ссылкой на несуществующее определение.
+    await templateRef.flush()
+    await savePeriod?.()
+}
+
+const handleSaveToCatalog = async (categories: BudgetCategory[], savePeriod?: () => Promise<void>) => {
     if (!catalogReady.value) {
         $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
         return
     }
     try {
+        const conflicts = categories.flatMap(category => {
+            if (!category.name.trim() || resolveCategoryDefinition(category, catalog.value)) return []
+            const candidate = findSameNameCategory(category, catalog.value)
+            return candidate ? [candidate] : []
+        })
+        let reuseSameName = false
+        if (conflicts.length) {
+            const choice = await askSameNameChoice([...new Set(conflicts.map(item => item.name))])
+            if (choice === 'cancel') return
+            reuseSameName = choice === 'link'
+        }
+
         let changed = false
         for (const category of categories) {
             if (!category.name.trim()) continue
-            const result = promotePeriodCategory(category, catalog.value)
+            const result = promotePeriodCategory(category, catalog.value, { reuseSameName })
             changed = changed || result.created
         }
+        await flushCatalogAndPeriod(savePeriod)
         $q.notify({
             type: 'positive',
             message: changed
@@ -196,7 +266,11 @@ const handleSaveToCatalog = (categories: BudgetCategory[]) => {
     }
 }
 
-const saveCategoryToCatalog = (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => {
+const saveCategoryToCatalog = async (
+    node: BudgetCategory | BudgetSubcategory,
+    parent?: BudgetCategory,
+    savePeriod?: () => Promise<void>,
+) => {
     if (!catalogReady.value) {
         $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
         return
@@ -206,9 +280,45 @@ const saveCategoryToCatalog = (node: BudgetCategory | BudgetSubcategory, parent?
         return
     }
     try {
-        const result = parent
-            ? promotePeriodSubcategory(node as BudgetSubcategory, parent, catalog.value)
-            : promotePeriodCategory(node as BudgetCategory, catalog.value)
+        let reuseSameName = false
+        let result: { created: boolean }
+
+        if (!parent) {
+            const category = node as BudgetCategory
+            const existing = resolveCategoryDefinition(category, catalog.value)
+            const candidate = existing ? undefined : findSameNameCategory(category, catalog.value)
+            if (candidate) {
+                const choice = await askSameNameChoice([candidate.name])
+                if (choice === 'cancel') return
+                reuseSameName = choice === 'link'
+            }
+            result = promotePeriodCategory(category, catalog.value, { reuseSameName })
+        } else {
+            const child = node as BudgetSubcategory
+            const parentExisting = resolveCategoryDefinition(parent, catalog.value)
+            if (!parentExisting) {
+                const parentCandidate = findSameNameCategory(parent, catalog.value)
+                if (parentCandidate) {
+                    const choice = await askSameNameChoice([parentCandidate.name])
+                    if (choice === 'cancel') return
+                    reuseSameName = choice === 'link'
+                }
+                promotePeriodCategory(parent, catalog.value, { reuseSameName })
+            }
+
+            const parentDefinition = resolveCategoryDefinition(parent, catalog.value)
+            if (!resolveSubcategoryDefinition(child, parent, catalog.value) && parentDefinition) {
+                const childCandidate = findSameNameChild(child, parentDefinition)
+                if (childCandidate) {
+                    const choice = await askSameNameChoice([childCandidate.name])
+                    if (choice === 'cancel') return
+                    reuseSameName = choice === 'link'
+                }
+            }
+            result = promotePeriodSubcategory(child, parent, catalog.value, { reuseSameName })
+        }
+
+        await flushCatalogAndPeriod(savePeriod)
         $q.notify({
             type: 'positive',
             message: result.created

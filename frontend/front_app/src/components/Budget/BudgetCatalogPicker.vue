@@ -24,11 +24,23 @@
                                 :disable="isUnavailable(definition)" />
                         </q-item-section>
                         <q-item-section>
-                            <q-item-label>{{ definition.name || 'Без названия' }}</q-item-label>
-                            <q-item-label caption>
-                                {{ childLabel(definition) }}
-                                <span v-if="isPresent(definition.id)"> · уже добавлена</span>
-                                <span v-if="definition.archived"> · архив</span>
+                            <q-item-label class="catalog-picker__name">
+                                <span>{{ definition.name || 'Без названия' }}</span>
+                                <span v-if="isPresent(definition.id)" class="catalog-picker__badge">
+                                    уже добавлена
+                                </span>
+                                <span v-if="definition.archived"
+                                    class="catalog-picker__badge catalog-picker__badge--muted">
+                                    архив
+                                </span>
+                            </q-item-label>
+                            <q-item-label caption class="catalog-picker__details">
+                                <template v-if="activeChildren(definition).length">
+                                    <span class="catalog-picker__children-label">Подстатьи:</span>
+                                    <span v-for="child in activeChildren(definition)" :key="child.id"
+                                        class="catalog-picker__chip">{{ child.name }}</span>
+                                </template>
+                                <span v-else>без подстатей</span>
                             </q-item-label>
                         </q-item-section>
                     </q-item>
@@ -81,19 +93,8 @@ const visible = computed(() => {
 const isUnavailable = (definition: BudgetCategoryDefinition) =>
     definition.archived === true || props.isPresent(definition.id)
 
-const plural = (count: number, one: string, few: string, many: string) => {
-    const mod10 = count % 10
-    const mod100 = count % 100
-    if (mod10 === 1 && mod100 !== 11) return one
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few
-    return many
-}
-
-const childLabel = (definition: BudgetCategoryDefinition) => {
-    const count = definition.children.filter(child => child.archived !== true).length
-    if (!count) return 'без подстатей'
-    return `${count} ${plural(count, 'подстатья', 'подстатьи', 'подстатей')}`
-}
+const activeChildren = (definition: BudgetCategoryDefinition) =>
+    definition.children.filter(child => child.archived !== true)
 
 const updateOpen = (value: boolean) => emit('update:modelValue', value)
 
@@ -145,6 +146,50 @@ watch(() => props.modelValue, open => {
     overflow-y: auto;
     border: 1px solid #e5e7eb;
     border-radius: 8px;
+}
+
+.catalog-picker__name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.catalog-picker__badge {
+    padding: 0 5px;
+    border-radius: 3px;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 16px;
+    text-transform: lowercase;
+}
+
+.catalog-picker__badge--muted {
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.catalog-picker__details {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.catalog-picker__children-label {
+    color: #9ca3af;
+}
+
+.catalog-picker__chip {
+    padding: 0 5px;
+    border-radius: 3px;
+    background: #f3f4f6;
+    color: #4b5563;
+    font-size: 10.5px;
+    line-height: 16px;
 }
 
 .catalog-picker__empty {

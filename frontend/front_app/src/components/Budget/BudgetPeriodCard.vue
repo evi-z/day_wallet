@@ -55,7 +55,7 @@
                     <div class="income-list">
                         <BudgetIncomeBlock v-for="income in period.incomes" :key="income.id" :income="income"
                             :period="period" :accounts="accounts" :ensure-account="ensureAccount"
-                            :catalog="catalog" :save-to-catalog="saveToCatalog"
+                            :catalog="catalog" :save-to-catalog="saveCategory"
                             :show-amount="period.incomes.length > 1" :show-totals="period.incomes.length > 1"
                             @remove="removeIncome" />
                     </div>
@@ -128,14 +128,18 @@ const props = defineProps<{
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
     catalog: BudgetCategoryDefinition[],
-    saveToCatalog?: (node: BudgetCategory | BudgetSubcategory, parent?: BudgetCategory) => void,
+    saveToCatalog?: (
+        node: BudgetCategory | BudgetSubcategory,
+        parent?: BudgetCategory,
+        savePeriod?: () => Promise<void>,
+    ) => void | Promise<void>,
+    saveAllToCatalog?: (categories: BudgetCategory[], savePeriod?: () => Promise<void>) => void | Promise<void>,
     isLatest?: boolean,
 }>()
 
 const emit = defineEmits<{
     delete: [docId: string],
     changed: [],
-    'save-to-catalog': [categories: BudgetCategory[]],
 }>()
 
 const $q = useQuasar()
@@ -171,6 +175,19 @@ const setDelta = (accountId: string, value: number) => {
 
 const notifyChanged = async () => { emit('changed') }
 
+const flushPeriod = () => {
+    void periodRef.flush().catch(() => { /* ошибка уже залогирована в слое БД */ })
+}
+
+const saveCategory = (
+    node: BudgetCategory | BudgetSubcategory,
+    parent?: BudgetCategory,
+) => props.saveToCatalog?.(node, parent, () => periodRef.flush())
+
+const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') flushPeriod()
+}
+
 const applyDefaultCollapsed = () => {
     const stored = localStorage.getItem(storageKey)
     if (stored !== null) {
@@ -186,13 +203,19 @@ onMounted(async () => {
         ready.value = true
         applyDefaultCollapsed()
         periodRef.bindValuesWatcher(notifyChanged)
+        window.addEventListener('pagehide', flushPeriod)
+        document.addEventListener('visibilitychange', handleVisibilityChange)
     } catch (error) {
         console.error('Не удалось открыть период бюджета:', error)
         $q.notify({ type: 'negative', message: 'Не удалось открыть период бюджета' })
     }
 })
 
-onBeforeUnmount(() => periodRef.unbindValuesWatcher(notifyChanged))
+onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', flushPeriod)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    periodRef.unbindValuesWatcher(notifyChanged)
+})
 
 watch(() => props.isLatest, () => applyDefaultCollapsed())
 
@@ -213,10 +236,10 @@ const removeIncome = (income: BudgetIncome) => {
 const saveAllToCatalog = () => {
     $q.dialog({
         title: 'Сохранить статьи в каталог?',
-        message: 'Локальные статьи и подстатьи периода будут добавлены в каталог. Существующие определения не изменятся.',
+        message: 'Локальные статьи и подстатьи периода будут добавлены в каталог. Названия существующих определений не изменятся; новые подстатьи могут добавиться к уже связанным статьям.',
         cancel: { label: 'Отмена', flat: true },
         ok: { label: 'Сохранить', color: 'primary', flat: true },
-    }).onOk(() => emit('save-to-catalog', period.value.categories))
+    }).onOk(() => props.saveAllToCatalog?.(period.value.categories, () => periodRef.flush()))
 }
 
 const confirmDelete = () => {
