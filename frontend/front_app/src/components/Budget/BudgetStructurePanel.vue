@@ -34,8 +34,7 @@
             <q-card-section>
                 <div class="structure-hint">
                     Новые периоды начинаются с отмеченных статей. Правки здесь не меняют уже созданные
-                    периоды: их статьи редактируются прямо в приходе. Архивные скрыты, глазик в заголовке
-                    показывает их.
+                    периоды: их статьи редактируются прямо в приходе
                 </div>
                 <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
                     :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived"
@@ -56,7 +55,7 @@
             <q-separator />
             <q-card-section class="accounts-section">
                 <div v-if="!accounts.length" class="structure-hint">
-                    Счетов пока нет. Создайте счёт и привяжите к статье через меню статьи.
+                    Счетов пока нет. Создайте счёт и привяжите к статье через меню статьи
                 </div>
 
                 <template v-if="accounts.length">

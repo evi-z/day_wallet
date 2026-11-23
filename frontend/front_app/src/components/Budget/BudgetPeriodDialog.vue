@@ -11,12 +11,11 @@
             <q-card-section class="q-gutter-y-md">
                 <div class="create-row">
                     <q-input v-model="form.label" outlined dense label="Название периода"
-                        placeholder="Например, Ноябрь 2026" :error="!!labelError"
-                        :error-message="labelError" class="create-label"
-                        @update:model-value="labelError = ''" />
-                    <q-input v-model="form.date" type="date" outlined dense label="Дата периода"
-                        :error="!!dateError" :error-message="dateError" class="create-date"
-                        @update:model-value="dateError = ''" />
+                        placeholder="Например, Ноябрь 2026" :error="!!labelError" :error-message="labelError"
+                        class="create-label" @update:model-value="labelError = ''" hide-bottom-space />
+                    <q-input v-model="form.date" type="date" outlined dense label="Дата периода" :error="!!dateError"
+                        :error-message="dateError" class="create-date" @update:model-value="dateError = ''"
+                        hide-bottom-space />
                 </div>
 
                 <div class="create-hint" :class="{ 'create-hint--warning': defaultCount === 0 }">
@@ -33,8 +32,8 @@
                 </div>
 
                 <div class="create-row">
-                    <q-input v-model="form.incomeName" outlined dense label="Первый приход"
-                        placeholder="Зарплата" class="create-income-name" />
+                    <q-input v-model="form.incomeName" outlined dense label="Первый приход" placeholder="Зарплата"
+                        class="create-income-name" />
                     <MoneyInput v-model="form.incomeAmount" class="create-income-amount" />
                 </div>
             </q-card-section>
@@ -42,8 +41,8 @@
             <q-separator />
             <q-card-actions align="right" class="q-pa-sm">
                 <q-btn flat no-caps label="Отмена" @click="close" />
-                <q-btn unelevated no-caps color="primary" label="Создать период"
-                    :loading="submitting" :disable="submitting" @click="submit" />
+                <q-btn unelevated no-caps color="primary" label="Создать период" :loading="submitting"
+                    :disable="submitting" @click="submit" />
             </q-card-actions>
         </q-card>
     </q-dialog>
@@ -107,7 +106,7 @@ const close = () => { open.value = false }
 
 const submit = () => {
     // MoneyInput обновляет v-model на blur: фиксируем сумму до чтения формы.
-    ;(document.activeElement as HTMLElement | null)?.blur()
+    ; (document.activeElement as HTMLElement | null)?.blur()
 
     const label = form.label.trim()
     const date = form.date.trim()
