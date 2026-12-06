@@ -86,12 +86,21 @@ const usedCategoryIds = computed(() => new Set(props.exclude
 const savingsOptions = computed(() => props.accounts
     .filter(account => !usedSavingsIds.value.has(account.id))
     .map(account => ({ label: account.name, value: account.id })))
-const categoryOptions = computed(() => props.catalog
-    .filter(definition =>
-        definition.archived !== true
-        && !definition.savingsAccountId
-        && !usedCategoryIds.value.has(definition.id))
-    .map(definition => ({ label: definition.name, value: definition.id })))
+const categoryOptions = computed(() => {
+    const options: Array<{ label: string, value: string }> = []
+    for (const definition of props.catalog) {
+        if (definition.archived === true) continue
+        if (!definition.savingsAccountId && !usedCategoryIds.value.has(definition.id)) {
+            options.push({ label: definition.name, value: definition.id })
+        }
+        for (const child of definition.children) {
+            if (child.archived === true || child.savingsAccountId) continue
+            if (usedCategoryIds.value.has(child.id)) continue
+            options.push({ label: `${definition.name} · ${child.name}`, value: child.id })
+        }
+    }
+    return options
+})
 
 const options = computed(() =>
     kind.value === 'savingsAccount' ? savingsOptions.value : categoryOptions.value)

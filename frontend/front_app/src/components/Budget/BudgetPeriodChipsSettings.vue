@@ -97,19 +97,30 @@ const usedCategoryIds = computed(() => new Set(props.chips
     .filter(chip => chip.kind === 'category')
     .map(chip => chip.targetId)))
 
+const hasAvailableCategory = computed(() => props.catalog.some(definition => {
+    if (definition.archived === true) return false
+    if (!definition.savingsAccountId && !usedCategoryIds.value.has(definition.id)) return true
+    return definition.children.some(child =>
+        child.archived !== true
+        && !child.savingsAccountId
+        && !usedCategoryIds.value.has(child.id))
+}))
+
 const canAdd = computed(() =>
     props.chips.length < BUDGET_PERIOD_CHIP_LIMIT
     && (props.accounts.some(account => !usedSavingsIds.value.has(account.id))
-        || props.catalog.some(definition =>
-            definition.archived !== true
-            && !definition.savingsAccountId
-            && !usedCategoryIds.value.has(definition.id))))
+        || hasAvailableCategory.value))
 
 const chipLabel = (chip: BudgetPeriodChip) => {
     if (chip.kind === 'savingsAccount') {
         return props.accounts.find(account => account.id === chip.targetId)?.name ?? 'Счёт удалён'
     }
-    return props.catalog.find(definition => definition.id === chip.targetId)?.name ?? 'Статья удалена'
+    for (const definition of props.catalog) {
+        if (definition.id === chip.targetId) return definition.name
+        const child = definition.children.find(item => item.id === chip.targetId)
+        if (child) return child.name
+    }
+    return 'Статья удалена'
 }
 
 const isMissing = (chip: BudgetPeriodChip) =>

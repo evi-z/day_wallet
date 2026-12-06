@@ -74,6 +74,13 @@ test('чип статьи складывает её подстатьи', () => {
     assert.equal(result[0]!.value, 30000)
 })
 
+test('чип подстатьи показывает только её распределение', () => {
+    const result = resolvePeriodChips(period, [chip({ kind: 'category', targetId: 'def-credit' })], [account], catalog)
+    assert.equal(result.length, 1)
+    assert.equal(result[0]!.label, 'Автокредит')
+    assert.equal(result[0]!.value, 30000)
+})
+
 test('старые периоды без originId находятся по id', () => {
     const legacy: BudgetPeriodData = {
         ...period,

@@ -57,19 +57,57 @@ export const resolvePeriodChips = (
             continue
         }
 
-        const definition = catalog.find(item => item.id === chip.targetId)
+        const topDefinition = catalog.find(item => item.id === chip.targetId)
+        const parentDefinition = catalog.find(item =>
+            item.children.some(child => child.id === chip.targetId))
+        const childDefinition = parentDefinition?.children
+            .find(child => child.id === chip.targetId)
         const category = period.categories.find(item =>
             item.originId === chip.targetId || item.id === chip.targetId)
-        if (!definition && !category) continue
+
+        if (category) {
+            result.push({
+                id: chip.id,
+                kind: chip.kind,
+                targetId: chip.targetId,
+                label: topDefinition?.name ?? category.name,
+                value: totals.byCategory[category.id] ?? 0,
+                color: chip.color,
+                savings: !!category.savingsAccountId,
+            })
+            continue
+        }
+
+        if (topDefinition) {
+            result.push({
+                id: chip.id,
+                kind: chip.kind,
+                targetId: chip.targetId,
+                label: topDefinition.name,
+                value: 0,
+                color: chip.color,
+                savings: false,
+            })
+            continue
+        }
+
+        let child: (typeof period.categories)[number]['children'][number] | undefined
+        for (const item of period.categories) {
+            child = item.children.find(candidate =>
+                candidate.originId === chip.targetId || candidate.id === chip.targetId)
+            if (child) break
+        }
+
+        if (!child && !childDefinition) continue
 
         result.push({
             id: chip.id,
             kind: chip.kind,
             targetId: chip.targetId,
-            label: definition?.name ?? category!.name,
-            value: category ? totals.byCategory[category.id] ?? 0 : 0,
+            label: childDefinition?.name ?? child!.name,
+            value: child ? totals.byLeaf[child.id] ?? 0 : 0,
             color: chip.color,
-            savings: !!category?.savingsAccountId,
+            savings: !!child?.savingsAccountId,
         })
     }
 
