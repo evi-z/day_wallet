@@ -12,9 +12,10 @@
                     :aria-label="collapsed ? 'Развернуть период' : 'Свернуть период'"
                     @click.stop="toggleCollapsed" />
 
-                <span class="period-title">{{ period.label || 'Период' }}</span>
-
-                <span v-if="isCurrent" class="period-current">сейчас</span>
+                <span class="period-title">
+                    {{ period.label || 'Период' }}
+                    <q-badge v-if="isCurrent" align="top" outline dense color="primary" label="сейчас"></q-badge>
+                </span>
 
                 <q-btn flat dense no-caps size="sm" class="period-date" @click.stop>
                     <q-icon name="sym_o_calendar_today" size="14px" class="q-mr-xs" />

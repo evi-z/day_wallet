@@ -7,6 +7,7 @@ import {
     calcIncomeTotals,
     calcPeriodTotals,
     calcSavingsBalance,
+    calcSavingsBalanceNow,
     calcSavingsBalanceUpTo,
     hasLeafAllocations,
     listActiveSavingsAccountIds,
@@ -183,6 +184,31 @@ test('остаток сбережений на конец выбранного �
 
     assert.equal(calcSavingsBalanceUpTo([first, second], account, 'p1'), 210500)
     assert.equal(calcSavingsBalanceUpTo([first, second], account, 'p2'), 215500)
+})
+
+test('остаток «сейчас» не включает будущие периоды', () => {
+    const withId = (id: string, date: string, amount: number) => ({
+        ...period({
+            date,
+            incomes: [{
+                id: `inc-${id}`,
+                name: 'Зарплата',
+                amount,
+                allocations: { 'sub-pillow': amount },
+            }],
+        }),
+        _id: id,
+    })
+    const october = withId('p-oct', '2026-10-15', 10000)
+    const november = withId('p-nov', '2026-11-15', 5000)
+    const december = withId('p-dec', '2026-12-15', 7000)
+
+    // Начальный остаток 200 000 + октябрь и ноябрь; декабрь ещё не начался.
+    assert.equal(calcSavingsBalanceNow([october, november, december], account, '2026-12-06'), 215000)
+    // До первого периода — только начальный остаток.
+    assert.equal(calcSavingsBalanceNow([october, november, december], account, '2026-01-01'), 200000)
+    // После всех периодов — полный остаток.
+    assert.equal(calcSavingsBalanceNow([october, november, december], account, '2027-01-01'), 222000)
 })
 
 test('несколько сберегательных счетов считаются независимо', () => {

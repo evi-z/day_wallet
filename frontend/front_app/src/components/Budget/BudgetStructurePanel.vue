@@ -15,9 +15,8 @@
             <q-card-section class="structure-card__title">Чипы периода</q-card-section>
             <q-separator />
             <q-card-section>
-                <BudgetPeriodChipsSettings :chips="periodChips" :order="periodChipOrder"
-                    :colors="chipColors" :accounts="accounts" :catalog="catalog"
-                    @update:chips="value => emit('update:periodChips', value)"
+                <BudgetPeriodChipsSettings :chips="periodChips" :order="periodChipOrder" :colors="chipColors"
+                    :accounts="accounts" :catalog="catalog" @update:chips="value => emit('update:periodChips', value)"
                     @update:order="value => emit('update:periodChipOrder', value)"
                     @update:colors="value => emit('update:chipColors', value)" />
             </q-card-section>
@@ -26,8 +25,7 @@
         <q-card flat bordered class="structure-card">
             <q-card-section class="structure-card__title structure-title-row">
                 <span class="col">Постоянные статьи</span>
-                <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm"
-                    class="archive-visibility"
+                <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm" class="archive-visibility"
                     :icon="showArchived ? 'sym_o_visibility_off' : 'sym_o_visibility'"
                     :aria-label="showArchived ? 'Скрыть архивные статьи' : 'Показать архивные статьи'"
                     @click="showArchived = !showArchived">
@@ -39,8 +37,7 @@
                     :icon="catalogReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
                     :label="catalogReorderMode ? 'Готово' : 'Порядок'"
                     @click="catalogReorderMode = !catalogReorderMode" />
-                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Статья"
-                    @click="addCatalogCategory" />
+                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Статья" @click="addCatalogCategory" />
             </q-card-section>
             <q-separator />
             <q-card-section>
@@ -84,8 +81,7 @@
                     :icon="savingsReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
                     :label="savingsReorderMode ? 'Готово' : 'Порядок'"
                     @click="savingsReorderMode = !savingsReorderMode" />
-                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Счёт"
-                    @click="addAccount" />
+                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Счёт" @click="addAccount" />
             </q-card-section>
             <q-separator />
             <q-card-section class="accounts-section">
@@ -97,7 +93,12 @@
                     <div class="account-row account-row--head">
                         <span>Счёт</span>
                         <span>Начальный остаток</span>
-                        <span>Сейчас</span>
+                        <span class="account-head-with-help">
+                            Сейчас
+                            <q-icon name="sym_o_help" size="13px" class="account-help">
+                                <q-tooltip>{{ currentBalanceHint }}</q-tooltip>
+                            </q-icon>
+                        </span>
                         <span />
                     </div>
 
@@ -114,11 +115,13 @@
                         </div>
                         <div class="account-field account-field--balance">
                             <span class="account-label">сейчас</span>
-                            <span class="account-balance">{{ formatMoney(balanceOf(account.id)) }}</span>
+                            <span class="account-balance" :title="currentBalanceHint">
+                                {{ formatMoney(balanceOf(account.id)) }}
+                            </span>
                         </div>
                         <ReorderControls v-if="savingsReorderMode" :can-up="index > 0"
-                            :can-down="index < accounts.length - 1"
-                            @up="moveAccount(account, -1)" @down="moveAccount(account, 1)" />
+                            :can-down="index < accounts.length - 1" @up="moveAccount(account, -1)"
+                            @down="moveAccount(account, 1)" />
                         <q-btn v-else flat round dense size="sm" icon="sym_o_delete" class="account-delete"
                             @click="removeAccount(account)">
                             <q-tooltip>Удалить счёт</q-tooltip>
@@ -137,8 +140,9 @@ import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import BudgetPeriodChipsSettings from './BudgetPeriodChipsSettings.vue';
 import ReorderControls from './ReorderControls.vue';
-import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
+import { calcSavingsBalanceNow, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
+import { findCurrentPeriodId } from 'src/domain/budget/periods';
 import {
     listSavingsArticleMigrationCandidates,
     sumUnrepresentedSavingsDelta,
@@ -167,6 +171,7 @@ const props = defineProps<{
     periodChips: BudgetPeriodChip[],
     periodChipOrder: string[],
     chipColors: BudgetPeriodChipColors,
+    currentDate: string,
 }>()
 
 const emit = defineEmits<{
@@ -185,8 +190,22 @@ const { state: showArchived } = usePersistentBoolean({
 })
 const catalogReorderMode = ref(false)
 const savingsReorderMode = ref(false)
-const balances = computed(() => calcAllSavingsBalances(props.periods, props.accounts))
-const balanceOf = (accountId: string) => balances.value[accountId]?.balance ?? 0
+const balances = computed(() => {
+    const result: Record<string, number> = {}
+    for (const account of props.accounts) {
+        result[account.id] = calcSavingsBalanceNow(props.periods, account, props.currentDate)
+    }
+    return result
+})
+const balanceOf = (accountId: string) => balances.value[accountId] ?? 0
+
+const currentPeriod = computed(() => {
+    const id = findCurrentPeriodId(props.periods, props.currentDate)
+    return props.periods.find(period => period._id === id)
+})
+const currentBalanceHint = computed(() => currentPeriod.value
+    ? `Начальный остаток + распределения и доп. пополнения по текущий период включительно (${currentPeriod.value.label}).`
+    : 'Периоды ещё не начались — показан начальный остаток.')
 
 const migrationCandidates = computed(() =>
     listSavingsArticleMigrationCandidates(props.periods, props.accounts))
@@ -353,6 +372,19 @@ const isAccountLinked = (accountId: string): boolean => {
 .account-row--head span:nth-child(2),
 .account-row--head span:nth-child(3) {
     text-align: right;
+}
+
+.account-head-with-help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    width: 100%;
+}
+
+.account-help {
+    color: #9ca3af;
+    cursor: help;
 }
 
 .account-name-wrap {

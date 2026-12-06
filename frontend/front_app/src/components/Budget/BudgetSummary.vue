@@ -77,7 +77,9 @@
                             <tr>
                                 <th class="col-name">Счёт</th>
                                 <th v-for="(label, index) in summary.periodLabels" :key="index">{{ label }}</th>
-                                <th>Остаток</th>
+                                <th title="Начальный остаток + все движения по последний период в таблице">
+                                    На конец
+                                </th>
                             </tr>
                         </thead>
                         <tbody>

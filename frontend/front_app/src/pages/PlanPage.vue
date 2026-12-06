@@ -53,7 +53,7 @@
                     :show-category-percents="showCategoryPercents"
                     :show-subcategory-percents="showSubcategoryPercents"
                     :period-chips="periodChips" :chip-colors="chipColors"
-                    :period-chip-order="periodChipOrder"
+                    :period-chip-order="periodChipOrder" :current-date="currentDate"
                     @update:show-category-percents="setShowCategoryPercents"
                     @update:show-subcategory-percents="setShowSubcategoryPercents"
                     @update:period-chips="setPeriodChips"

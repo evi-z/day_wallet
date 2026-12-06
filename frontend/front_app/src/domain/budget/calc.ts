@@ -5,7 +5,7 @@ import type {
     BudgetPeriodData,
     BudgetSavingsAccount,
 } from './types'
-import { sortBudgetPeriods } from './periods.ts'
+import { findCurrentPeriodId, sortBudgetPeriods, todayIso } from './periods.ts'
 
 export const roundMoney = (value: number): number => Math.round(value * 100) / 100
 
@@ -264,6 +264,20 @@ export const calcSavingsBalanceUpTo = (
     const index = ordered.findIndex(period => period._id === periodId)
     if (index === -1) return calcSavingsBalance(ordered, account).balance
     return calcSavingsBalance(ordered.slice(0, index + 1), account).balance
+}
+
+/**
+ * Остаток «сейчас»: начальный остаток плюс движения по текущий финансовый
+ * период включительно. Будущие периоды не учитываются.
+ */
+export const calcSavingsBalanceNow = (
+    periods: Array<BudgetPeriodData & { _id?: string }>,
+    account: BudgetSavingsAccount,
+    today = todayIso(),
+): number => {
+    const currentPeriodId = findCurrentPeriodId(periods, today)
+    if (!currentPeriodId) return roundMoney(toNumber(account.initialBalance))
+    return calcSavingsBalanceUpTo(periods, account, currentPeriodId)
 }
 
 /** Проверяет, есть ли по листу распределения хотя бы в одном приходе. */
