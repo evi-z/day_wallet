@@ -172,6 +172,8 @@ export type BudgetSettingsData = {
     periodChipColors?: BudgetPeriodChipColors
     /** Настраиваемые колонки сводки; отсутствие означает набор по умолчанию */
     summaryColumns?: BudgetSummaryColumn[]
+    /** Выбранный вид сводки: working, rule:<id> или view:<id> */
+    summaryViewId?: string
     /** Сохранённые ручные виды сводки */
     summaryViews?: BudgetSummaryView[]
     /** Порядок и вывод для готовых видов-правил */

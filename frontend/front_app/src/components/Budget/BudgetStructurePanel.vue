@@ -167,11 +167,13 @@
             <template v-else>
                 <q-card flat bordered class="structure-card">
                     <q-card-section>
-                        <BudgetSummaryColumnsSettings :columns="summaryColumns" :accounts="accounts"
+                        <SummaryViewSettings :columns="summaryColumns" :accounts="accounts"
                             :catalog="catalog" :views="summaryViews" :overrides="summaryViewOverrides"
+                            :selected-view-id="selectedViewId"
                             @update:columns="value => emit('update:summaryColumns', value)"
                             @update:views="value => emit('update:summaryViews', value)"
-                            @update:overrides="value => emit('update:summaryViewOverrides', value)" />
+                            @update:overrides="value => emit('update:summaryViewOverrides', value)"
+                            @update:selected-view-id="value => emit('update:selectedViewId', value)" />
                     </q-card-section>
                 </q-card>
             </template>
@@ -185,7 +187,7 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import BudgetPeriodChipsSettings from './BudgetPeriodChipsSettings.vue';
-import BudgetSummaryColumnsSettings from './BudgetSummaryColumnsSettings.vue';
+import SummaryViewSettings from './SummaryViewSettings.vue';
 import ReorderControls from './ReorderControls.vue';
 import { calcSavingsBalanceNow, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
@@ -227,6 +229,7 @@ const props = defineProps<{
     summaryColumns: BudgetSummaryColumn[],
     summaryViews: BudgetSummaryView[],
     summaryViewOverrides: Partial<Record<BudgetSummaryRuleId, BudgetSummaryRuleOverride>>,
+    selectedViewId: string,
 }>()
 
 const emit = defineEmits<{
@@ -240,6 +243,7 @@ const emit = defineEmits<{
     'update:summaryColumns': [value: BudgetSummaryColumn[]],
     'update:summaryViews': [value: BudgetSummaryView[]],
     'update:summaryViewOverrides': [value: Partial<Record<BudgetSummaryRuleId, BudgetSummaryRuleOverride>>],
+    'update:selectedViewId': [value: string],
 }>()
 
 const $q = useQuasar()

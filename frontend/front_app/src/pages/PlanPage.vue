@@ -58,6 +58,7 @@
                     :period-chip-order="periodChipOrder" :current-date="currentDate"
                     :tab="structureTab" :summary-columns="summaryColumns"
                     :summary-views="summaryViews" :summary-view-overrides="summaryViewOverrides"
+                    :selected-view-id="selectedViewId"
                     @update:tab="structureTab = $event"
                     @update:show-category-percents="setShowCategoryPercents"
                     @update:show-subcategory-percents="setShowSubcategoryPercents"
@@ -67,6 +68,7 @@
                     @update:summary-columns="setSummaryColumns"
                     @update:summary-views="setSummaryViews"
                     @update:summary-view-overrides="setSummaryViewOverrides"
+                    @update:selected-view-id="setSelectedViewId"
                     @migrate-account="handleMigrateAccount" />
             </q-tab-panel>
         </q-tab-panels>
@@ -91,7 +93,14 @@ import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/databas
 import { createBudgetId, createPeriodData } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
 import { normalizePeriodChipOrder } from 'src/domain/budget/chips';
-import { createDefaultSummaryColumns } from 'src/domain/budget/summary';
+import {
+    createDefaultSummaryColumns,
+    createSummaryRuleColumns,
+    parseSummaryViewSelection,
+    SUMMARY_VIEW_WORKING,
+    summaryManualViewId,
+    summaryRuleViewId,
+} from 'src/domain/budget/summary';
 import {
     applySavingsArticleMigration,
     buildSavingsArticleMigration,
@@ -160,10 +169,33 @@ const periodChipOrder = computed(() => normalizePeriodChipOrder(
     settingsRef.value.periodChipOrder,
     periodChips.value,
 ))
-const summaryColumns = computed(() => settingsRef.value.summaryColumns
-    ?? createDefaultSummaryColumns(accounts.value))
 const summaryViews = computed(() => settingsRef.value.summaryViews ?? [])
 const summaryViewOverrides = computed(() => settingsRef.value.summaryViewOverrides ?? {})
+const selectedViewId = computed(() => {
+    const raw = settingsRef.value.summaryViewId ?? SUMMARY_VIEW_WORKING
+    const parsed = parseSummaryViewSelection(raw)
+    if (parsed.kind === 'rule') return summaryRuleViewId(parsed.ruleId)
+    if (parsed.kind === 'view' && summaryViews.value.some(view => view.id === parsed.viewId)) {
+        return summaryManualViewId(parsed.viewId)
+    }
+    return SUMMARY_VIEW_WORKING
+})
+const summaryColumns = computed(() => {
+    const selection = parseSummaryViewSelection(selectedViewId.value)
+    if (selection.kind === 'rule') {
+        return createSummaryRuleColumns(
+            selection.ruleId,
+            accounts.value,
+            catalog.value,
+            summaryViewOverrides.value[selection.ruleId],
+        )
+    }
+    if (selection.kind === 'view') {
+        const view = summaryViews.value.find(item => item.id === selection.viewId)
+        if (view) return view.columns
+    }
+    return settingsRef.value.summaryColumns ?? createDefaultSummaryColumns(accounts.value)
+})
 
 const setShowCategoryPercents = (value: boolean) => {
     settingsRef.value.showCategoryPercents = value
@@ -186,6 +218,10 @@ const setPeriodChipOrder = (value: string[]) => {
 }
 const setSummaryColumns = (value: BudgetSummaryColumn[]) => {
     settingsRef.value.summaryColumns = value
+}
+
+const setSelectedViewId = (value: string) => {
+    settingsRef.value.summaryViewId = value
 }
 
 const setSummaryViews = (value: BudgetSummaryView[]) => {

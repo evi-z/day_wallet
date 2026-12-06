@@ -177,6 +177,48 @@ export const BUDGET_SUMMARY_RULES: BudgetSummaryRule[] = [
     { id: 'articles', name: 'Статьи', hint: 'Доход, распределено, свободно и постоянные статьи' },
 ]
 
+export const SUMMARY_VIEW_WORKING = 'working'
+
+export const summaryRuleViewId = (ruleId: BudgetSummaryRuleId): string => `rule:${ruleId}`
+export const summaryManualViewId = (viewId: string): string => `view:${viewId}`
+
+export type SummaryViewSelection =
+    | { kind: 'working' }
+    | { kind: 'rule'; ruleId: BudgetSummaryRuleId }
+    | { kind: 'view'; viewId: string }
+
+export const parseSummaryViewSelection = (value?: string): SummaryViewSelection => {
+    if (value?.startsWith('rule:')) {
+        const ruleId = value.slice('rule:'.length) as BudgetSummaryRuleId
+        if (BUDGET_SUMMARY_RULES.some(rule => rule.id === ruleId)) {
+            return { kind: 'rule', ruleId }
+        }
+    }
+    if (value?.startsWith('view:')) {
+        const viewId = value.slice('view:'.length)
+        if (viewId) return { kind: 'view', viewId }
+    }
+    return { kind: 'working' }
+}
+
+/** Уникальное имя для нового ручного вида: «Мой вид», «Мой вид 2», … */
+export const uniqueSummaryViewName = (
+    base: string,
+    views: BudgetSummaryView[],
+    rules: BudgetSummaryRule[],
+): string => {
+    const normalize = (value: string) => value.trim().toLocaleLowerCase()
+    const taken = new Set([
+        ...rules.map(rule => normalize(rule.name)),
+        ...views.map(view => normalize(view.name)),
+    ])
+    const root = base.trim() || 'Мой вид'
+    if (!taken.has(normalize(root))) return root
+    let index = 2
+    while (taken.has(normalize(`${root} ${index}`))) index += 1
+    return `${root} ${index}`
+}
+
 /** Один слот правила. Ключ стабилен и используется в настройках порядка. */
 export type BudgetSummaryRuleSlot = {
     key: string

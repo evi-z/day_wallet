@@ -10,6 +10,11 @@ import {
     createSummaryView,
     isSummaryViewNameTaken,
     parseSummaryColumnSource,
+    parseSummaryViewSelection,
+    summaryManualViewId,
+    summaryRuleViewId,
+    uniqueSummaryViewName,
+    SUMMARY_VIEW_WORKING,
     resolveSummaryColumnLabel,
     summaryColumnSource,
     summaryColumnSupportsPercent,
@@ -374,6 +379,26 @@ test('ручные виды: создание, копия, переименов�
     assert.equal(isSummaryViewNameTaken('Компактный', [], BUDGET_SUMMARY_RULES), true)
     assert.equal(isSummaryViewNameTaken('Мой вид', [view], BUDGET_SUMMARY_RULES, 'view-1'), false)
     assert.equal(isSummaryViewNameTaken('  ', [view], BUDGET_SUMMARY_RULES), true)
+})
+
+test('выбор вида и уникальные имена', () => {
+    assert.deepEqual(parseSummaryViewSelection(undefined), { kind: 'working' })
+    assert.deepEqual(parseSummaryViewSelection(SUMMARY_VIEW_WORKING), { kind: 'working' })
+    assert.deepEqual(parseSummaryViewSelection(summaryRuleViewId('savings')), {
+        kind: 'rule', ruleId: 'savings',
+    })
+    assert.deepEqual(parseSummaryViewSelection('rule:unknown'), { kind: 'working' })
+    assert.deepEqual(parseSummaryViewSelection(summaryManualViewId('view-1')), {
+        kind: 'view', viewId: 'view-1',
+    })
+    assert.deepEqual(parseSummaryViewSelection('view:'), { kind: 'working' })
+
+    assert.equal(uniqueSummaryViewName('Мой вид', [], BUDGET_SUMMARY_RULES), 'Мой вид')
+    assert.equal(uniqueSummaryViewName('Компактный', [], BUDGET_SUMMARY_RULES), 'Компактный 2')
+    const view = createSummaryView({
+        id: 'view-1', name: 'Мой вид', columns: [], now: '2026-12-06T00:00:00.000Z',
+    })
+    assert.equal(uniqueSummaryViewName('Мой вид', [view], BUDGET_SUMMARY_RULES), 'Мой вид 2')
 })
 
 test('источник колонки сериализуется и разбирается обратно', () => {
