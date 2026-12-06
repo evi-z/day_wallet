@@ -19,9 +19,6 @@
                             </q-item-section>
                             <q-item-section>
                                 <q-item-label>{{ scope.opt.label }}</q-item-label>
-                                <q-item-label v-if="scope.opt.caption" caption>
-                                    {{ scope.opt.caption }}
-                                </q-item-label>
                             </q-item-section>
                         </template>
                     </q-item>
@@ -95,7 +92,6 @@ type ViewOption = {
     label: string
     value: string
     icon?: string
-    caption?: string
     header?: boolean
     disable?: boolean
 }
@@ -154,7 +150,6 @@ const viewOptions = computed<ViewOption[]>(() => {
             label: item.name,
             value: summaryRuleViewId(item.id),
             icon: ruleIcon(item.id),
-            caption: item.hint,
         })),
         { label: 'Мои виды', value: '__views', header: true, disable: true },
     ]

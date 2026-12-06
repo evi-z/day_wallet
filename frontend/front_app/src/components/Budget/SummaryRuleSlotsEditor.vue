@@ -1,5 +1,11 @@
 <template>
     <div class="summary-rule-slots">
+        <div class="summary-rule-slots__hint">
+            Это готовый вид-правило: состав колонок берётся из текущих счетов и статей.
+            Меняйте порядок и вывод процентов; новые счета и статьи добавляются в конец.
+            Для свободной правки скопируйте вид.
+        </div>
+
         <SummaryColumnsPreview :columns="previewColumns" :accounts="accounts" :catalog="catalog" />
 
         <div class="summary-rule-slots__list">
@@ -190,6 +196,12 @@ const setDisplay = (key: string, value: string | number | null) => {
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.summary-rule-slots__hint {
+    color: #6b7280;
+    font-size: 12px;
+    line-height: 1.45;
 }
 
 .summary-rule-slots__list {

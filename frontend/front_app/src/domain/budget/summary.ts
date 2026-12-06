@@ -93,13 +93,11 @@ const savingsLabel = (kind: BudgetSummaryColumnKind, name: string): string => {
     return name
 }
 
-const savingsHint = (kind: BudgetSummaryColumnKind, name: string): string => {
-    if (kind === 'savingsAllocated') return `Счёт · ${name} · распределено из приходов`
-    if (kind === 'savingsDelta') return `Счёт · ${name} · ручное пополнение за период`
-    if (kind === 'savingsBalance') {
-        return `Счёт · ${name} · остаток на конец периода; в итоговой строке — на конец последнего периода`
-    }
-    return `Счёт · ${name} · всего пополнено за период`
+const savingsHint = (kind: BudgetSummaryColumnKind): string => {
+    if (kind === 'savingsAllocated') return 'Распределено из приходов'
+    if (kind === 'savingsDelta') return 'Ручное пополнение за период'
+    if (kind === 'savingsBalance') return 'Остаток на конец периода'
+    return 'Всего пополнено за период'
 }
 
 /**
@@ -125,7 +123,7 @@ export const resolveSummaryColumnLabel = (
         hint = 'Все распределения периода'
     } else if (column.kind === 'free') {
         label = 'Свободно'
-        hint = 'Доход минус все распределения периода'
+        hint = 'Доход минус распределения'
     } else if (column.kind === 'category') {
         const found = column.targetId ? findDefinitionDeep(catalog, column.targetId) : undefined
         if (!found) {
@@ -135,8 +133,8 @@ export const resolveSummaryColumnLabel = (
         } else {
             label = found.definition.name
             hint = found.parent
-                ? `Подстатья · ${found.parent.name} · ${found.definition.name}`
-                : `Статья · ${found.definition.name}`
+                ? `Подстатья · ${found.parent.name}`
+                : 'Статья'
             savings = !!found.definition.savingsAccountId
         }
     } else {
@@ -148,7 +146,7 @@ export const resolveSummaryColumnLabel = (
             missing = true
         } else {
             label = savingsLabel(column.kind, account.name)
-            hint = savingsHint(column.kind, account.name)
+            hint = savingsHint(column.kind)
         }
     }
 

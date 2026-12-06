@@ -401,6 +401,30 @@ test('выбор вида и уникальные имена', () => {
     assert.equal(uniqueSummaryViewName('Мой вид', [view], BUDGET_SUMMARY_RULES), 'Мой вид 2')
 })
 
+test('подсказки колонок краткие и без повторов имени', () => {
+    const flow = resolveSummaryColumnLabel({
+        id: 'x', kind: 'savingsFlow', targetId: pillow.id,
+    }, catalog, [pillow, medicine])
+    assert.equal(flow.label, 'Подушка')
+    assert.equal(flow.hint, 'Всего пополнено за период')
+
+    const balance = resolveSummaryColumnLabel({
+        id: 'x', kind: 'savingsBalance', targetId: pillow.id,
+    }, catalog, [pillow, medicine])
+    assert.equal(balance.hint, 'Остаток на конец периода')
+
+    const article = resolveSummaryColumnLabel({
+        id: 'x', kind: 'category', targetId: 'cat-life',
+    }, catalog, [pillow, medicine])
+    assert.equal(article.label, 'Жизнь')
+    assert.equal(article.hint, 'Статья')
+
+    const subarticle = resolveSummaryColumnLabel({
+        id: 'x', kind: 'category', targetId: 'sub-pillow',
+    }, catalog, [pillow, medicine])
+    assert.equal(subarticle.hint, 'Подстатья · Сбережения')
+})
+
 test('источник колонки сериализуется и разбирается обратно', () => {
     const source = summaryColumnSource({
         id: 'x',
