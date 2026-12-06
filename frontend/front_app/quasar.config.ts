@@ -81,17 +81,12 @@ export default defineConfig((ctx) => {
                         });
                     }
                 },
-                // '/db': {
-                //     target: `http://localhost:5984`,
-                //     changeOrigin: true,
-                //     pathRewrite: { '^/db': '' },
-                //     configure: (proxy, options) => {
-                //         // Логируем запросы для отладки (можно убрать потом)
-                //         proxy.on('proxyReq', (proxyReq, req, res) => {
-                //             console.log(`[Proxy] ${req.method} ${req.url} -> ${options.target}${req.url}`);
-                //         });
-                //     }
-                // },
+                '/db': {
+                    target: 'http://127.0.0.1:5984',
+                    changeOrigin: true,
+                    // Vite proxy использует rewrite, а не webpack-овский pathRewrite.
+                    rewrite: path => path.replace(/^\/db/, ''),
+                },
             }
         },
 

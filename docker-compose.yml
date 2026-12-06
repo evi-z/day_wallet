@@ -12,6 +12,8 @@ services:
       - COUCHDB_PASSWORD=${COUCHDB_ADMIN_PASSWORD}
     expose:
       - "${COUCHDB_PORT}"
+    ports:
+      - "127.0.0.1:${COUCHDB_PORT}:${COUCHDB_PORT}"
     volumes:
       - ./data/couchdb:/opt/couchdb/data 
     networks:
