@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { resolvePeriodChips } from '../src/domain/budget/chips.ts'
+import {
+    INCOME_CHIP_TOKEN,
+    UNALLOCATED_CHIP_TOKEN,
+    normalizePeriodChipOrder,
+    resolvePeriodChips,
+} from '../src/domain/budget/chips.ts'
 import type {
     BudgetCategoryDefinition,
     BudgetPeriodChip,
@@ -56,6 +61,30 @@ const chip = (overrides: Partial<BudgetPeriodChip>): BudgetPeriodChip => ({
     targetId: 'acc-pillow',
     color: 'gray',
     ...overrides,
+})
+
+test('порядок чипов по умолчанию: доход, не распределено, свои', () => {
+    assert.deepEqual(
+        normalizePeriodChipOrder(undefined, [chip({ id: 'a' }), chip({ id: 'b' })]),
+        [INCOME_CHIP_TOKEN, UNALLOCATED_CHIP_TOKEN, 'a', 'b'],
+    )
+})
+
+test('служебные и свои чипы можно перемешивать', () => {
+    assert.deepEqual(
+        normalizePeriodChipOrder(['b', INCOME_CHIP_TOKEN, 'a', UNALLOCATED_CHIP_TOKEN], [
+            chip({ id: 'a' }),
+            chip({ id: 'b' }),
+        ]),
+        ['b', INCOME_CHIP_TOKEN, 'a', UNALLOCATED_CHIP_TOKEN],
+    )
+})
+
+test('порядок отбрасывает устаревшие id и достраивает служебные и свои чипы', () => {
+    assert.deepEqual(
+        normalizePeriodChipOrder(['stale', 'a'], [chip({ id: 'a' }), chip({ id: 'b' })]),
+        [INCOME_CHIP_TOKEN, UNALLOCATED_CHIP_TOKEN, 'a', 'b'],
+    )
 })
 
 test('чип счёта показывает пополнение за период: распределения + дельта', () => {

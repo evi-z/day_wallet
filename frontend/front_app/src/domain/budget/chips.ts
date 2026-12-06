@@ -14,6 +14,38 @@ import type {
 
 export const BUDGET_PERIOD_CHIP_LIMIT = 3
 
+/** Служебные чипы шапки; пользовательские чипы используют свои id. */
+export const INCOME_CHIP_TOKEN = 'income'
+export const UNALLOCATED_CHIP_TOKEN = 'unallocated'
+
+/**
+ * Единый порядок чипов шапки: служебные и пользовательские можно перемешивать.
+ * Служебные всегда присутствуют, даже если старые настройки их не содержат.
+ */
+export const normalizePeriodChipOrder = (
+    order: string[] | undefined,
+    chips: BudgetPeriodChip[],
+): string[] => {
+    const customIds = new Set(chips.map(chip => chip.id))
+    const tokens: string[] = []
+    const push = (token: string) => {
+        if (!tokens.includes(token)) tokens.push(token)
+    }
+
+    for (const token of order ?? []) {
+        if (token === INCOME_CHIP_TOKEN || token === UNALLOCATED_CHIP_TOKEN || customIds.has(token)) {
+            push(token)
+        }
+    }
+
+    if (!tokens.includes(INCOME_CHIP_TOKEN)) tokens.unshift(INCOME_CHIP_TOKEN)
+    if (!tokens.includes(UNALLOCATED_CHIP_TOKEN)) {
+        tokens.splice(tokens.indexOf(INCOME_CHIP_TOKEN) + 1, 0, UNALLOCATED_CHIP_TOKEN)
+    }
+    for (const chip of chips) push(chip.id)
+    return tokens
+}
+
 export type ResolvedBudgetPeriodChip = {
     id: string
     kind: BudgetPeriodChip['kind']

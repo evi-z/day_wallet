@@ -15,9 +15,10 @@
             <q-card-section class="structure-card__title">Чипы периода</q-card-section>
             <q-separator />
             <q-card-section>
-                <BudgetPeriodChipsSettings :chips="periodChips" :colors="chipColors"
-                    :accounts="accounts" :catalog="catalog"
+                <BudgetPeriodChipsSettings :chips="periodChips" :order="periodChipOrder"
+                    :colors="chipColors" :accounts="accounts" :catalog="catalog"
                     @update:chips="value => emit('update:periodChips', value)"
+                    @update:order="value => emit('update:periodChipOrder', value)"
                     @update:colors="value => emit('update:chipColors', value)" />
             </q-card-section>
         </q-card>
@@ -164,6 +165,7 @@ const props = defineProps<{
     showCategoryPercents: boolean,
     showSubcategoryPercents: boolean,
     periodChips: BudgetPeriodChip[],
+    periodChipOrder: string[],
     chipColors: BudgetPeriodChipColors,
 }>()
 
@@ -172,6 +174,7 @@ const emit = defineEmits<{
     'update:showSubcategoryPercents': [value: boolean],
     'migrate-account': [account: BudgetSavingsAccount],
     'update:periodChips': [value: BudgetPeriodChip[]],
+    'update:periodChipOrder': [value: string[]],
     'update:chipColors': [value: BudgetPeriodChipColors],
 }>()
 

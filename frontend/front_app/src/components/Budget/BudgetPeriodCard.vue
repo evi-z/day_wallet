@@ -26,19 +26,9 @@
                 </q-btn>
 
                 <div class="period-chips">
-                    <span class="chip" :style="chipStyle(incomeColor)">
-                        Доход {{ formatMoney(totals.incomeTotal) }}
-                    </span>
-                    <span v-if="totals.freeTotal > 0.004" class="chip" :style="chipStyle(unallocatedColor)">
-                        Не распределено {{ formatMoney(totals.freeTotal) }}
-                    </span>
-                    <span v-else-if="totals.freeTotal < -0.004" class="chip" :style="chipStyle('rose')">
-                        Перерасход {{ formatMoney(Math.abs(totals.freeTotal)) }}
-                    </span>
-                    <span v-for="chip in customChips" :key="chip.id" class="chip"
-                        :style="chipStyle(chip.color)"
-                        :title="chip.savings ? 'Пополнение счёта за период' : 'Распределено за период'">
-                        {{ chip.label }} {{ formatMoney(chip.value) }}
+                    <span v-for="chip in headerChips" :key="chip.key" class="chip"
+                        :style="chipStyle(chip.color)" :title="chip.title">
+                        {{ chip.label }} {{ chip.value }}
                     </span>
                 </div>
 
@@ -161,7 +151,12 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetIncomeBlock from './BudgetIncomeBlock.vue';
 import { useBudgetPeriodRef } from 'src/services/database/wrappers/budget';
-import { resolvePeriodChips } from 'src/domain/budget/chips';
+import {
+    INCOME_CHIP_TOKEN,
+    UNALLOCATED_CHIP_TOKEN,
+    normalizePeriodChipOrder,
+    resolvePeriodChips,
+} from 'src/domain/budget/chips';
 import { chipStyle } from './chipColors';
 import {
     calcPeriodTotals,
@@ -182,6 +177,7 @@ import {
 import type {
     BudgetCategory,
     BudgetCategoryDefinition,
+    BudgetChipColor,
     BudgetIncome,
     BudgetPeriodChip,
     BudgetPeriodChipColors,
@@ -209,6 +205,8 @@ const props = defineProps<{
     isDefaultExpanded?: boolean,
     /** Настраиваемые чипы шапки периода */
     periodChips?: BudgetPeriodChip[],
+    /** Единый порядок служебных и пользовательских чипов */
+    chipOrder?: string[],
     /** Цвета служебных чипов шапки периода */
     chipColors?: BudgetPeriodChipColors,
 }>()
@@ -239,6 +237,65 @@ const customChips = computed(() => resolvePeriodChips(
 ))
 const incomeColor = computed(() => props.chipColors?.income ?? 'gray')
 const unallocatedColor = computed(() => props.chipColors?.unallocated ?? 'gray')
+
+type HeaderChip = {
+    key: string
+    label: string
+    value: string
+    color: BudgetChipColor
+    title: string
+}
+
+const headerChips = computed<HeaderChip[]>(() => {
+    const custom = customChips.value
+    const customById = new Map(custom.map(chip => [chip.id, chip]))
+    const result: HeaderChip[] = []
+
+    for (const token of normalizePeriodChipOrder(props.chipOrder, props.periodChips ?? [])) {
+        if (token === INCOME_CHIP_TOKEN) {
+            result.push({
+                key: token,
+                label: 'Доход',
+                value: formatMoney(totals.value.incomeTotal),
+                color: incomeColor.value,
+                title: 'Сумма всех приходов периода',
+            })
+            continue
+        }
+        if (token === UNALLOCATED_CHIP_TOKEN) {
+            if (totals.value.freeTotal > 0.004) {
+                result.push({
+                    key: token,
+                    label: 'Не распределено',
+                    value: formatMoney(totals.value.freeTotal),
+                    color: unallocatedColor.value,
+                    title: 'Нераспределённый доход периода',
+                })
+            } else if (totals.value.freeTotal < -0.004) {
+                result.push({
+                    key: token,
+                    label: 'Перерасход',
+                    value: formatMoney(Math.abs(totals.value.freeTotal)),
+                    color: 'rose',
+                    title: 'Распределено больше, чем доход периода',
+                })
+            }
+            continue
+        }
+
+        const chip = customById.get(token)
+        if (!chip) continue
+        result.push({
+            key: token,
+            label: chip.label,
+            value: formatMoney(chip.value),
+            color: chip.color,
+            title: chip.savings ? 'Пополнение счёта за период' : 'Распределено за период',
+        })
+    }
+
+    return result
+})
 
 const { state: showAllSavings } = usePersistentBoolean({
     key: () => budgetStateKey('period', props.docId, 'show-all-savings'),

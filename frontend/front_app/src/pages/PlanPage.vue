@@ -35,6 +35,7 @@
                         :show-category-percents="showCategoryPercents"
                         :show-subcategory-percents="showSubcategoryPercents"
                         :period-chips="periodChips" :chip-colors="chipColors"
+                        :chip-order="periodChipOrder"
                         :is-current="doc._id === currentPeriodId"
                         :default-expanded="doc._id === defaultExpandedPeriodId"
                         @delete="handleDelete" @changed="scheduleReload" />
@@ -52,10 +53,12 @@
                     :show-category-percents="showCategoryPercents"
                     :show-subcategory-percents="showSubcategoryPercents"
                     :period-chips="periodChips" :chip-colors="chipColors"
+                    :period-chip-order="periodChipOrder"
                     @update:show-category-percents="setShowCategoryPercents"
                     @update:show-subcategory-percents="setShowSubcategoryPercents"
                     @update:period-chips="setPeriodChips"
                     @update:chip-colors="setChipColors"
+                    @update:period-chip-order="setPeriodChipOrder"
                     @migrate-account="handleMigrateAccount" />
             </q-tab-panel>
         </q-tab-panels>
@@ -79,6 +82,7 @@ import app from 'src/services/app';
 import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
 import { createBudgetId, createPeriodData } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
+import { normalizePeriodChipOrder } from 'src/domain/budget/chips';
 import {
     applySavingsArticleMigration,
     buildSavingsArticleMigration,
@@ -134,6 +138,10 @@ const showCategoryPercents = computed(() => settingsRef.value.showCategoryPercen
 const showSubcategoryPercents = computed(() => settingsRef.value.showSubcategoryPercents === true)
 const periodChips = computed(() => settingsRef.value.periodChips ?? [])
 const chipColors = computed(() => settingsRef.value.periodChipColors ?? {})
+const periodChipOrder = computed(() => normalizePeriodChipOrder(
+    settingsRef.value.periodChipOrder,
+    periodChips.value,
+))
 
 const setShowCategoryPercents = (value: boolean) => {
     settingsRef.value.showCategoryPercents = value
@@ -149,6 +157,10 @@ const setPeriodChips = (value: BudgetPeriodChip[]) => {
 
 const setChipColors = (value: BudgetPeriodChipColors) => {
     settingsRef.value.periodChipColors = value
+}
+
+const setPeriodChipOrder = (value: string[]) => {
+    settingsRef.value.periodChipOrder = value
 }
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)

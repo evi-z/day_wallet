@@ -121,6 +121,8 @@ export type BudgetSettingsData = {
     showSubcategoryPercents?: boolean
     /** Настраиваемые чипы в шапке периода (до трёх) */
     periodChips?: BudgetPeriodChip[]
+    /** Единый порядок служебных и пользовательских чипов */
+    periodChipOrder?: string[]
     /** Цвета служебных чипов «Доход» и «Не распределено» */
     periodChipColors?: BudgetPeriodChipColors
 }
