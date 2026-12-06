@@ -85,12 +85,44 @@ export type BudgetSavingsAccount = {
     createdAt: string
 }
 
+/** Токены цветов чипов периода; значения не зависят от темы оформления. */
+export type BudgetChipColor =
+    | 'gray'
+    | 'green'
+    | 'teal'
+    | 'blue'
+    | 'violet'
+    | 'amber'
+    | 'rose'
+    | 'cyan'
+
+export type BudgetPeriodChipKind = 'savingsAccount' | 'category'
+
+/** Настраиваемый чип в шапке периода. */
+export type BudgetPeriodChip = {
+    id: string
+    kind: BudgetPeriodChipKind
+    /** id сберегательного счёта или определения каталога */
+    targetId: string
+    color: BudgetChipColor
+}
+
+/** Цвета служебных чипов шапки периода. */
+export type BudgetPeriodChipColors = {
+    income?: BudgetChipColor
+    unallocated?: BudgetChipColor
+}
+
 export type BudgetSettingsData = {
     savingsAccounts: BudgetSavingsAccount[]
     /** Показывать долю статьи от дохода текущего прихода */
     showCategoryPercents?: boolean
     /** Показывать долю подстатьи от дохода текущего прихода */
     showSubcategoryPercents?: boolean
+    /** Настраиваемые чипы в шапке периода (до трёх) */
+    periodChips?: BudgetPeriodChip[]
+    /** Цвета служебных чипов «Доход» и «Не распределено» */
+    periodChipColors?: BudgetPeriodChipColors
 }
 
 export type BudgetTemplateData = {

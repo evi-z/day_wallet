@@ -12,6 +12,17 @@
         </q-card>
 
         <q-card flat bordered class="structure-card">
+            <q-card-section class="structure-card__title">Чипы периода</q-card-section>
+            <q-separator />
+            <q-card-section>
+                <BudgetPeriodChipsSettings :chips="periodChips" :colors="chipColors"
+                    :accounts="accounts" :catalog="catalog"
+                    @update:chips="value => emit('update:periodChips', value)"
+                    @update:colors="value => emit('update:chipColors', value)" />
+            </q-card-section>
+        </q-card>
+
+        <q-card flat bordered class="structure-card">
             <q-card-section class="structure-card__title structure-title-row">
                 <span class="col">Постоянные статьи</span>
                 <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm"
@@ -123,6 +134,7 @@ import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
+import BudgetPeriodChipsSettings from './BudgetPeriodChipsSettings.vue';
 import ReorderControls from './ReorderControls.vue';
 import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
@@ -134,7 +146,12 @@ import { createBudgetId } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
 import { moveById } from 'src/domain/budget/order';
 import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
-import type { BudgetCategoryDefinition, BudgetSavingsAccount } from 'src/domain/budget/types';
+import type {
+    BudgetCategoryDefinition,
+    BudgetPeriodChip,
+    BudgetPeriodChipColors,
+    BudgetSavingsAccount,
+} from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
 const props = defineProps<{
@@ -146,12 +163,16 @@ const props = defineProps<{
     catalogReady: boolean,
     showCategoryPercents: boolean,
     showSubcategoryPercents: boolean,
+    periodChips: BudgetPeriodChip[],
+    chipColors: BudgetPeriodChipColors,
 }>()
 
 const emit = defineEmits<{
     'update:showCategoryPercents': [value: boolean],
     'update:showSubcategoryPercents': [value: boolean],
     'migrate-account': [account: BudgetSavingsAccount],
+    'update:periodChips': [value: BudgetPeriodChip[]],
+    'update:chipColors': [value: BudgetPeriodChipColors],
 }>()
 
 const $q = useQuasar()

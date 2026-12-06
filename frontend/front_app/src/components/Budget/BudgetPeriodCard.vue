@@ -26,10 +26,19 @@
                 </q-btn>
 
                 <div class="period-chips">
-                    <span class="chip chip--muted">Доход {{ formatMoney(totals.incomeTotal) }}</span>
-                    <span class="chip chip--muted">Распределено {{ formatMoney(totals.allocatedTotal) }}</span>
-                    <span class="chip" :class="totals.freeTotal < 0 ? 'chip--negative' : 'chip--positive'">
-                        Свободно {{ formatMoney(totals.freeTotal) }}
+                    <span class="chip" :style="chipStyle(incomeColor)">
+                        Доход {{ formatMoney(totals.incomeTotal) }}
+                    </span>
+                    <span v-if="totals.freeTotal > 0.004" class="chip" :style="chipStyle(unallocatedColor)">
+                        Не распределено {{ formatMoney(totals.freeTotal) }}
+                    </span>
+                    <span v-else-if="totals.freeTotal < -0.004" class="chip" :style="chipStyle('rose')">
+                        Перерасход {{ formatMoney(Math.abs(totals.freeTotal)) }}
+                    </span>
+                    <span v-for="chip in customChips" :key="chip.id" class="chip"
+                        :style="chipStyle(chip.color)"
+                        :title="chip.savings ? 'Пополнение счёта за период' : 'Распределено за период'">
+                        {{ chip.label }} {{ formatMoney(chip.value) }}
                     </span>
                 </div>
 
@@ -152,6 +161,8 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetIncomeBlock from './BudgetIncomeBlock.vue';
 import { useBudgetPeriodRef } from 'src/services/database/wrappers/budget';
+import { resolvePeriodChips } from 'src/domain/budget/chips';
+import { chipStyle } from './chipColors';
 import {
     calcPeriodTotals,
     calcSavingsAllocatedInPeriod,
@@ -172,6 +183,8 @@ import type {
     BudgetCategory,
     BudgetCategoryDefinition,
     BudgetIncome,
+    BudgetPeriodChip,
+    BudgetPeriodChipColors,
     BudgetSavingsAccount,
     BudgetSubcategory,
 } from 'src/domain/budget/types';
@@ -194,6 +207,10 @@ const props = defineProps<{
     isCurrent?: boolean,
     /** Период, который нужно раскрыть при входе, если пользователь ещё не выбирал */
     isDefaultExpanded?: boolean,
+    /** Настраиваемые чипы шапки периода */
+    periodChips?: BudgetPeriodChip[],
+    /** Цвета служебных чипов шапки периода */
+    chipColors?: BudgetPeriodChipColors,
 }>()
 
 const emit = defineEmits<{
@@ -214,6 +231,14 @@ const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentB
 
 const period = computed(() => periodRef.value)
 const totals = computed(() => calcPeriodTotals(period.value))
+const customChips = computed(() => resolvePeriodChips(
+    period.value,
+    props.periodChips ?? [],
+    props.accounts,
+    props.catalog ?? [],
+))
+const incomeColor = computed(() => props.chipColors?.income ?? 'gray')
+const unallocatedColor = computed(() => props.chipColors?.unallocated ?? 'gray')
 
 const { state: showAllSavings } = usePersistentBoolean({
     key: () => budgetStateKey('period', props.docId, 'show-all-savings'),
@@ -412,33 +437,22 @@ const confirmDelete = () => {
 
 .period-chips {
     display: flex;
-    flex-wrap: wrap;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
+    min-width: 0;
     margin-left: 0;
+    overflow: hidden;
 }
 
 .chip {
+    flex: 0 0 auto;
     padding: 1px 8px;
     border-radius: 999px;
     font-size: 11px;
     line-height: 18px;
     white-space: nowrap;
-}
-
-.chip--muted {
-    color: #4b5563;
-    background: #f3f4f6;
-}
-
-.chip--positive {
-    color: #065f46;
-    background: #ecfdf5;
-}
-
-.chip--negative {
-    color: #b91c1c;
-    background: #fef2f2;
 }
 
 .period-menu {

@@ -34,6 +34,7 @@
                         :save-all-to-catalog="handleSaveToCatalog"
                         :show-category-percents="showCategoryPercents"
                         :show-subcategory-percents="showSubcategoryPercents"
+                        :period-chips="periodChips" :chip-colors="chipColors"
                         :is-current="doc._id === currentPeriodId"
                         :default-expanded="doc._id === defaultExpandedPeriodId"
                         @delete="handleDelete" @changed="scheduleReload" />
@@ -50,8 +51,11 @@
                     :catalog="catalog" :catalog-ready="catalogReady"
                     :show-category-percents="showCategoryPercents"
                     :show-subcategory-percents="showSubcategoryPercents"
+                    :period-chips="periodChips" :chip-colors="chipColors"
                     @update:show-category-percents="setShowCategoryPercents"
                     @update:show-subcategory-percents="setShowSubcategoryPercents"
+                    @update:period-chips="setPeriodChips"
+                    @update:chip-colors="setChipColors"
                     @migrate-account="handleMigrateAccount" />
             </q-tab-panel>
         </q-tab-panels>
@@ -100,6 +104,8 @@ import {
 } from 'src/domain/budget/catalog';
 import type {
     BudgetCategory,
+    BudgetPeriodChip,
+    BudgetPeriodChipColors,
     BudgetSavingsAccount,
     BudgetSubcategory,
 } from 'src/domain/budget/types';
@@ -126,6 +132,8 @@ const accounts = computed(() => settingsRef.value.savingsAccounts ?? [])
 const catalog = computed(() => templateRef.value.categories ?? [])
 const showCategoryPercents = computed(() => settingsRef.value.showCategoryPercents !== false)
 const showSubcategoryPercents = computed(() => settingsRef.value.showSubcategoryPercents === true)
+const periodChips = computed(() => settingsRef.value.periodChips ?? [])
+const chipColors = computed(() => settingsRef.value.periodChipColors ?? {})
 
 const setShowCategoryPercents = (value: boolean) => {
     settingsRef.value.showCategoryPercents = value
@@ -133,6 +141,14 @@ const setShowCategoryPercents = (value: boolean) => {
 
 const setShowSubcategoryPercents = (value: boolean) => {
     settingsRef.value.showSubcategoryPercents = value
+}
+
+const setPeriodChips = (value: BudgetPeriodChip[]) => {
+    settingsRef.value.periodChips = value
+}
+
+const setChipColors = (value: BudgetPeriodChipColors) => {
+    settingsRef.value.periodChipColors = value
 }
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)
