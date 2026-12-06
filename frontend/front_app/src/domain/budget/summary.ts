@@ -1,151 +1,338 @@
-import { calcPeriodTotals, calcSavingsAllocatedInPeriod, calcSavingsBalance, calcSavingsDeltaInPeriod, listLeaves } from './calc.ts'
+import {
+    calcPeriodTotals,
+    calcSavingsAllocatedInPeriod,
+    calcSavingsDeltaInPeriod,
+    roundMoney,
+} from './calc.ts'
+import { findDefinitionDeep } from './catalog.ts'
 import { sortBudgetPeriods } from './periods.ts'
-import type { BudgetPeriodData, BudgetSavingsAccount } from './types'
+import type {
+    BudgetCategoryDefinition,
+    BudgetPeriodData,
+    BudgetSavingsAccount,
+    BudgetSummaryColumn,
+    BudgetSummaryColumnKind,
+} from './types'
 
-export type BudgetSummaryNode = {
+export type BudgetSummaryColumnView = {
     id: string
-    name: string
-    isSavings: boolean
-    children: BudgetSummaryNode[]
-    byPeriod: Record<string, number>
+    kind: BudgetSummaryColumnKind
+    label: string
+    hint: string
+    display: 'amount' | 'percent' | 'both'
+    /** Итоговая строка суммирует движения, а для остатка берёт последний период. */
+    totalMode: 'sum' | 'last'
+    missing: boolean
+    savings: boolean
     total: number
 }
 
-export type BudgetSummarySavingsRow = {
-    accountId: string
-    name: string
-    byPeriod: Record<string, number>
-    total: number
-    balance: number
+export type BudgetSummaryRow = {
+    periodId: string
+    label: string
+    date: string
+    isCurrent: boolean
+    income: number
+    values: Record<string, number>
 }
 
-export type BudgetSummary = {
-    periodIds: string[]
-    periodLabels: string[]
-    categories: BudgetSummaryNode[]
-    incomeByPeriod: Record<string, number>
-    allocatedByPeriod: Record<string, number>
-    freeByPeriod: Record<string, number>
-    savings: BudgetSummarySavingsRow[]
+export type BudgetSummaryTable = {
+    columns: BudgetSummaryColumnView[]
+    rows: BudgetSummaryRow[]
+    totalIncome: number
 }
 
-const add = (map: Record<string, number>, key: string, value: number) => {
-    if (!value) return
-    map[key] = (map[key] ?? 0) + value
+export type ResolvedSummaryColumnLabel = {
+    label: string
+    hint: string
+    missing: boolean
+    savings: boolean
 }
 
-const emptyNode = (id: string, name: string, isSavings: boolean, withChildren: boolean): BudgetSummaryNode => ({
-    id,
-    name,
-    isSavings,
-    children: withChildren ? [] : [],
-    byPeriod: {},
-    total: 0,
-})
+const TARGET_KINDS = new Set<BudgetSummaryColumnKind>([
+    'category',
+    'savingsAllocated',
+    'savingsDelta',
+    'savingsFlow',
+    'savingsBalance',
+])
+
+/** Строковое представление источника колонки для выбора в настройках. */
+export const summaryColumnSource = (column: BudgetSummaryColumn): string => {
+    if (!TARGET_KINDS.has(column.kind)) return column.kind
+    return `${column.kind}:${column.targetId ?? ''}`
+}
+
+/** Разбирает источник колонки обратно в вид и цель. */
+export const parseSummaryColumnSource = (
+    source: string,
+): Pick<BudgetSummaryColumn, 'kind' | 'targetId'> | undefined => {
+    const separator = source.indexOf(':')
+    const kind = (separator === -1 ? source : source.slice(0, separator)) as BudgetSummaryColumnKind
+    if (kind === 'income' || kind === 'allocated' || kind === 'free') {
+        return { kind }
+    }
+    if (!TARGET_KINDS.has(kind)) return undefined
+    const targetId = separator === -1 ? '' : source.slice(separator + 1)
+    if (!targetId) return undefined
+    return { kind, targetId }
+}
+
+/** Доля от дохода имеет смысл для движений, но не для остатка и самого дохода. */
+export const summaryColumnSupportsPercent = (kind: BudgetSummaryColumnKind): boolean =>
+    kind !== 'income' && kind !== 'savingsBalance'
+
+const savingsLabel = (kind: BudgetSummaryColumnKind, name: string): string => {
+    if (kind === 'savingsAllocated') return `${name} · взнос`
+    if (kind === 'savingsDelta') return `${name} · Δ`
+    if (kind === 'savingsBalance') return `${name} · остаток`
+    return name
+}
+
+const savingsHint = (kind: BudgetSummaryColumnKind, name: string): string => {
+    if (kind === 'savingsAllocated') return `Счёт · ${name} · распределено из приходов`
+    if (kind === 'savingsDelta') return `Счёт · ${name} · ручное пополнение за период`
+    if (kind === 'savingsBalance') {
+        return `Счёт · ${name} · остаток на конец периода; в итоговой строке — на конец последнего периода`
+    }
+    return `Счёт · ${name} · всего пополнено за период`
+}
 
 /**
- * Сводка по нескольким периодам: статьи и подстатьи в колонках периодов.
- * Названия и состав берутся из самого позднего периода, где элемент встречался.
+ * Название и подсказка колонки. Пользовательское название важнее источника;
+ * для процентной колонки без своего названия добавляется «%».
  */
-export const calcBudgetSummary = (
+export const resolveSummaryColumnLabel = (
+    column: BudgetSummaryColumn,
+    catalog: BudgetCategoryDefinition[],
+    accounts: BudgetSavingsAccount[],
+): ResolvedSummaryColumnLabel => {
+    const custom = column.label?.trim()
+    let label = ''
+    let hint = ''
+    let missing = false
+    let savings = false
+
+    if (column.kind === 'income') {
+        label = 'Доход'
+        hint = 'Сумма приходов периода'
+    } else if (column.kind === 'allocated') {
+        label = 'Распределено'
+        hint = 'Все распределения периода'
+    } else if (column.kind === 'free') {
+        label = 'Свободно'
+        hint = 'Доход минус все распределения периода'
+    } else if (column.kind === 'category') {
+        const found = column.targetId ? findDefinitionDeep(catalog, column.targetId) : undefined
+        if (!found) {
+            label = 'Статья удалена'
+            hint = 'Статья не найдена в каталоге постоянных статей'
+            missing = true
+        } else {
+            label = found.definition.name
+            hint = found.parent
+                ? `Подстатья · ${found.parent.name} · ${found.definition.name}`
+                : `Статья · ${found.definition.name}`
+            savings = !!found.definition.savingsAccountId
+        }
+    } else {
+        savings = true
+        const account = accounts.find(item => item.id === column.targetId)
+        if (!account) {
+            label = 'Счёт удалён'
+            hint = 'Сберегательный счёт не найден'
+            missing = true
+        } else {
+            label = savingsLabel(column.kind, account.name)
+            hint = savingsHint(column.kind, account.name)
+        }
+    }
+
+    const percent = column.display === 'percent'
+        && summaryColumnSupportsPercent(column.kind)
+        && !missing
+    const withPercent = (column.display === 'percent' || column.display === 'both')
+        && summaryColumnSupportsPercent(column.kind)
+    return {
+        label: custom || `${label}${percent ? ' %' : ''}`,
+        hint: withPercent ? `${hint}; доля от дохода периода` : hint,
+        missing,
+        savings,
+    }
+}
+
+/**
+ * Колонки по умолчанию: доход, распределено, пополнения по счетам,
+ * свободный остаток и остатки счетов. Статьи пользователь добавляет сам.
+ */
+export const createDefaultSummaryColumns = (
+    accounts: BudgetSavingsAccount[],
+): BudgetSummaryColumn[] => {
+    const columns: BudgetSummaryColumn[] = [
+        { id: 'income', kind: 'income', display: 'amount' },
+        { id: 'allocated', kind: 'allocated', display: 'amount' },
+    ]
+
+    for (const [index, account] of accounts.entries()) {
+        columns.push({
+            id: `savings-flow-${account.id}`,
+            kind: 'savingsFlow',
+            targetId: account.id,
+            display: index === 0 ? 'both' : 'amount',
+        })
+    }
+
+    columns.push({ id: 'free', kind: 'free', display: 'amount' })
+
+    for (const account of accounts) {
+        columns.push({
+            id: `savings-balance-${account.id}`,
+            kind: 'savingsBalance',
+            targetId: account.id,
+            display: 'amount',
+        })
+    }
+
+    return columns
+}
+
+/**
+ * Сводка по периодам: строки — периоды, колонки — выбранные показатели.
+ * Учитываются только статьи, связанные с каталогом постоянных статей;
+ * разовые статьи периода в сводку не попадают.
+ */
+export const calcBudgetSummaryTable = (
     periods: Array<BudgetPeriodData & { _id: string }>,
     accounts: BudgetSavingsAccount[],
-): BudgetSummary => {
+    catalog: BudgetCategoryDefinition[],
+    columns: BudgetSummaryColumn[],
+    currentPeriodId?: string,
+): BudgetSummaryTable => {
     const ordered = sortBudgetPeriods(periods)
-    const summary: BudgetSummary = {
-        periodIds: ordered.map(period => period._id),
-        periodLabels: ordered.map(period => period.label),
-        categories: [],
-        incomeByPeriod: {},
-        allocatedByPeriod: {},
-        freeByPeriod: {},
-        savings: [],
-    }
+    const totalsByPeriod = new Map(ordered.map(period => [period._id, calcPeriodTotals(period)]))
 
-    const categoryMap = new Map<string, BudgetSummaryNode>()
-    const childMaps = new Map<string, Map<string, BudgetSummaryNode>>()
-    const categoryOrder: string[] = []
-    const savingsByPeriod = new Map<string, Record<string, number>>()
-
-    for (const period of ordered) {
-        const totals = calcPeriodTotals(period)
-        summary.incomeByPeriod[period._id] = totals.incomeTotal
-        summary.allocatedByPeriod[period._id] = totals.allocatedTotal
-        summary.freeByPeriod[period._id] = totals.freeTotal
-
-        for (const category of period.categories) {
-            // Статьи периода самостоятельны; историческую общность задаёт originId.
-            // Для старых данных originId нет, и id совпадает с определением каталога.
-            const categoryKey = category.originId ?? category.id
-            let node = categoryMap.get(categoryKey)
-            if (!node) {
-                node = emptyNode(categoryKey, category.name, false, true)
-                categoryMap.set(categoryKey, node)
-                categoryOrder.push(categoryKey)
-                childMaps.set(categoryKey, new Map())
-            }
-            node.name = category.name
-
-            if (category.children.length) {
-                for (const child of category.children) {
-                    const childKey = child.originId ?? child.id
-                    const childMap = childMaps.get(categoryKey)!
-                    let childNode = childMap.get(childKey)
-                    if (!childNode) {
-                        childNode = emptyNode(childKey, child.name, !!child.savingsAccountId, false)
-                        childMap.set(childKey, childNode)
-                    }
-                    childNode.name = child.name
-                    childNode.isSavings = !!child.savingsAccountId
-                    add(childNode.byPeriod, period._id, totals.byLeaf[child.id] ?? 0)
-                }
-            } else {
-                node.isSavings = !!category.savingsAccountId
-                add(node.byPeriod, period._id, totals.byLeaf[category.id] ?? 0)
-            }
-        }
-
-        for (const leaf of listLeaves(period.categories)) {
-            if (!leaf.savingsAccountId) continue
-            const allocated = totals.byLeaf[leaf.id] ?? 0
-            if (!allocated) continue
-            const map = savingsByPeriod.get(leaf.savingsAccountId) ?? {}
-            add(map, period._id, allocated)
-            savingsByPeriod.set(leaf.savingsAccountId, map)
-        }
-    }
-
-    summary.categories = categoryOrder.map((categoryId) => {
-        const node = categoryMap.get(categoryId)!
-        const children = Array.from(childMaps.get(categoryId)?.values() ?? [])
-        node.children = children
-        node.byPeriod = { ...node.byPeriod }
-        for (const child of children) {
-            for (const [periodId, value] of Object.entries(child.byPeriod)) {
-                add(node.byPeriod, periodId, value)
-            }
-            child.total = Object.values(child.byPeriod).reduce((sum, value) => sum + value, 0)
-        }
-        node.total = Object.values(node.byPeriod).reduce((sum, value) => sum + value, 0)
-        return node
-    })
-
-    summary.savings = accounts.map((account) => {
-        const byPeriod: Record<string, number> = {}
-        for (const period of ordered) {
-            const amount = calcSavingsAllocatedInPeriod(period, account.id)
-                + calcSavingsDeltaInPeriod(period, account.id)
-            if (amount) byPeriod[period._id] = amount
-        }
-        const balance = calcSavingsBalance(ordered, account).balance
+    const rows: BudgetSummaryRow[] = ordered.map((period) => {
+        const totals = totalsByPeriod.get(period._id)!
         return {
-            accountId: account.id,
-            name: account.name,
-            byPeriod,
-            total: Object.values(byPeriod).reduce((sum, value) => sum + value, 0),
-            balance,
+            periodId: period._id,
+            label: period.label,
+            date: period.date,
+            isCurrent: period._id === currentPeriodId,
+            income: totals.incomeTotal,
+            values: {},
         }
     })
 
-    return summary
+    // Остаток счёта на конец каждого периода: начальный остаток плюс движения.
+    const balancesByAccount = new Map<string, Map<string, number>>()
+    for (const account of accounts) {
+        let balance = roundMoney(account.initialBalance)
+        const byPeriod = new Map<string, number>()
+        for (const period of ordered) {
+            balance = roundMoney(
+                balance
+                + calcSavingsAllocatedInPeriod(period, account.id)
+                + calcSavingsDeltaInPeriod(period, account.id),
+            )
+            byPeriod.set(period._id, balance)
+        }
+        balancesByAccount.set(account.id, byPeriod)
+    }
+
+    const columnViews: BudgetSummaryColumnView[] = columns.map((column) => {
+        const display = (column.display === 'percent' || column.display === 'both')
+            && summaryColumnSupportsPercent(column.kind)
+            ? column.display
+            : 'amount'
+        const resolved = resolveSummaryColumnLabel({ ...column, display }, catalog, accounts)
+        const found = column.kind === 'category' && column.targetId
+            ? findDefinitionDeep(catalog, column.targetId)
+            : undefined
+        const account = TARGET_KINDS.has(column.kind)
+            ? accounts.find(item => item.id === column.targetId)
+            : undefined
+        const totalMode = column.kind === 'savingsBalance' ? 'last' : 'sum'
+        let total = 0
+
+        ordered.forEach((period, index) => {
+            const totals = totalsByPeriod.get(period._id)!
+            let value = 0
+
+            if (column.kind === 'income') {
+                value = totals.incomeTotal
+            } else if (column.kind === 'allocated') {
+                value = totals.allocatedTotal
+            } else if (column.kind === 'free') {
+                value = totals.freeTotal
+            } else if (column.kind === 'category') {
+                value = found
+                    ? categoryValue(period, totals, found)
+                    : 0
+            } else if (account) {
+                if (column.kind === 'savingsAllocated') {
+                    value = calcSavingsAllocatedInPeriod(period, account.id)
+                } else if (column.kind === 'savingsDelta') {
+                    value = calcSavingsDeltaInPeriod(period, account.id)
+                } else if (column.kind === 'savingsFlow') {
+                    value = roundMoney(
+                        calcSavingsAllocatedInPeriod(period, account.id)
+                        + calcSavingsDeltaInPeriod(period, account.id),
+                    )
+                } else if (column.kind === 'savingsBalance') {
+                    value = balancesByAccount.get(account.id)?.get(period._id) ?? 0
+                }
+            }
+
+            rows[index]!.values[column.id] = value
+            total = totalMode === 'last' ? value : roundMoney(total + value)
+        })
+
+        return {
+            id: column.id,
+            kind: column.kind,
+            label: resolved.label,
+            hint: resolved.hint,
+            display,
+            totalMode,
+            missing: resolved.missing,
+            savings: resolved.savings,
+            total,
+        }
+    })
+
+    const totalIncome = roundMoney(rows.reduce((sum, row) => sum + row.income, 0))
+    return { columns: columnViews, rows, totalIncome }
+}
+
+/**
+ * Значение статьи или подстатьи в периоде по связи с каталогом.
+ * Для статьи верхнего уровня складываются все её листья, включая подстатьи.
+ */
+const categoryValue = (
+    period: BudgetPeriodData,
+    totals: ReturnType<typeof calcPeriodTotals>,
+    found: NonNullable<ReturnType<typeof findDefinitionDeep>>,
+): number => {
+    const definition = found.definition
+    if (!found.parent) {
+        const category = period.categories.find(item =>
+            (item.originId ?? item.id) === definition.id,
+        )
+        return category ? totals.byCategory[category.id] ?? 0 : 0
+    }
+
+    let category = period.categories.find(item =>
+        (item.originId ?? item.id) === found.parent!.id,
+    )
+    if (!category) {
+        category = period.categories.find(item =>
+            item.children.some(child => (child.originId ?? child.id) === definition.id),
+        )
+    }
+    if (!category) return 0
+
+    const child = category.children.find(item =>
+        (item.originId ?? item.id) === definition.id,
+    )
+    return child ? totals.byLeaf[child.id] ?? 0 : 0
 }

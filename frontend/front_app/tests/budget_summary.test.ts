@@ -1,88 +1,290 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { calcBudgetSummary } from '../src/domain/budget/summary.ts'
-import type { BudgetPeriodData, BudgetSavingsAccount } from '../src/domain/budget/types.ts'
+import {
+    calcBudgetSummaryTable,
+    createDefaultSummaryColumns,
+    parseSummaryColumnSource,
+    resolveSummaryColumnLabel,
+    summaryColumnSource,
+    summaryColumnSupportsPercent,
+} from '../src/domain/budget/summary.ts'
+import type {
+    BudgetCategoryDefinition,
+    BudgetPeriodData,
+    BudgetSavingsAccount,
+    BudgetSummaryColumn,
+} from '../src/domain/budget/types.ts'
 
-const account: BudgetSavingsAccount = {
+const pillow: BudgetSavingsAccount = {
     id: 'acc-pillow',
     name: 'Подушка',
     initialBalance: 100000,
     createdAt: '2026-01-01T00:00:00.000Z',
 }
 
-const makePeriod = (id: string, seq: number, label: string, overrides: Partial<BudgetPeriodData> = {}): BudgetPeriodData & { _id: string } => ({
+const medicine: BudgetSavingsAccount = {
+    id: 'acc-med',
+    name: 'Медицина',
+    initialBalance: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+}
+
+const catalog: BudgetCategoryDefinition[] = [
+    { id: 'cat-life', name: 'Жизнь', children: [] },
+    { id: 'cat-home', name: 'Дом', children: [] },
+    {
+        id: 'cat-savings',
+        name: 'Сбережения',
+        children: [
+            { id: 'sub-pillow', name: 'Подушка', savingsAccountId: pillow.id },
+            { id: 'sub-med', name: 'Медицина', savingsAccountId: medicine.id },
+        ],
+    },
+]
+
+const makePeriod = (
+    id: string,
+    date: string,
+    label: string,
+    overrides: Partial<BudgetPeriodData> = {},
+): BudgetPeriodData & { _id: string } => ({
     _id: id,
     label,
+    date,
     incomes: [],
-    categories: [
-        { id: 'cat-life', name: 'Жизнь', children: [] },
-        {
-            id: 'cat-savings',
-            name: 'Буфер',
-            children: [{ id: 'sub-pillow', name: 'Подушка', savingsAccountId: 'acc-pillow' }],
-        },
-    ],
+    categories: [],
     savingsDeltas: {},
     notes: '',
     ...overrides,
-    date: overrides.date ?? `2026-${String(seq + 9).padStart(2, '0')}-15`,
 })
 
-test('сводка раскладывает распределения по периодам и считает итог', () => {
-    const first = makePeriod('p1', 1, 'Октябрь', {
-        incomes: [{ id: 'i1', name: 'Зарплата', amount: 100000, allocations: { 'cat-life': 20000, 'sub-pillow': 10000 } }],
-    })
-    const second = makePeriod('p2', 2, 'Ноябрь', {
-        incomes: [{ id: 'i2', name: 'Зарплата', amount: 120000, allocations: { 'cat-life': 25000, 'sub-pillow': 5000 } }],
-        savingsDeltas: { 'acc-pillow': 1500 },
-    })
+const first = makePeriod('p1', '2026-07-15', 'Июль 2026', {
+    incomes: [{
+        id: 'i1',
+        name: 'Зарплата',
+        amount: 100000,
+        allocations: {
+            'p1-life': 20000,
+            'p1-pillow': 10000,
+            'one-off': 5000,
+        },
+    }],
+    categories: [
+        { id: 'p1-life', originId: 'cat-life', name: 'Жизнь', children: [] },
+        {
+            id: 'p1-savings',
+            originId: 'cat-savings',
+            name: 'Сбережения',
+            children: [
+                {
+                    id: 'p1-pillow',
+                    originId: 'sub-pillow',
+                    name: 'Подушка',
+                    savingsAccountId: pillow.id,
+                },
+            ],
+        },
+        { id: 'one-off', name: 'Разово', children: [] },
+    ],
+})
 
-    const summary = calcBudgetSummary([second, first], [account])
-    assert.deepEqual(summary.periodIds, ['p1', 'p2'])
-    assert.deepEqual(summary.periodLabels, ['Октябрь', 'Ноябрь'])
+const second = makePeriod('p2', '2026-08-15', 'Август 2026', {
+    incomes: [{
+        id: 'i2',
+        name: 'Зарплата',
+        amount: 120000,
+        allocations: {
+            'p2-life': 25000,
+            'p2-pillow': 5000,
+            'p2-med': 7000,
+        },
+    }],
+    categories: [
+        { id: 'p2-life', originId: 'cat-life', name: 'Жизнь', children: [] },
+        {
+            id: 'p2-savings',
+            originId: 'cat-savings',
+            name: 'Сбережения',
+            children: [
+                {
+                    id: 'p2-pillow',
+                    originId: 'sub-pillow',
+                    name: 'Подушка',
+                    savingsAccountId: pillow.id,
+                },
+                {
+                    id: 'p2-med',
+                    originId: 'sub-med',
+                    name: 'Медицина',
+                    savingsAccountId: medicine.id,
+                },
+            ],
+        },
+    ],
+    savingsDeltas: { 'acc-pillow': 1500 },
+})
 
-    const life = summary.categories.find(category => category.id === 'cat-life')!
-    assert.deepEqual(life.byPeriod, { p1: 20000, p2: 25000 })
+const columns: BudgetSummaryColumn[] = [
+    { id: 'income', kind: 'income' },
+    { id: 'allocated', kind: 'allocated' },
+    { id: 'free', kind: 'free' },
+    { id: 'life', kind: 'category', targetId: 'cat-life' },
+    { id: 'savings', kind: 'category', targetId: 'cat-savings' },
+    { id: 'pillow-leaf', kind: 'category', targetId: 'sub-pillow' },
+    { id: 'pillow-flow', kind: 'savingsFlow', targetId: pillow.id },
+    { id: 'pillow-allocated', kind: 'savingsAllocated', targetId: pillow.id },
+    { id: 'pillow-delta', kind: 'savingsDelta', targetId: pillow.id },
+    { id: 'pillow-balance', kind: 'savingsBalance', targetId: pillow.id },
+    { id: 'med-balance', kind: 'savingsBalance', targetId: medicine.id },
+    { id: 'missing-category', kind: 'category', targetId: 'cat-deleted' },
+]
+
+const table = calcBudgetSummaryTable(
+    [second, first],
+    [pillow, medicine],
+    catalog,
+    columns,
+    'p2',
+)
+
+test('сводка строит периоды строками и складывает показатели', () => {
+    assert.deepEqual(table.rows.map(row => row.periodId), ['p1', 'p2'])
+    assert.deepEqual(table.rows.map(row => row.isCurrent), [false, true])
+    assert.equal(table.rows[0]!.values.income, 100000)
+    assert.equal(table.rows[0]!.values.allocated, 35000)
+    assert.equal(table.rows[0]!.values.free, 65000)
+    assert.equal(table.rows[1]!.values.income, 120000)
+    assert.equal(table.rows[1]!.values.allocated, 37000)
+    assert.equal(table.rows[1]!.values.free, 83000)
+    assert.equal(table.totalIncome, 220000)
+})
+
+test('статья верхнего уровня складывает подстатьи, подстатья — только себя', () => {
+    assert.equal(table.rows[0]!.values.life, 20000)
+    assert.equal(table.rows[0]!.values.savings, 10000)
+    assert.equal(table.rows[0]!.values['pillow-leaf'], 10000)
+    assert.equal(table.rows[1]!.values.life, 25000)
+    assert.equal(table.rows[1]!.values.savings, 12000)
+    assert.equal(table.rows[1]!.values['pillow-leaf'], 5000)
+})
+
+test('разовые статьи периода не попадают в сводку без колонки каталога', () => {
+    assert.equal(table.columns.some(column => column.label === 'Разово'), false)
+    assert.equal(table.rows[0]!.values.allocated, 35000)
+})
+
+test('движения и остаток счёта считаются по каждому периоду', () => {
+    assert.equal(table.rows[0]!.values['pillow-flow'], 10000)
+    assert.equal(table.rows[0]!.values['pillow-allocated'], 10000)
+    assert.equal(table.rows[0]!.values['pillow-delta'], 0)
+    assert.equal(table.rows[0]!.values['pillow-balance'], 110000)
+
+    assert.equal(table.rows[1]!.values['pillow-flow'], 6500)
+    assert.equal(table.rows[1]!.values['pillow-allocated'], 5000)
+    assert.equal(table.rows[1]!.values['pillow-delta'], 1500)
+    assert.equal(table.rows[1]!.values['pillow-balance'], 116500)
+    assert.equal(table.rows[1]!.values['med-balance'], 7000)
+})
+
+test('итоговая строка суммирует движения, а для остатка берёт последний период', () => {
+    const flow = table.columns.find(column => column.id === 'pillow-flow')!
+    const balance = table.columns.find(column => column.id === 'pillow-balance')!
+    const life = table.columns.find(column => column.id === 'life')!
+    assert.equal(flow.total, 16500)
+    assert.equal(flow.totalMode, 'sum')
+    assert.equal(balance.total, 116500)
+    assert.equal(balance.totalMode, 'last')
     assert.equal(life.total, 45000)
-
-    const buffer = summary.categories.find(category => category.id === 'cat-savings')!
-    assert.deepEqual(buffer.byPeriod, { p1: 10000, p2: 5000 })
-    assert.equal(buffer.children[0]!.name, 'Подушка')
-    assert.equal(buffer.children[0]!.isSavings, true)
-
-    assert.equal(summary.incomeByPeriod['p2'], 120000)
-    assert.equal(summary.allocatedByPeriod['p2'], 30000)
-    assert.equal(summary.freeByPeriod['p2'], 90000)
 })
 
-test('сводка сбережений учитывает распределения и ручное пополнение', () => {
-    const first = makePeriod('p1', 1, 'Октябрь', {
-        incomes: [{ id: 'i1', name: 'Зарплата', amount: 100000, allocations: { 'sub-pillow': 10000 } }],
-    })
-    const second = makePeriod('p2', 2, 'Ноябрь', {
-        incomes: [{ id: 'i2', name: 'Зарплата', amount: 120000, allocations: { 'sub-pillow': 5000 } }],
-        savingsDeltas: { 'acc-pillow': 1500 },
-    })
-
-    const summary = calcBudgetSummary([first, second], [account])
-    const row = summary.savings[0]!
-    assert.deepEqual(row.byPeriod, { p1: 10000, p2: 6500 })
-    assert.equal(row.total, 16500)
-    assert.equal(row.balance, 116500)
+test('удалённый источник не ломает сводку и помечается', () => {
+    const missing = table.columns.find(column => column.id === 'missing-category')!
+    assert.equal(missing.missing, true)
+    assert.equal(missing.total, 0)
+    assert.equal(table.rows[0]!.values['missing-category'], 0)
 })
 
-test('статья, ставшая подстатьёй, не задваивает итог периода', () => {
-    const first = makePeriod('p1', 1, 'Октябрь', {
-        incomes: [{ id: 'i1', name: 'Зарплата', amount: 100000, allocations: { 'cat-savings': 5000 } }],
-        categories: [{ id: 'cat-savings', name: 'Буфер', children: [] }],
-    })
-    const second = makePeriod('p2', 2, 'Ноябрь', {
-        incomes: [{ id: 'i2', name: 'Зарплата', amount: 100000, allocations: { 'sub-pillow': 7000 } }],
-    })
+test('колонки по умолчанию: показатели и счета, без статей', () => {
+    const defaults = createDefaultSummaryColumns([pillow, medicine])
+    assert.deepEqual(defaults.map(column => column.kind), [
+        'income',
+        'allocated',
+        'savingsFlow',
+        'savingsFlow',
+        'free',
+        'savingsBalance',
+        'savingsBalance',
+    ])
+    assert.equal(defaults.some(column => column.kind === 'category'), false)
+    assert.equal(defaults.some(column =>
+        column.kind === 'savingsFlow' && column.targetId === pillow.id), true)
+    assert.equal(defaults.find(column =>
+        column.kind === 'savingsFlow' && column.targetId === pillow.id)!.display, 'both')
+    assert.equal(defaults.find(column =>
+        column.kind === 'savingsFlow' && column.targetId === medicine.id)!.display, 'amount')
+    assert.equal(defaults.some(column =>
+        column.kind === 'savingsBalance' && column.targetId === medicine.id), true)
+    assert.equal(defaults.at(-1)!.kind, 'savingsBalance')
+})
 
-    const summary = calcBudgetSummary([first, second], [account])
-    const buffer = summary.categories.find(category => category.id === 'cat-savings')!
-    assert.deepEqual(buffer.byPeriod, { p1: 5000, p2: 7000 })
-    assert.equal(buffer.total, 12000)
+test('названия колонок, процент и пользовательское переименование', () => {
+    const percent = resolveSummaryColumnLabel({
+        id: 'x',
+        kind: 'savingsFlow',
+        targetId: pillow.id,
+        display: 'percent',
+    }, catalog, [pillow, medicine])
+    assert.equal(percent.label, 'Подушка %')
+    assert.match(percent.hint, /доля от дохода/)
+
+    const custom = resolveSummaryColumnLabel({
+        id: 'x',
+        kind: 'savingsFlow',
+        targetId: pillow.id,
+        label: 'Резерв',
+        display: 'percent',
+    }, catalog, [pillow, medicine])
+    assert.equal(custom.label, 'Резерв')
+
+    const both = resolveSummaryColumnLabel({
+        id: 'x',
+        kind: 'savingsFlow',
+        targetId: pillow.id,
+        display: 'both',
+    }, catalog, [pillow, medicine])
+    assert.equal(both.label, 'Подушка')
+    assert.match(both.hint, /доля от дохода/)
+
+    const balancePercent = resolveSummaryColumnLabel({
+        id: 'x',
+        kind: 'savingsBalance',
+        targetId: pillow.id,
+        display: 'percent',
+    }, catalog, [pillow, medicine])
+    assert.equal(balancePercent.label, 'Подушка · остаток')
+    assert.equal(summaryColumnSupportsPercent('savingsBalance'), false)
+    assert.equal(summaryColumnSupportsPercent('savingsFlow'), true)
+
+    const bothTable = calcBudgetSummaryTable([first, second], [pillow, medicine], catalog, [
+        { id: 'both-flow', kind: 'savingsFlow', targetId: pillow.id, display: 'both' },
+        { id: 'both-balance', kind: 'savingsBalance', targetId: pillow.id, display: 'both' },
+    ])
+    assert.equal(bothTable.columns[0]!.display, 'both')
+    assert.equal(bothTable.columns[1]!.display, 'amount')
+})
+
+test('источник колонки сериализуется и разбирается обратно', () => {
+    const source = summaryColumnSource({
+        id: 'x',
+        kind: 'category',
+        targetId: 'cat-life',
+    })
+    assert.equal(source, 'category:cat-life')
+    assert.deepEqual(parseSummaryColumnSource(source), {
+        kind: 'category',
+        targetId: 'cat-life',
+    })
+    assert.deepEqual(parseSummaryColumnSource('income'), { kind: 'income' })
+    assert.equal(parseSummaryColumnSource('category:'), undefined)
 })

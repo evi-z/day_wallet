@@ -43,7 +43,9 @@
             </q-tab-panel>
 
             <q-tab-panel name="summary" class="budget-panel">
-                <BudgetSummary :periods="periods" :accounts="accounts" />
+                <BudgetSummary :periods="periods" :accounts="accounts" :catalog="catalog"
+                    :columns="summaryColumns" :current-period-id="currentPeriodId"
+                    @update:columns="setSummaryColumns" />
             </q-tab-panel>
 
             <q-tab-panel name="structure" class="budget-panel">
@@ -83,6 +85,7 @@ import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/databas
 import { createBudgetId, createPeriodData } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
 import { normalizePeriodChipOrder } from 'src/domain/budget/chips';
+import { createDefaultSummaryColumns } from 'src/domain/budget/summary';
 import {
     applySavingsArticleMigration,
     buildSavingsArticleMigration,
@@ -112,6 +115,7 @@ import type {
     BudgetPeriodChipColors,
     BudgetSavingsAccount,
     BudgetSubcategory,
+    BudgetSummaryColumn,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -142,6 +146,8 @@ const periodChipOrder = computed(() => normalizePeriodChipOrder(
     settingsRef.value.periodChipOrder,
     periodChips.value,
 ))
+const summaryColumns = computed(() => settingsRef.value.summaryColumns
+    ?? createDefaultSummaryColumns(accounts.value))
 
 const setShowCategoryPercents = (value: boolean) => {
     settingsRef.value.showCategoryPercents = value
@@ -161,6 +167,9 @@ const setChipColors = (value: BudgetPeriodChipColors) => {
 
 const setPeriodChipOrder = (value: string[]) => {
     settingsRef.value.periodChipOrder = value
+}
+const setSummaryColumns = (value: BudgetSummaryColumn[]) => {
+    settingsRef.value.summaryColumns = value
 }
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)

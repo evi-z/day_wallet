@@ -113,6 +113,34 @@ export type BudgetPeriodChipColors = {
     unallocated?: BudgetChipColor
 }
 
+/** Что показывает колонка сводки. */
+export type BudgetSummaryColumnKind =
+    | 'income'
+    | 'allocated'
+    | 'free'
+    | 'category'
+    | 'savingsAllocated'
+    | 'savingsDelta'
+    | 'savingsFlow'
+    | 'savingsBalance'
+
+export type BudgetSummaryColumnDisplay = 'amount' | 'percent' | 'both'
+
+/**
+ * Настраиваемая колонка сводки. Периоды идут строками, а колонка привязывается
+ * к служебному показателю, постоянной статье/подстатье или сберегательному счёту.
+ */
+export type BudgetSummaryColumn = {
+    id: string
+    kind: BudgetSummaryColumnKind
+    /** id определения каталога или сберегательного счёта */
+    targetId?: string
+    /** Пользовательское название вместо названия источника */
+    label?: string
+    /** Сумма или доля от дохода периода */
+    display?: BudgetSummaryColumnDisplay
+}
+
 export type BudgetSettingsData = {
     savingsAccounts: BudgetSavingsAccount[]
     /** Показывать долю статьи от дохода текущего прихода */
@@ -125,6 +153,8 @@ export type BudgetSettingsData = {
     periodChipOrder?: string[]
     /** Цвета служебных чипов «Доход» и «Не распределено» */
     periodChipColors?: BudgetPeriodChipColors
+    /** Настраиваемые колонки сводки; отсутствие означает набор по умолчанию */
+    summaryColumns?: BudgetSummaryColumn[]
 }
 
 export type BudgetTemplateData = {

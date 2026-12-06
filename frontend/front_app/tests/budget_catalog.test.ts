@@ -7,7 +7,7 @@ import {
     promotePeriodCategory,
 } from '../src/domain/budget/catalog.ts'
 import { instantiateDefaultCategories } from '../src/domain/budget/defaults.ts'
-import { calcBudgetSummary } from '../src/domain/budget/summary.ts'
+import { calcBudgetSummaryTable } from '../src/domain/budget/summary.ts'
 import type {
     BudgetCategory,
     BudgetCategoryDefinition,
@@ -167,17 +167,37 @@ test('сводка склеивает статьи и подстатьи по or
         },
     ], { 'p2-life': 12000, 'p2-vas': 7000 })
 
-    const summary = calcBudgetSummary([first, second], [])
-    assert.equal(summary.categories.length, 2)
-    assert.deepEqual(summary.categories[0]!.byPeriod, { p1: 10000, p2: 12000 })
-    assert.equal(summary.categories[1]!.children.length, 1)
-    assert.deepEqual(summary.categories[1]!.children[0]!.byPeriod, { p1: 5000, p2: 7000 })
+    const definitions: BudgetCategoryDefinition[] = [
+        { id: 'def-life', name: 'Жизнь', children: [] },
+        {
+            id: 'def-ops',
+            name: 'Операционные',
+            children: [{ id: 'def-vas', name: 'Василевес' }],
+        },
+    ]
+    const columns = [
+        { id: 'life', kind: 'category' as const, targetId: 'def-life' },
+        { id: 'ops', kind: 'category' as const, targetId: 'def-ops' },
+        { id: 'vas', kind: 'category' as const, targetId: 'def-vas' },
+    ]
+
+    const summary = calcBudgetSummaryTable([first, second], [], definitions, columns)
+    assert.equal(summary.rows[0]!.values.life, 10000)
+    assert.equal(summary.rows[1]!.values.life, 12000)
+    assert.equal(summary.rows[0]!.values.ops, 5000)
+    assert.equal(summary.rows[1]!.values.ops, 7000)
+    assert.equal(summary.rows[0]!.values.vas, 5000)
+    assert.equal(summary.rows[1]!.values.vas, 7000)
 })
 
 test('локальные статьи с разными id не склеиваются в сводке', () => {
     const first = period('p1', 1, [{ id: 'local-a', name: 'Еда', children: [] }], { 'local-a': 100 })
     const second = period('p2', 2, [{ id: 'local-b', name: 'Еда', children: [] }], { 'local-b': 200 })
 
-    const summary = calcBudgetSummary([first, second], [])
-    assert.equal(summary.categories.length, 2)
+    const summary = calcBudgetSummaryTable([first, second], [], [], [
+        { id: 'life', kind: 'category', targetId: 'def-life' },
+    ])
+    assert.equal(summary.columns.length, 1)
+    assert.equal(summary.rows[0]!.values.life, 0)
+    assert.equal(summary.rows[1]!.values.life, 0)
 })
