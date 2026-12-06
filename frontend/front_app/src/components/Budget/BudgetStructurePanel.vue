@@ -1,135 +1,179 @@
 <template>
-    <div class="structure-panel">
-        <q-card flat bordered class="structure-card">
-            <q-card-section class="structure-card__title">Отображение</q-card-section>
-            <q-separator />
-            <q-card-section class="display-settings">
-                <q-toggle dense :model-value="showCategoryPercents" label="Проценты у статей"
-                    @update:model-value="value => emit('update:showCategoryPercents', value)" />
-                <q-toggle dense :model-value="showSubcategoryPercents" label="Проценты у подстатей"
-                    @update:model-value="value => emit('update:showSubcategoryPercents', value)" />
-            </q-card-section>
-        </q-card>
+    <div class="structure-layout">
+        <q-list class="structure-nav" padding>
+            <q-item clickable :active="tab === 'general'" active-class="structure-nav__item--active"
+                @click="emit('update:tab', 'general')">
+                <q-item-section avatar>
+                    <q-icon name="sym_o_tune" size="18px" />
+                </q-item-section>
+                <q-item-section>Общие</q-item-section>
+            </q-item>
+            <q-item clickable :active="tab === 'allocations'" active-class="structure-nav__item--active"
+                @click="emit('update:tab', 'allocations')">
+                <q-item-section avatar>
+                    <q-icon name="sym_o_receipt_long" size="18px" />
+                </q-item-section>
+                <q-item-section>Распределения</q-item-section>
+            </q-item>
+            <q-item clickable :active="tab === 'summary'" active-class="structure-nav__item--active"
+                @click="emit('update:tab', 'summary')">
+                <q-item-section avatar>
+                    <q-icon name="sym_o_view_column" size="18px" />
+                </q-item-section>
+                <q-item-section>Сводка</q-item-section>
+            </q-item>
+        </q-list>
 
-        <q-card flat bordered class="structure-card">
-            <q-card-section class="structure-card__title">Чипы периода</q-card-section>
-            <q-separator />
-            <q-card-section>
-                <BudgetPeriodChipsSettings :chips="periodChips" :order="periodChipOrder" :colors="chipColors"
-                    :accounts="accounts" :catalog="catalog" @update:chips="value => emit('update:periodChips', value)"
-                    @update:order="value => emit('update:periodChipOrder', value)"
-                    @update:colors="value => emit('update:chipColors', value)" />
-            </q-card-section>
-        </q-card>
+        <div class="structure-panel">
+            <template v-if="tab === 'general'">
+                <q-card flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title">Чипы периода</q-card-section>
+                    <q-separator />
+                    <q-card-section>
+                        <BudgetPeriodChipsSettings :chips="periodChips" :order="periodChipOrder" :colors="chipColors"
+                            :accounts="accounts" :catalog="catalog"
+                            @update:chips="value => emit('update:periodChips', value)"
+                            @update:order="value => emit('update:periodChipOrder', value)"
+                            @update:colors="value => emit('update:chipColors', value)" />
+                    </q-card-section>
+                </q-card>
 
-        <q-card flat bordered class="structure-card">
-            <q-card-section class="structure-card__title structure-title-row">
-                <span class="col">Постоянные статьи</span>
-                <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm" class="archive-visibility"
-                    :icon="showArchived ? 'sym_o_visibility_off' : 'sym_o_visibility'"
-                    :aria-label="showArchived ? 'Скрыть архивные статьи' : 'Показать архивные статьи'"
-                    @click="showArchived = !showArchived">
-                    <q-tooltip>
-                        {{ showArchived ? 'Скрыть архивные' : `Показать архивные (${archivedCount})` }}
-                    </q-tooltip>
-                </q-btn>
-                <q-btn v-if="catalog.length > 1" flat dense no-caps size="sm"
-                    :icon="catalogReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
-                    :label="catalogReorderMode ? 'Готово' : 'Порядок'"
-                    @click="catalogReorderMode = !catalogReorderMode" />
-                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Статья" @click="addCatalogCategory" />
-            </q-card-section>
-            <q-separator />
-            <q-card-section>
-                <div class="structure-hint">
-                    Новые периоды начинаются с отмеченных статей. Правки здесь не меняют уже созданные
-                    периоды: их статьи редактируются прямо в приходе
-                </div>
-                <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
-                    :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived"
-                    :reorder-mode="catalogReorderMode" />
-            </q-card-section>
-        </q-card>
-
-        <q-card v-if="migrationCandidates.length" flat bordered class="structure-card">
-            <q-card-section class="structure-card__title">Ручные пополнения без статьи</q-card-section>
-            <q-separator />
-            <q-card-section class="q-gutter-y-sm">
-                <div class="structure-hint">
-                    У этих счетов взносы записаны как ручная дельта: свободный остаток периода
-                    не виден в распределениях. Можно превратить счёт в верхнеуровневую статью —
-                    свободный остаток переедет в распределение, а баланс счёта не изменится.
-                </div>
-                <div v-for="account in migrationCandidates" :key="account.id" class="migration-row">
-                    <div class="migration-row__name">
-                        <q-icon name="sym_o_savings" size="15px" />
-                        <span>{{ account.name }}</span>
-                    </div>
-                    <span class="migration-row__sum">
-                        дельта {{ formatMoney(unrepresentedDelta(account.id)) }}
-                    </span>
-                    <q-btn outline dense no-caps color="primary" label="Превратить в статью"
-                        @click="emit('migrate-account', account)" />
-                </div>
-            </q-card-section>
-        </q-card>
-
-        <q-card flat bordered class="structure-card">
-            <q-card-section class="structure-card__title structure-title-row">
-                <span class="col">Сберегательные счета</span>
-                <q-btn v-if="accounts.length > 1" flat dense no-caps size="sm"
-                    :icon="savingsReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
-                    :label="savingsReorderMode ? 'Готово' : 'Порядок'"
-                    @click="savingsReorderMode = !savingsReorderMode" />
-                <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Счёт" @click="addAccount" />
-            </q-card-section>
-            <q-separator />
-            <q-card-section class="accounts-section">
-                <div v-if="!accounts.length" class="structure-hint">
-                    Счетов пока нет. Создайте счёт и привяжите к статье через меню статьи
-                </div>
-
-                <template v-if="accounts.length">
-                    <div class="account-row account-row--head">
-                        <span>Счёт</span>
-                        <span>Начальный остаток</span>
-                        <span class="account-head-with-help">
-                            Сейчас
-                            <q-icon name="sym_o_help" size="13px" class="account-help">
-                                <q-tooltip>{{ currentBalanceHint }}</q-tooltip>
-                            </q-icon>
-                        </span>
-                        <span />
-                    </div>
-
-                    <div v-for="(account, index) in accounts" :key="account.id" class="account-row">
-                        <div class="account-name-wrap">
-                            <q-input v-model="account.name" dense borderless class="account-name"
-                                placeholder="Название счёта" />
-                            <span class="account-leader" />
+                <q-card flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title structure-title-row">
+                        <span class="col">Сберегательные счета</span>
+                        <q-btn v-if="accounts.length > 1" flat dense no-caps size="sm"
+                            :icon="savingsReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
+                            :label="savingsReorderMode ? 'Готово' : 'Порядок'"
+                            @click="savingsReorderMode = !savingsReorderMode" />
+                        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Счёт"
+                            @click="addAccount" />
+                    </q-card-section>
+                    <q-separator />
+                    <q-card-section class="accounts-section">
+                        <div v-if="!accounts.length" class="structure-hint">
+                            Счетов пока нет. Создайте счёт и привяжите к статье через меню статьи
                         </div>
-                        <div class="account-field">
-                            <span class="account-label">начальный остаток</span>
-                            <MoneyInput v-model="account.initialBalance" dense outlined
-                                class="account-money budget-field" />
-                        </div>
-                        <div class="account-field account-field--balance">
-                            <span class="account-label">сейчас</span>
-                            <span class="account-balance" :title="currentBalanceHint">
-                                {{ formatMoney(balanceOf(account.id)) }}
-                            </span>
-                        </div>
-                        <ReorderControls v-if="savingsReorderMode" :can-up="index > 0"
-                            :can-down="index < accounts.length - 1" @up="moveAccount(account, -1)"
-                            @down="moveAccount(account, 1)" />
-                        <q-btn v-else flat round dense size="sm" icon="sym_o_delete" class="account-delete"
-                            @click="removeAccount(account)">
-                            <q-tooltip>Удалить счёт</q-tooltip>
+
+                        <template v-if="accounts.length">
+                            <div class="account-row account-row--head">
+                                <span>Счёт</span>
+                                <span>Начальный остаток</span>
+                                <span class="account-head-with-help">
+                                    Сейчас
+                                    <q-icon name="sym_o_help" size="13px" class="account-help">
+                                        <q-tooltip>{{ currentBalanceHint }}</q-tooltip>
+                                    </q-icon>
+                                </span>
+                                <span />
+                            </div>
+
+                            <div v-for="(account, index) in accounts" :key="account.id" class="account-row">
+                                <div class="account-name-wrap">
+                                    <q-input v-model="account.name" dense borderless class="account-name"
+                                        placeholder="Название счёта" />
+                                    <span class="account-leader" />
+                                </div>
+                                <div class="account-field">
+                                    <span class="account-label">начальный остаток</span>
+                                    <MoneyInput v-model="account.initialBalance" dense outlined
+                                        class="account-money budget-field" />
+                                </div>
+                                <div class="account-field account-field--balance">
+                                    <span class="account-label">сейчас</span>
+                                    <span class="account-balance" :title="currentBalanceHint">
+                                        {{ formatMoney(balanceOf(account.id)) }}
+                                    </span>
+                                </div>
+                                <ReorderControls v-if="savingsReorderMode" :can-up="index > 0"
+                                    :can-down="index < accounts.length - 1" @up="moveAccount(account, -1)"
+                                    @down="moveAccount(account, 1)" />
+                                <q-btn v-else flat round dense size="sm" icon="sym_o_delete" class="account-delete"
+                                    @click="removeAccount(account)">
+                                    <q-tooltip>Удалить счёт</q-tooltip>
+                                </q-btn>
+                            </div>
+                        </template>
+                    </q-card-section>
+                </q-card>
+            </template>
+
+            <template v-else-if="tab === 'allocations'">
+                <q-card flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title">Отображение</q-card-section>
+                    <q-separator />
+                    <q-card-section class="display-settings">
+                        <q-toggle dense :model-value="showCategoryPercents" label="Проценты у статей"
+                            @update:model-value="value => emit('update:showCategoryPercents', value)" />
+                        <q-toggle dense :model-value="showSubcategoryPercents" label="Проценты у подстатей"
+                            @update:model-value="value => emit('update:showSubcategoryPercents', value)" />
+                    </q-card-section>
+                </q-card>
+
+                <q-card flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title structure-title-row">
+                        <span class="col">Постоянные статьи</span>
+                        <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm"
+                            class="archive-visibility"
+                            :icon="showArchived ? 'sym_o_visibility_off' : 'sym_o_visibility'"
+                            :aria-label="showArchived ? 'Скрыть архивные статьи' : 'Показать архивные статьи'"
+                            @click="showArchived = !showArchived">
+                            <q-tooltip>
+                                {{ showArchived ? 'Скрыть архивные' : `Показать архивные (${archivedCount})` }}
+                            </q-tooltip>
                         </q-btn>
-                    </div>
-                </template>
-            </q-card-section>
-        </q-card>
+                        <q-btn v-if="catalog.length > 1" flat dense no-caps size="sm"
+                            :icon="catalogReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
+                            :label="catalogReorderMode ? 'Готово' : 'Порядок'"
+                            @click="catalogReorderMode = !catalogReorderMode" />
+                        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Статья"
+                            @click="addCatalogCategory" />
+                    </q-card-section>
+                    <q-separator />
+                    <q-card-section>
+                        <div class="structure-hint">
+                            Новые периоды начинаются с отмеченных статей. Правки здесь не меняют уже созданные
+                            периоды: их статьи редактируются прямо в приходе
+                        </div>
+                        <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
+                            :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived"
+                            :reorder-mode="catalogReorderMode" />
+                    </q-card-section>
+                </q-card>
+
+                <q-card v-if="migrationCandidates.length" flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title">Ручные пополнения без статьи</q-card-section>
+                    <q-separator />
+                    <q-card-section class="q-gutter-y-sm">
+                        <div class="structure-hint">
+                            У этих счетов взносы записаны как ручная дельта: свободный остаток периода
+                            не виден в распределениях. Можно превратить счёт в верхнеуровневую статью —
+                            свободный остаток переедет в распределение, а баланс счёта не изменится.
+                        </div>
+                        <div v-for="account in migrationCandidates" :key="account.id" class="migration-row">
+                            <div class="migration-row__name">
+                                <q-icon name="sym_o_savings" size="15px" />
+                                <span>{{ account.name }}</span>
+                            </div>
+                            <span class="migration-row__sum">
+                                дельта {{ formatMoney(unrepresentedDelta(account.id)) }}
+                            </span>
+                            <q-btn outline dense no-caps color="primary" label="Превратить в статью"
+                                @click="emit('migrate-account', account)" />
+                        </div>
+                    </q-card-section>
+                </q-card>
+            </template>
+
+            <template v-else>
+                <q-card flat bordered class="structure-card">
+                    <q-card-section>
+                        <BudgetSummaryColumnsSettings :columns="summaryColumns" :accounts="accounts"
+                            :catalog="catalog"
+                            @update:columns="value => emit('update:summaryColumns', value)" />
+                    </q-card-section>
+                </q-card>
+            </template>
+        </div>
     </div>
 </template>
 
@@ -139,6 +183,7 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import BudgetPeriodChipsSettings from './BudgetPeriodChipsSettings.vue';
+import BudgetSummaryColumnsSettings from './BudgetSummaryColumnsSettings.vue';
 import ReorderControls from './ReorderControls.vue';
 import { calcSavingsBalanceNow, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
@@ -156,6 +201,7 @@ import type {
     BudgetPeriodChip,
     BudgetPeriodChipColors,
     BudgetSavingsAccount,
+    BudgetSummaryColumn,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -172,6 +218,8 @@ const props = defineProps<{
     periodChipOrder: string[],
     chipColors: BudgetPeriodChipColors,
     currentDate: string,
+    tab: 'general' | 'allocations' | 'summary',
+    summaryColumns: BudgetSummaryColumn[],
 }>()
 
 const emit = defineEmits<{
@@ -181,6 +229,8 @@ const emit = defineEmits<{
     'update:periodChips': [value: BudgetPeriodChip[]],
     'update:periodChipOrder': [value: string[]],
     'update:chipColors': [value: BudgetPeriodChipColors],
+    'update:tab': [value: 'general' | 'allocations' | 'summary'],
+    'update:summaryColumns': [value: BudgetSummaryColumn[]],
 }>()
 
 const $q = useQuasar()
@@ -270,8 +320,32 @@ const isAccountLinked = (accountId: string): boolean => {
 </script>
 
 <style lang="scss" scoped>
+.structure-layout {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.structure-nav {
+    flex: 0 0 190px;
+    position: sticky;
+    top: 8px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.structure-nav__item--active {
+    background: #ecfdf5;
+    color: #047857;
+    font-weight: 600;
+}
+
 .structure-panel {
     display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
     flex-direction: column;
     gap: 12px;
     width: 100%;
@@ -450,6 +524,22 @@ const isAccountLinked = (accountId: string): boolean => {
 }
 
 @media (max-width: 767px) {
+    .structure-layout {
+        flex-direction: column;
+    }
+
+    .structure-nav {
+        position: static;
+        display: flex;
+        flex: none;
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .structure-nav :deep(.q-item) {
+        flex: 0 0 auto;
+    }
+
     .account-row {
         grid-template-columns: minmax(0, 1fr) 28px;
         justify-content: stretch;

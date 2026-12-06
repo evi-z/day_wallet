@@ -3,8 +3,8 @@
         <div class="summary-toolbar">
             <span class="summary-caption">Динамика по периодам</span>
             <q-btn flat dense no-caps color="primary" icon="sym_o_view_column" label="Колонки"
-                @click="columnsOpen = true">
-                <q-tooltip>Настроить колонки сводки</q-tooltip>
+                @click="emit('configure')">
+                <q-tooltip>Колонки настраиваются в «Параметрах»</q-tooltip>
             </q-btn>
         </div>
 
@@ -18,7 +18,7 @@
                 Добавьте доход, постоянные статьи или сберегательные счета, чтобы видеть динамику.
             </div>
             <q-btn unelevated no-caps color="primary" icon="sym_o_view_column" label="Настроить колонки"
-                @click="columnsOpen = true" />
+                @click="emit('configure')" />
         </div>
 
         <template v-else>
@@ -68,16 +68,12 @@
                     </tfoot>
                 </table>
             </div>
-
         </template>
-
-        <BudgetSummaryColumnsDialog v-model="columnsOpen" :columns="columns" :accounts="accounts"
-            :catalog="catalog" @save="handleSaveColumns" />
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { formatMoney, formatPercent } from 'src/domain/budget/format';
 import {
     calcBudgetSummaryTable,
@@ -90,7 +86,6 @@ import type {
     BudgetSummaryColumn,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
-import BudgetSummaryColumnsDialog from './BudgetSummaryColumnsDialog.vue';
 
 const props = defineProps<{
     periods: BudgetPeriodDBData[],
@@ -101,10 +96,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-    'update:columns': [columns: BudgetSummaryColumn[]]
+    configure: []
 }>()
-
-const columnsOpen = ref(false)
 
 const report = computed(() => calcBudgetSummaryTable(
     props.periods,
@@ -193,10 +186,6 @@ const headerClass = (column: BudgetSummaryColumnView) => ({
     'is-percent': column.display === 'percent',
     'is-missing': column.missing,
 })
-
-const handleSaveColumns = (columns: BudgetSummaryColumn[]) => {
-    emit('update:columns', columns)
-}
 </script>
 
 <style lang="scss" scoped>

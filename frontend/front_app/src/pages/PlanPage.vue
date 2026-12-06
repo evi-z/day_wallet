@@ -45,7 +45,7 @@
             <q-tab-panel name="summary" class="budget-panel">
                 <BudgetSummary :periods="periods" :accounts="accounts" :catalog="catalog"
                     :columns="summaryColumns" :current-period-id="currentPeriodId"
-                    @update:columns="setSummaryColumns" />
+                    @configure="openSummarySettings" />
             </q-tab-panel>
 
             <q-tab-panel name="structure" class="budget-panel">
@@ -56,11 +56,14 @@
                     :show-subcategory-percents="showSubcategoryPercents"
                     :period-chips="periodChips" :chip-colors="chipColors"
                     :period-chip-order="periodChipOrder" :current-date="currentDate"
+                    :tab="structureTab" :summary-columns="summaryColumns"
+                    @update:tab="structureTab = $event"
                     @update:show-category-percents="setShowCategoryPercents"
                     @update:show-subcategory-percents="setShowSubcategoryPercents"
                     @update:period-chips="setPeriodChips"
                     @update:chip-colors="setChipColors"
                     @update:period-chip-order="setPeriodChipOrder"
+                    @update:summary-columns="setSummaryColumns"
                     @migrate-account="handleMigrateAccount" />
             </q-tab-panel>
         </q-tab-panels>
@@ -131,6 +134,11 @@ const { state: tab } = usePersistentString<'allocations' | 'summary' | 'structur
     defaultValue: () => 'allocations',
     values: ['allocations', 'summary', 'structure'],
 })
+const { state: structureTab } = usePersistentString<'general' | 'allocations' | 'summary'>({
+    key: () => budgetStateKey('structure', 'tab'),
+    defaultValue: () => 'general',
+    values: ['general', 'allocations', 'summary'],
+})
 const settingsRef = useBudgetSettingsRef()
 const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)
@@ -170,6 +178,11 @@ const setPeriodChipOrder = (value: string[]) => {
 }
 const setSummaryColumns = (value: BudgetSummaryColumn[]) => {
     settingsRef.value.summaryColumns = value
+}
+
+const openSummarySettings = () => {
+    tab.value = 'structure'
+    structureTab.value = 'summary'
 }
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)
