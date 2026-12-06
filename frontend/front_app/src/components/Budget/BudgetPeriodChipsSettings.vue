@@ -6,8 +6,7 @@
             </span>
             <q-icon name="sym_o_help" size="15px" class="chips-settings__help">
                 <q-tooltip>
-                    До трёх своих чипов. Если они не помещаются в шапке периода,
-                    лишние скрываются
+                    До трёх своих чипов; если не помещаются в шапке периода, лишние скрываются
                 </q-tooltip>
             </q-icon>
             <q-space />
@@ -162,7 +161,7 @@ const orderedItems = computed<ChipSettingsItem[]>(() => {
                 key: token,
                 label: 'Не распределено',
                 color: props.colors.unallocated ?? 'gray',
-                help: 'Нераспределённый доход периода. Показывается только если остаток ненулевой',
+                help: 'Нераспределённый доход периода; показывается только при ненулевом остатке',
             })
             continue
         }

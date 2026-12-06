@@ -204,8 +204,8 @@ const currentPeriod = computed(() => {
     return props.periods.find(period => period._id === id)
 })
 const currentBalanceHint = computed(() => currentPeriod.value
-    ? `Начальный остаток + распределения и доп. пополнения по текущий период включительно (${currentPeriod.value.label}).`
-    : 'Периоды ещё не начались — показан начальный остаток.')
+    ? `Начальный остаток + распределения и доп. пополнения по текущий период включительно (${currentPeriod.value.label})`
+    : 'Периоды ещё не начались — показан начальный остаток')
 
 const migrationCandidates = computed(() =>
     listSavingsArticleMigrationCandidates(props.periods, props.accounts))
