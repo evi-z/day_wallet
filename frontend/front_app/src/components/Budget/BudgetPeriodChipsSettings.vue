@@ -7,12 +7,12 @@
             <q-icon name="sym_o_help" size="15px" class="chips-settings__help">
                 <q-tooltip>
                     До трёх своих чипов. Если они не помещаются в шапке периода,
-                    лишние скрываются. «Не распределено» показывается только при остатке.
+                    лишние скрываются
                 </q-tooltip>
             </q-icon>
             <q-space />
-            <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить чип"
-                :disable="!canAdd" @click="dialogOpen = true">
+            <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить чип" :disable="!canAdd"
+                @click="dialogOpen = true">
                 <q-tooltip v-if="!canAdd && chips.length < BUDGET_PERIOD_CHIP_LIMIT">
                     Нет доступных счетов или статей
                 </q-tooltip>
@@ -24,10 +24,8 @@
 
         <div class="chips-settings__list">
             <div v-for="(item, index) in orderedItems" :key="item.key" class="chips-settings__row">
-                <ChipColorPicker :model-value="item.color"
-                    @update:model-value="value => setItemColor(item, value)" />
-                <span class="chips-settings__name"
-                    :class="{ 'chips-settings__name--missing': item.missing }">
+                <ChipColorPicker :model-value="item.color" @update:model-value="value => setItemColor(item, value)" />
+                <span class="chips-settings__name" :class="{ 'chips-settings__name--missing': item.missing }">
                     {{ item.label }}
                 </span>
                 <template v-if="item.type !== 'custom'">
@@ -36,14 +34,17 @@
                     </q-icon>
                     <span class="chips-settings__badge">служебный</span>
                 </template>
-                <q-btn flat round dense size="sm" icon="sym_o_keyboard_arrow_up"
-                    :disable="index === 0" aria-label="Выше" @click="moveItem(item.key, -1)" />
-                <q-btn flat round dense size="sm" icon="sym_o_keyboard_arrow_down"
-                    :disable="index === orderedItems.length - 1" aria-label="Ниже"
-                    @click="moveItem(item.key, 1)" />
-                <q-btn v-if="item.type === 'custom'" flat round dense size="sm" icon="sym_o_delete"
-                    color="negative" aria-label="Удалить чип" @click="removeItem(item)" />
-                <span v-else class="chips-settings__spacer" />
+                <div class="chips-settings__actions">
+                    <span class="chips-settings__delete-slot">
+                        <q-btn v-if="item.type === 'custom'" flat round dense size="sm" icon="sym_o_delete"
+                            color="negative" aria-label="Удалить чип" @click="removeItem(item)" />
+                    </span>
+                    <q-btn flat round dense size="sm" icon="sym_o_keyboard_arrow_up" :disable="index === 0"
+                        aria-label="Выше" @click="moveItem(item.key, -1)" />
+                    <q-btn flat round dense size="sm" icon="sym_o_keyboard_arrow_down"
+                        :disable="index === orderedItems.length - 1" aria-label="Ниже"
+                        @click="moveItem(item.key, 1)" />
+                </div>
             </div>
         </div>
 
@@ -51,8 +52,8 @@
             Пока нет своих чипов. Добавьте счёт или статью, чтобы видеть их в шапке периода.
         </div>
 
-        <BudgetPeriodChipDialog v-model="dialogOpen" :accounts="accounts" :catalog="catalog"
-            :exclude="chips" @add="addChip" />
+        <BudgetPeriodChipDialog v-model="dialogOpen" :accounts="accounts" :catalog="catalog" :exclude="chips"
+            @add="addChip" />
     </div>
 </template>
 
@@ -151,7 +152,7 @@ const orderedItems = computed<ChipSettingsItem[]>(() => {
                 key: token,
                 label: 'Доход',
                 color: props.colors.income ?? 'gray',
-                help: 'Сумма всех приходов периода.',
+                help: 'Сумма всех приходов периода',
             })
             continue
         }
@@ -161,7 +162,7 @@ const orderedItems = computed<ChipSettingsItem[]>(() => {
                 key: token,
                 label: 'Не распределено',
                 color: props.colors.unallocated ?? 'gray',
-                help: 'Нераспределённый доход периода. Показывается только если остаток ненулевой.',
+                help: 'Нераспределённый доход периода. Показывается только если остаток ненулевой',
             })
             continue
         }
@@ -285,9 +286,20 @@ const addChip = (chip: BudgetPeriodChip) => {
     line-height: 16px;
 }
 
-.chips-settings__spacer {
+.chips-settings__actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+}
+
+.chips-settings__delete-slot {
+    display: flex;
     flex: 0 0 28px;
+    align-items: center;
+    justify-content: center;
     width: 28px;
+    height: 28px;
 }
 
 .chips-settings__empty {

@@ -494,13 +494,22 @@ const confirmDelete = () => {
 
 .period-chips {
     display: flex;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
     min-width: 0;
     margin-left: 0;
     overflow: hidden;
+}
+
+/* На широком экране чипы остаются справа и переносятся, а не исчезают. */
+@media (min-width: 768px) {
+    .period-chips {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        overflow: visible;
+    }
 }
 
 .chip {
@@ -679,6 +688,10 @@ const confirmDelete = () => {
         order: 5;
         width: 100%;
         margin-left: 0;
+    }
+
+    .period-chips .chip:first-child {
+        margin-left: auto;
     }
 
     .period-date {
