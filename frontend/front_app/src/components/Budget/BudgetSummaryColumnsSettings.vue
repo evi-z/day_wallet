@@ -42,6 +42,11 @@
             </div>
         </div>
 
+        <div class="summary-columns-settings__section-head">
+            <span class="summary-columns-settings__section-title">Колонки</span>
+            <span class="summary-columns-settings__section-count">{{ draft.length }}</span>
+        </div>
+
         <div v-if="!draft.length" class="summary-columns-settings__empty">
             Колонок пока нет. Добавьте показатель, статью или счёт — сводка появится сразу.
         </div>
@@ -368,6 +373,28 @@ const handleSelect = (source: string) => {
     color: #047857;
     font-size: 9.5px;
     font-weight: 600;
+}
+
+.summary-columns-settings__section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: 1px solid #eef1f5;
+}
+
+.summary-columns-settings__section-title {
+    color: #6b7280;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.summary-columns-settings__section-count {
+    color: #9ca3af;
+    font-size: 10px;
 }
 
 .summary-columns-settings__list {
