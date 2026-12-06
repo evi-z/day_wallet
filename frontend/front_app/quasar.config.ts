@@ -2,6 +2,7 @@
 // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file
 
 import { defineConfig } from '#q-app/wrappers';
+import fs from 'node:fs';
 import path from 'path';
 import envVariables from "./envs/env_parser";
 
@@ -69,6 +70,12 @@ export default defineConfig((ctx) => {
                 usePolling: true,  // Enable WSL polling
             },
             port: parseInt(env.FRONTEND_DEV_PORT),
+
+            // В worktree node_modules — symlink на основной чекаут.
+            // Без реального пути Vite блокирует шрифты и часть зависимостей.
+            fs: {
+                allow: [process.cwd(), fs.realpathSync(path.resolve(process.cwd(), 'node_modules'))],
+            },
 
             proxy: {
                 '/api': {
