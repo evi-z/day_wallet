@@ -72,13 +72,15 @@ const savingsArticleIndex = (categories: Array<{ name: string }>): number => {
     return categories.length
 }
 
-/** Счета, у которых есть ручная дельта, но ещё нет связанной статьи. */
+/** Счета, у которых есть ручная дельта, свободный остаток и ещё нет связанной статьи. */
 export const listSavingsArticleMigrationCandidates = (
     periods: PeriodWithId[],
     accounts: BudgetSavingsAccount[],
-): BudgetSavingsAccount[] => accounts.filter(account => periods.some(period =>
-    !hasLinkedLeaf(period, account.id)
-    && calcSavingsDeltaInPeriod(period, account.id) > 0.004))
+): BudgetSavingsAccount[] => accounts.filter(account => periods.some(period => {
+    if (hasLinkedLeaf(period, account.id)) return false
+    if (calcSavingsDeltaInPeriod(period, account.id) <= 0.004) return false
+    return period.incomes.some(income => calcIncomeFreeAmount(income) > 0.004)
+}))
 
 /** Сумма ручных дельт, которые ещё не представлены статьёй. */
 export const sumUnrepresentedSavingsDelta = (

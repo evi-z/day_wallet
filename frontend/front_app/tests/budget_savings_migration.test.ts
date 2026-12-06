@@ -166,6 +166,14 @@ test('одноимённая статья с распределениями не
     assert.notEqual(plan.definition.id, 'def-pillow')
 })
 
+test('дельта без свободного остатка не предлагается к миграции', () => {
+    const periods = [period({
+        incomes: [{ id: 'inc-1', name: 'Зарплата', amount: 170000, allocations: { 'cat-life': 170000 } }],
+    })]
+    assert.deepEqual(listSavingsArticleMigrationCandidates(periods, [account]), [])
+    assert.equal(buildSavingsArticleMigration(periods, catalog(), account), undefined)
+})
+
 test('кандидаты и сумма непредставленных дельт', () => {
     const periods = [
         period({}, 'p1'),
