@@ -156,6 +156,17 @@ export const findCurrentPeriodId = <T extends { date?: string, _id?: string }>(
     return undefined
 }
 
+/**
+ * Период, который стоит раскрыть при входе: текущий, если он уже начался,
+ * иначе ближайший из будущих. Поздние будущие периоды не должны перетягивать
+ * внимание с того, в котором пользователь живёт сейчас.
+ */
+export const findDefaultExpandedPeriodId = <T extends { date?: string, _id?: string }>(
+    periods: T[],
+    today = todayIso(),
+): string | undefined => findCurrentPeriodId(periods, today)
+    ?? sortBudgetPeriods(periods)[0]?._id
+
 export const hasPeriodDate = (
     periods: Array<{ date?: string, _id?: string }>,
     date: string,

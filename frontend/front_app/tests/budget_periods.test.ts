@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
     assignPeriodDates,
     findCurrentPeriodId,
+    findDefaultExpandedPeriodId,
     formatPeriodDate,
     hasPeriodDate,
     isIsoDate,
@@ -92,6 +93,20 @@ test('текущий период — последний начавшийся', 
     assert.equal(findCurrentPeriodId(periods, '2026-11-22'), 'nov')
     assert.equal(findCurrentPeriodId(periods, '2026-07-01'), undefined)
     assert.equal(findCurrentPeriodId(periods, '2026-12-20'), 'dec')
+})
+
+test('по умолчанию раскрывается текущий период, а не самый поздний', () => {
+    const periods = [
+        { _id: 'jul', date: '2026-07-15' },
+        { _id: 'nov', date: '2026-11-15' },
+        { _id: 'dec', date: '2026-12-15' },
+        { _id: 'apr', date: '2027-04-15' },
+    ]
+    assert.equal(findDefaultExpandedPeriodId(periods, '2026-12-06'), 'nov')
+    // Пока ни один период не начался — раскрываем ближайший будущий.
+    assert.equal(findDefaultExpandedPeriodId(periods, '2026-01-01'), 'jul')
+    // Без периодов раскрывать нечего.
+    assert.equal(findDefaultExpandedPeriodId([], '2026-12-06'), undefined)
 })
 
 test('дата периода не должна повторяться', () => {

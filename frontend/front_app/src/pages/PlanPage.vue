@@ -27,16 +27,16 @@
                         :disable="!catalogReady" @click="createOpen = true" />
                 </div>
 
-                <div v-if="periods.length" class="budget-list">
-                    <BudgetPeriodCard v-for="(doc, index) in periods" :key="doc._id" :doc-id="doc._id"
+                <div v-if="periods.length" ref="listRef" class="budget-list">
+                    <BudgetPeriodCard v-for="doc in periods" :key="doc._id" :doc-id="doc._id"
                         :periods="periods" :accounts="accounts" :ensure-account="ensureAccount"
                         :catalog="catalog" :save-to-catalog="saveCategoryToCatalog"
                         :save-all-to-catalog="handleSaveToCatalog"
                         :show-category-percents="showCategoryPercents"
                         :show-subcategory-percents="showSubcategoryPercents"
                         :is-current="doc._id === currentPeriodId"
-                        :is-latest="index === periods.length - 1" @delete="handleDelete"
-                        @changed="scheduleReload" />
+                        :default-expanded="doc._id === defaultExpandedPeriodId"
+                        @delete="handleDelete" @changed="scheduleReload" />
                 </div>
             </q-tab-panel>
 
@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import InnerLoading from 'src/components/InnerLoading/index.vue';
 import BudgetPeriodCard from 'src/components/Budget/BudgetPeriodCard.vue';
@@ -76,6 +76,7 @@ import { createBudgetId, createPeriodData } from 'src/domain/budget/defaults';
 import {
     assignPeriodDates,
     findCurrentPeriodId,
+    findDefaultExpandedPeriodId,
     hasPeriodDate,
     isIsoDate,
     sortBudgetPeriods,
@@ -98,6 +99,7 @@ const $q = useQuasar()
 
 const loading = ref(true)
 const periods = ref<BudgetPeriodDBData[]>([])
+const listRef = ref<HTMLElement>()
 const createOpen = ref(false)
 const creating = ref(false)
 const { state: tab } = usePersistentString<'allocations' | 'summary' | 'structure'>({
@@ -127,6 +129,7 @@ const defaultCategoryCount = computed(() => catalog.value
 const suggestedDate = computed(() => suggestNextPeriodDate(periods.value))
 const suggestedLabel = computed(() => suggestPeriodLabel(suggestedDate.value))
 const currentPeriodId = computed(() => findCurrentPeriodId(periods.value, currentDate.value))
+const defaultExpandedPeriodId = computed(() => findDefaultExpandedPeriodId(periods.value, currentDate.value))
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
 let dateTimer: ReturnType<typeof setInterval> | undefined
@@ -157,6 +160,15 @@ const loadPeriods = async () => {
         }
     }
     periods.value = sortBudgetPeriods(normalized)
+}
+
+let didAutoScroll = false
+const scrollToDefaultPeriod = async () => {
+    if (didAutoScroll || tab.value !== 'allocations') return
+    didAutoScroll = true
+    await nextTick()
+    const card = listRef.value?.querySelector<HTMLElement>('.period-card--default')
+    card?.scrollIntoView({ block: 'start' })
 }
 
 const scheduleReload = () => {
@@ -209,6 +221,7 @@ onMounted(async () => {
         $q.notify({ type: 'negative', message: 'Не удалось загрузить периоды бюджета' })
     }
     loading.value = false
+    await scrollToDefaultPeriod()
 })
 
 onBeforeUnmount(() => {

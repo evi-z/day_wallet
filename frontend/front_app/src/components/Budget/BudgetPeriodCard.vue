@@ -1,5 +1,6 @@
 <template>
-    <q-card flat bordered class="period-card" :class="{ 'period-card--current': isCurrent }">
+    <q-card flat bordered class="period-card"
+        :class="{ 'period-card--current': isCurrent, 'period-card--default': isDefaultExpanded }">
         <div v-if="!ready" class="period-skeleton">
             <q-skeleton type="text" width="180px" />
         </div>
@@ -191,7 +192,8 @@ const props = defineProps<{
     showCategoryPercents?: boolean,
     showSubcategoryPercents?: boolean,
     isCurrent?: boolean,
-    isLatest?: boolean,
+    /** Период, который нужно раскрыть при входе, если пользователь ещё не выбирал */
+    isDefaultExpanded?: boolean,
 }>()
 
 const emit = defineEmits<{
@@ -207,7 +209,7 @@ const reorderMode = ref(false)
 const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentBoolean({
     key: () => budgetStateKey('period', props.docId, 'collapsed'),
     fallbackKey: () => legacyPeriodCollapsedKey(props.docId),
-    defaultValue: () => !props.isLatest,
+    defaultValue: () => !props.isDefaultExpanded,
 })
 
 const period = computed(() => periodRef.value)
@@ -295,7 +297,7 @@ onBeforeUnmount(() => {
     periodRef.unbindValuesWatcher(notifyChanged)
 })
 
-watch(() => props.isLatest, () => resetCollapsedIfUnset())
+watch(() => props.isDefaultExpanded, () => resetCollapsedIfUnset())
 
 const toggleCollapsed = () => {
     collapsed.value = !collapsed.value
