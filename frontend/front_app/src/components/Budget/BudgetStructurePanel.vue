@@ -42,6 +42,29 @@
             </q-card-section>
         </q-card>
 
+        <q-card v-if="migrationCandidates.length" flat bordered class="structure-card">
+            <q-card-section class="structure-card__title">Ручные пополнения без статьи</q-card-section>
+            <q-separator />
+            <q-card-section class="q-gutter-y-sm">
+                <div class="structure-hint">
+                    У этих счетов взносы записаны как ручная дельта: свободный остаток периода
+                    не виден в распределениях. Можно превратить счёт в верхнеуровневую статью —
+                    свободный остаток переедет в распределение, а баланс счёта не изменится.
+                </div>
+                <div v-for="account in migrationCandidates" :key="account.id" class="migration-row">
+                    <div class="migration-row__name">
+                        <q-icon name="sym_o_savings" size="15px" />
+                        <span>{{ account.name }}</span>
+                    </div>
+                    <span class="migration-row__sum">
+                        дельта {{ formatMoney(unrepresentedDelta(account.id)) }}
+                    </span>
+                    <q-btn outline dense no-caps color="primary" label="Превратить в статью"
+                        @click="emit('migrate-account', account)" />
+                </div>
+            </q-card-section>
+        </q-card>
+
         <q-card flat bordered class="structure-card">
             <q-card-section class="structure-card__title structure-title-row">
                 <span class="col">Сберегательные счета</span>
@@ -103,6 +126,10 @@ import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import ReorderControls from './ReorderControls.vue';
 import { calcAllSavingsBalances, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
+import {
+    listSavingsArticleMigrationCandidates,
+    sumUnrepresentedSavingsDelta,
+} from 'src/domain/budget/savingsMigration';
 import { createBudgetId } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
 import { moveById } from 'src/domain/budget/order';
@@ -124,6 +151,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     'update:showCategoryPercents': [value: boolean],
     'update:showSubcategoryPercents': [value: boolean],
+    'migrate-account': [account: BudgetSavingsAccount],
 }>()
 
 const $q = useQuasar()
@@ -135,6 +163,11 @@ const catalogReorderMode = ref(false)
 const savingsReorderMode = ref(false)
 const balances = computed(() => calcAllSavingsBalances(props.periods, props.accounts))
 const balanceOf = (accountId: string) => balances.value[accountId]?.balance ?? 0
+
+const migrationCandidates = computed(() =>
+    listSavingsArticleMigrationCandidates(props.periods, props.accounts))
+const unrepresentedDelta = (accountId: string) =>
+    sumUnrepresentedSavingsDelta(props.periods, accountId)
 
 const usageOf = (definitionId: string) =>
     countPeriodsUsingDefinition(props.periods, definitionId, props.catalog)
@@ -228,6 +261,38 @@ const isAccountLinked = (accountId: string): boolean => {
     color: #6b7280;
     font-size: 12px;
     line-height: 1.45;
+}
+
+.migration-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.migration-row:last-child {
+    border-bottom: none;
+}
+
+.migration-row__name {
+    display: flex;
+    flex: 1 1 160px;
+    align-items: center;
+    gap: 6px;
+    color: #1f2937;
+    font-size: 13px;
+}
+
+.migration-row__name .q-icon {
+    color: #0f766e;
+}
+
+.migration-row__sum {
+    color: #4b5563;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
 }
 
 .display-settings {

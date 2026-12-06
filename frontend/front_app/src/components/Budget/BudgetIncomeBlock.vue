@@ -22,7 +22,12 @@
             <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="income-menu"
                 @click.stop>
                 <q-menu>
-                    <q-list dense style="min-width: 190px">
+                    <q-list dense style="min-width: 220px">
+                        <q-item v-if="totals.free > 0.004" clickable v-close-popup @click="offerSendRemainder">
+                            <q-item-section avatar><q-icon name="sym_o_savings" size="18px" /></q-item-section>
+                            <q-item-section>Направить остаток в счёт…</q-item-section>
+                        </q-item>
+                        <q-separator v-if="totals.free > 0.004" />
                         <q-item clickable v-close-popup @click="renameIncome">
                             <q-item-section avatar><q-icon name="sym_o_edit" size="18px" /></q-item-section>
                             <q-item-section>Переименовать приход</q-item-section>
@@ -56,7 +61,12 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetPeriodRows from './BudgetPeriodRows.vue';
 import ReorderControls from './ReorderControls.vue';
-import { calcIncomeTotals, hasLeafAllocations } from 'src/domain/budget/calc';
+import {
+    calcIncomeTotals,
+    hasLeafAllocations,
+    listSavingsLeaves,
+    sendIncomeRemainderToLeaf,
+} from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
 import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
 import type {
@@ -104,6 +114,48 @@ const { state: expanded } = usePersistentBoolean({
 
 const totals = computed(() => calcIncomeTotals(props.period, props.income))
 const hasAllocations = (leafId: string) => hasLeafAllocations(props.period, leafId)
+
+const savingsTargets = computed(() => listSavingsLeaves(props.period.categories)
+    .map(leaf => ({
+        leafId: leaf.id,
+        label: leaf.categoryName === leaf.name
+            ? leaf.name
+            : `${leaf.categoryName} · ${leaf.name}`,
+    })))
+
+const offerSendRemainder = () => {
+    const free = totals.value.free
+    if (free <= 0.004) return
+    const targets = savingsTargets.value
+    if (!targets.length) {
+        $q.notify({
+            type: 'warning',
+            message: 'Сначала свяжите сберегательный счёт со статьёй в меню статьи',
+        })
+        return
+    }
+
+    $q.dialog({
+        title: 'Направить свободный остаток',
+        message: `Свободно ${formatMoney(free)}. Куда направить остаток?`,
+        options: {
+            type: 'radio',
+            model: targets[0]!.leafId,
+            items: targets.map(target => ({ label: target.label, value: target.leafId })),
+        },
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Направить', color: 'primary', flat: true },
+        persistent: true,
+    }).onOk((leafId: string) => {
+        const sent = sendIncomeRemainderToLeaf(props.income, leafId)
+        if (!sent) return
+        const target = targets.find(item => item.leafId === leafId)
+        $q.notify({
+            type: 'positive',
+            message: `Направлено ${formatMoney(sent)}${target ? ` · ${target.label}` : ''}`,
+        })
+    })
+}
 
 const renameIncome = () => {
     $q.dialog({

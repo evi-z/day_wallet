@@ -42,6 +42,32 @@ export const listLeaves = (categories: BudgetCategoryLike[]): BudgetLeaf[] => {
     return leaves
 }
 
+/** Свободный остаток прихода: доход минус все распределения. */
+export const calcIncomeFreeAmount = (income: BudgetIncome): number => {
+    const allocated = Object.values(income.allocations ?? {})
+        .reduce((sum, value) => sum + toNumber(value), 0)
+    return roundMoney(toNumber(income.amount) - allocated)
+}
+
+/**
+ * Направляет свободный остаток прихода в лист (например, статью сберегательного
+ * счёта). Возвращает фактически направленную сумму; при отсутствии остатка — 0.
+ */
+export const sendIncomeRemainderToLeaf = (income: BudgetIncome, leafId: string): number => {
+    const free = calcIncomeFreeAmount(income)
+    if (free <= 0.004) return 0
+    if (!income.allocations) income.allocations = {}
+    income.allocations[leafId] = roundMoney((income.allocations[leafId] ?? 0) + free)
+    return free
+}
+
+/** Листья, связанные со сберегательными счетами; при accountId — только его. */
+export const listSavingsLeaves = (
+    categories: BudgetCategoryLike[],
+    accountId?: string,
+): BudgetLeaf[] => listLeaves(categories)
+    .filter(leaf => !!leaf.savingsAccountId && (!accountId || leaf.savingsAccountId === accountId))
+
 export type BudgetIncomeTotals = {
     amount: number
     allocated: number

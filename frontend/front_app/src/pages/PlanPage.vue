@@ -51,7 +51,8 @@
                     :show-category-percents="showCategoryPercents"
                     :show-subcategory-percents="showSubcategoryPercents"
                     @update:show-category-percents="setShowCategoryPercents"
-                    @update:show-subcategory-percents="setShowSubcategoryPercents" />
+                    @update:show-subcategory-percents="setShowSubcategoryPercents"
+                    @migrate-account="handleMigrateAccount" />
             </q-tab-panel>
         </q-tab-panels>
 
@@ -73,6 +74,11 @@ import { budgetStateKey, usePersistentString } from 'src/components/Budget/useBu
 import app from 'src/services/app';
 import { useBudgetSettingsRef, useBudgetTemplateRef } from 'src/services/database/wrappers/budget';
 import { createBudgetId, createPeriodData } from 'src/domain/budget/defaults';
+import { formatMoney } from 'src/domain/budget/format';
+import {
+    applySavingsArticleMigration,
+    buildSavingsArticleMigration,
+} from 'src/domain/budget/savingsMigration';
 import {
     assignPeriodDates,
     findCurrentPeriodId,
@@ -92,7 +98,11 @@ import {
     resolveCategoryDefinition,
     resolveSubcategoryDefinition,
 } from 'src/domain/budget/catalog';
-import type { BudgetCategory, BudgetSubcategory } from 'src/domain/budget/types';
+import type {
+    BudgetCategory,
+    BudgetSavingsAccount,
+    BudgetSubcategory,
+} from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
 const $q = useQuasar()
@@ -315,6 +325,58 @@ const flushCatalogAndPeriod = async (savePeriod?: () => Promise<void>) => {
     // периода не останется со ссылкой на несуществующее определение.
     await templateRef.flush()
     await savePeriod?.()
+}
+
+const handleMigrateAccount = async (account: BudgetSavingsAccount) => {
+    const plan = buildSavingsArticleMigration(periods.value, catalog.value, account)
+    if (!plan) {
+        $q.notify({
+            type: 'info',
+            message: 'Нечего переносить: в периодах с ручной дельтой нет свободного остатка',
+        })
+        return
+    }
+
+    const count = plan.changes.length
+    const messageParts = [
+        plan.definitionIsNew
+            ? `Будет создана статья «${plan.definition.name}», связанная со счётом «${account.name}».`
+            : `Будет использована статья «${plan.definition.name}», связанная со счётом «${account.name}».`,
+        `В ${count} ${count === 1 ? 'периоде' : 'периодах'} ${formatMoney(plan.convertedTotal)} перейдёт из ручного пополнения в распределение.`,
+        plan.remainingDeltaTotal
+            ? `Ещё ${formatMoney(plan.remainingDeltaTotal)} останется как фактическое пополнение.`
+            : 'Ручных пополнений в этих периодах не останется.',
+        'Баланс счёта не изменится.',
+    ]
+
+    const confirmed = await new Promise<boolean>(resolve => {
+        $q.dialog({
+            title: `Превратить «${account.name}» в статью?`,
+            message: messageParts.join(' '),
+            cancel: { label: 'Отмена', flat: true },
+            ok: { label: 'Превратить', color: 'primary', flat: true },
+            persistent: true,
+        })
+            .onOk(() => resolve(true))
+            .onCancel(() => resolve(false))
+    })
+    if (!confirmed) return
+
+    try {
+        const changed = applySavingsArticleMigration(plan, periods.value, catalog.value)
+        // Сначала каталог, затем периоды: статья периода не должна ссылаться
+        // на ещё не сохранённое определение.
+        await templateRef.flush()
+        for (const doc of changed) await savePeriodWithRetry(doc)
+        $q.notify({
+            type: 'positive',
+            message: 'Счёт превращён в статью. Страница обновится.',
+        })
+        setTimeout(() => window.location.reload(), 700)
+    } catch (error) {
+        console.error('Не удалось превратить счёт в статью:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось превратить счёт в статью' })
+    }
 }
 
 const handleSaveToCatalog = async (categories: BudgetCategory[], savePeriod?: () => Promise<void>) => {

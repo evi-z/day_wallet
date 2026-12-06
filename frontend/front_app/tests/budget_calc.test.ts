@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import {
     calcAllSavingsBalances,
+    calcIncomeFreeAmount,
     calcIncomeTotals,
     calcPeriodTotals,
     calcSavingsBalance,
@@ -10,6 +11,8 @@ import {
     hasLeafAllocations,
     listActiveSavingsAccountIds,
     listLeaves,
+    listSavingsLeaves,
+    sendIncomeRemainderToLeaf,
 } from '../src/domain/budget/calc.ts'
 import { createDefaultCategories, createPeriodData, suggestNextLabel } from '../src/domain/budget/defaults.ts'
 import type { BudgetPeriodData, BudgetSavingsAccount } from '../src/domain/budget/types.ts'
@@ -232,6 +235,31 @@ test('подсказка следующего месяца', () => {
     assert.equal(suggestNextLabel([{ label: 'Ноябрь 2026' }]), 'Декабрь 2026')
     assert.equal(suggestNextLabel([{ label: 'Декабрь 2026' }]), 'Январь 2027')
     assert.equal(suggestNextLabel([{ label: 'Не месяц' }]), '')
+})
+
+test('направление свободного остатка в статью сберегательного счёта', () => {
+    const income = { id: 'inc-1', name: 'Зарплата', amount: 100000, allocations: { 'cat-life': 70000 } }
+    assert.equal(calcIncomeFreeAmount(income), 30000)
+    assert.equal(sendIncomeRemainderToLeaf(income, 'sub-pillow'), 30000)
+    assert.equal(income.allocations['sub-pillow'], 30000)
+    assert.equal(calcIncomeFreeAmount(income), 0)
+    // Повторный вызов ничего не добавляет
+    assert.equal(sendIncomeRemainderToLeaf(income, 'sub-pillow'), 0)
+    assert.equal(income.allocations['sub-pillow'], 30000)
+})
+
+test('при перерасходе остаток не направляется', () => {
+    const income = { id: 'inc-1', name: 'Зарплата', amount: 100, allocations: { 'cat-life': 150 } }
+    assert.equal(calcIncomeFreeAmount(income), -50)
+    assert.equal(sendIncomeRemainderToLeaf(income, 'sub-pillow'), 0)
+    assert.equal(income.allocations['sub-pillow'], undefined)
+})
+
+test('листья сберегательных счетов фильтруются по счёту', () => {
+    const leaves = listSavingsLeaves(period().categories)
+    assert.deepEqual(leaves.map(leaf => leaf.id), ['sub-pillow'])
+    assert.deepEqual(listSavingsLeaves(period().categories, 'acc-pillow').map(leaf => leaf.id), ['sub-pillow'])
+    assert.deepEqual(listSavingsLeaves(period().categories, 'acc-car'), [])
 })
 
 test('проверка распределений по листу', () => {
