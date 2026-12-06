@@ -338,17 +338,45 @@ const handleSelect = (source: string) => {
 
 @media (max-width: 900px) {
     .summary-column-row {
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+            "order delete"
+            "source source"
+            "label label"
+            "display display";
+        row-gap: 7px;
+        align-items: center;
     }
 
-    .summary-column-row__source,
-    .summary-column-row__label {
-        flex-basis: 100%;
+    .summary-column-row__order {
+        grid-area: order;
+        flex-direction: row;
+    }
+
+    .summary-column-row__source {
+        grid-area: source;
+        width: 100%;
         min-width: 0;
+    }
+
+    .summary-column-row__label {
+        grid-area: label;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .summary-column-row__display {
+        grid-area: display;
     }
 
     .summary-column-row__display-spacer {
         display: none;
+    }
+
+    .summary-column-row > .q-btn:last-child {
+        grid-area: delete;
+        justify-self: end;
     }
 }
 </style>

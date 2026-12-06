@@ -538,6 +538,11 @@ const isAccountLinked = (accountId: string): boolean => {
 
     .structure-nav :deep(.q-item) {
         flex: 0 0 auto;
+        padding: 6px 10px;
+    }
+
+    .structure-nav :deep(.q-item__section--avatar) {
+        display: none;
     }
 
     .account-row {
