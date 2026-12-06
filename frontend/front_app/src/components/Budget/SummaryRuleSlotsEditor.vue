@@ -1,11 +1,5 @@
 <template>
     <div class="summary-rule-slots">
-        <div class="summary-rule-slots__hint">
-            Это готовый вид-правило: состав колонок берётся из текущих счетов и статей.
-            Меняйте порядок и вывод процентов; новые счета и статьи добавляются в конец.
-            Для свободной правки скопируйте вид.
-        </div>
-
         <SummaryColumnsPreview :columns="previewColumns" :accounts="accounts" :catalog="catalog" />
 
         <div class="summary-rule-slots__list">
@@ -23,7 +17,7 @@
                         <q-icon :name="iconOf(key)" size="16px" class="rule-slot__icon" />
                         <span>{{ labelOf(key) }}</span>
                     </div>
-                    <div class="rule-slot__hint">{{ hintOf(key) }}</div>
+                    <div class="rule-slot__hint">{{ shortHintOf(key) }}</div>
                 </div>
 
                 <q-btn-toggle v-if="supportsPercent(key)" :model-value="displayOf(key)"
@@ -133,10 +127,15 @@ const labelOf = (key: string) => {
     return resolveSummaryColumnLabel({ ...column, label: undefined }, props.catalog, props.accounts).label
 }
 
-const hintOf = (key: string) => {
+const shortHintOf = (key: string): string => {
     const column = columnOf(key)
     if (!column) return ''
-    return resolveSummaryColumnLabel({ ...column, label: undefined }, props.catalog, props.accounts).hint
+    if (column.kind === 'category') return 'Статья'
+    if (column.kind === 'savingsFlow') return 'Счёт · пополнение'
+    if (column.kind === 'savingsBalance') return 'Счёт · остаток'
+    if (column.kind === 'savingsAllocated') return 'Счёт · взнос'
+    if (column.kind === 'savingsDelta') return 'Счёт · Δ'
+    return 'Показатель'
 }
 
 const iconOf = (key: string): string => {
@@ -191,12 +190,6 @@ const setDisplay = (key: string, value: string | number | null) => {
     display: flex;
     flex-direction: column;
     gap: 10px;
-}
-
-.summary-rule-slots__hint {
-    color: #6b7280;
-    font-size: 12px;
-    line-height: 1.45;
 }
 
 .summary-rule-slots__list {

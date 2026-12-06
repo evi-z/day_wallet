@@ -2,11 +2,6 @@
     <section class="summary-view-settings">
         <div class="summary-view-settings__head">
             <div class="summary-view-settings__title">Вид сводки</div>
-            <div class="summary-view-settings__hint">
-                Готовые виды — правила: состав берётся из текущих счетов и статей, меняются порядок
-                и вывод. Мои виды — снимки колонок, их можно менять целиком. Изменения сразу видны
-                в Сводке.
-            </div>
         </div>
 
         <div class="summary-view-settings__toolbar">
@@ -24,6 +19,9 @@
                             </q-item-section>
                             <q-item-section>
                                 <q-item-label>{{ scope.opt.label }}</q-item-label>
+                                <q-item-label v-if="scope.opt.caption" caption>
+                                    {{ scope.opt.caption }}
+                                </q-item-label>
                             </q-item-section>
                         </template>
                     </q-item>
@@ -97,6 +95,7 @@ type ViewOption = {
     label: string
     value: string
     icon?: string
+    caption?: string
     header?: boolean
     disable?: boolean
 }
@@ -155,6 +154,7 @@ const viewOptions = computed<ViewOption[]>(() => {
             label: item.name,
             value: summaryRuleViewId(item.id),
             icon: ruleIcon(item.id),
+            caption: item.hint,
         })),
         { label: 'Мои виды', value: '__views', header: true, disable: true },
     ]
@@ -290,13 +290,6 @@ const resetRule = () => {
     color: #374151;
     font-size: 13px;
     font-weight: 600;
-}
-
-.summary-view-settings__hint {
-    max-width: 760px;
-    color: #6b7280;
-    font-size: 12px;
-    line-height: 1.45;
 }
 
 .summary-view-settings__toolbar {
