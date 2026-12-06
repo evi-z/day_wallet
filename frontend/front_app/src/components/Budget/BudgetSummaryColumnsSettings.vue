@@ -8,10 +8,38 @@
                     Название можно переопределить, а порядок строк задаёт порядок колонок в сводке.
                 </div>
             </div>
-            <q-btn flat dense no-caps icon="sym_o_restart_alt" label="По умолчанию"
-                @click="resetToDefault">
-                <q-tooltip>Вернуть компактный набор колонок</q-tooltip>
+            <q-btn flat dense no-caps icon="sym_o_view_column" label="Пресеты">
+                <q-menu>
+                    <q-list style="min-width: 280px">
+                        <q-item v-for="preset in presets" :key="preset.id" clickable
+                            v-close-popup @click="applyPreset(preset.id)">
+                            <q-item-section avatar>
+                                <q-icon :name="presetIcons[preset.id]" />
+                            </q-item-section>
+                            <q-item-section>
+                                <q-item-label>{{ preset.label }}</q-item-label>
+                                <q-item-label caption>{{ preset.hint }}</q-item-label>
+                            </q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-menu>
             </q-btn>
+        </div>
+
+        <div v-if="draft.length" class="summary-preview">
+            <div class="summary-preview__caption">Предпросмотр шапки</div>
+            <div class="summary-preview__strip" role="img"
+                aria-label="Порядок и названия колонок сводки">
+                <span class="summary-preview__period">Период</span>
+                <span v-for="column in draft" :key="column.id" class="summary-preview__cell"
+                    :class="{ 'is-missing': previewMeta(column).missing }"
+                    :title="previewMeta(column).hint">
+                    <q-icon :name="sourceIcon(column)" size="14px" class="summary-preview__icon" />
+                    <span class="summary-preview__label">{{ previewMeta(column).label }}</span>
+                    <span v-if="column.display === 'percent'" class="summary-preview__mode">%</span>
+                    <span v-else-if="column.display === 'both'" class="summary-preview__mode">∑ + %</span>
+                </span>
+            </div>
         </div>
 
         <div v-if="!draft.length" class="summary-columns-settings__empty">
@@ -66,13 +94,16 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useQuasar } from 'quasar'
 import { createBudgetId } from 'src/domain/budget/defaults'
 import {
-    createDefaultSummaryColumns,
+    BUDGET_SUMMARY_PRESETS,
+    createSummaryPresetColumns,
     parseSummaryColumnSource,
     resolveSummaryColumnLabel,
     summaryColumnSource,
     summaryColumnSupportsPercent,
+    type BudgetSummaryPresetId,
 } from 'src/domain/budget/summary'
 import type {
     BudgetCategoryDefinition,
@@ -81,6 +112,8 @@ import type {
     BudgetSummaryColumnDisplay,
 } from 'src/domain/budget/types'
 import BudgetSummaryColumnSourcePicker from './BudgetSummaryColumnSourcePicker.vue'
+
+const $q = useQuasar()
 
 const props = defineProps<{
     columns: BudgetSummaryColumn[],
@@ -127,6 +160,17 @@ const sourceLabel = (column: BudgetSummaryColumn) => defaultLabel(column)
 const sourceHint = (column: BudgetSummaryColumn) =>
     resolveSummaryColumnLabel({ ...column, label: undefined }, props.catalog, props.accounts).hint
 
+const presets = BUDGET_SUMMARY_PRESETS
+
+const presetIcons: Record<BudgetSummaryPresetId, string> = {
+    compact: 'sym_o_view_column',
+    savings: 'sym_o_savings',
+    articles: 'sym_o_label',
+}
+
+const previewMeta = (column: BudgetSummaryColumn) =>
+    resolveSummaryColumnLabel({ ...column, display: 'amount' }, props.catalog, props.accounts)
+
 const sourceIcon = (column: BudgetSummaryColumn): string => {
     if (column.kind === 'category') return 'sym_o_label'
     if (column.kind.startsWith('savings')) return 'sym_o_savings'
@@ -157,9 +201,25 @@ const remove = (index: number) => {
     emitUpdate()
 }
 
-const resetToDefault = () => {
-    draft.value = createDefaultSummaryColumns(props.accounts)
+const applyPreset = (preset: BudgetSummaryPresetId) => {
+    const next = createSummaryPresetColumns(preset, props.accounts, props.catalog)
+    if (fingerprint(next) === fingerprint(draft.value)) return
+    const previous = clone(draft.value)
+    const meta = BUDGET_SUMMARY_PRESETS.find(item => item.id === preset)
+    draft.value = next
     emitUpdate()
+    $q.notify({
+        message: `Пресет «${meta?.label ?? preset}» применён`,
+        timeout: 4000,
+        actions: [{
+            label: 'Отменить',
+            color: 'white',
+            handler: () => {
+                draft.value = previous
+                emitUpdate()
+            },
+        }],
+    })
 }
 
 const pickerOpen = ref(false)
@@ -232,6 +292,82 @@ const handleSelect = (source: string) => {
     color: #6b7280;
     font-size: 12px;
     line-height: 1.45;
+}
+
+.summary-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.summary-preview__caption {
+    color: #9ca3af;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.summary-preview__strip {
+    display: flex;
+    overflow-x: auto;
+    border: 1px solid #e5e7eb;
+    border-radius: 9px;
+    background: #fafafa;
+}
+
+.summary-preview__period {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    padding: 7px 12px;
+    border-right: 1px solid #e5e7eb;
+    background: #f3f4f6;
+    color: #6b7280;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.summary-preview__cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 10px;
+    border-right: 1px solid #f1f5f9;
+    color: #374151;
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+
+.summary-preview__cell:last-child {
+    border-right: none;
+}
+
+.summary-preview__cell.is-missing,
+.summary-preview__cell.is-missing .summary-preview__icon {
+    color: #b45309;
+}
+
+.summary-preview__icon {
+    flex: 0 0 auto;
+    color: #0f766e;
+}
+
+.summary-preview__label {
+    overflow: hidden;
+    max-width: 160px;
+    text-overflow: ellipsis;
+}
+
+.summary-preview__mode {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: #ecfdf5;
+    color: #047857;
+    font-size: 9.5px;
+    font-weight: 600;
 }
 
 .summary-columns-settings__list {

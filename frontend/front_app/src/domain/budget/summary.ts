@@ -196,6 +196,72 @@ export const createDefaultSummaryColumns = (
     return columns
 }
 
+export type BudgetSummaryPresetId = 'compact' | 'savings' | 'articles'
+
+export type BudgetSummaryPreset = {
+    id: BudgetSummaryPresetId
+    label: string
+    hint: string
+}
+
+export const BUDGET_SUMMARY_PRESETS: BudgetSummaryPreset[] = [
+    { id: 'compact', label: 'Компактный', hint: 'Доход, распределено, свободно и сбережения' },
+    { id: 'savings', label: 'Сбережения', hint: 'Доход, свободно, пополнения и остатки счетов' },
+    { id: 'articles', label: 'Статьи', hint: 'Доход, распределено, свободно и постоянные статьи' },
+]
+
+/**
+ * Готовый набор колонок. Пресет — отправная точка: после применения
+ * колонки можно свободно менять, как и любые другие.
+ */
+export const createSummaryPresetColumns = (
+    preset: BudgetSummaryPresetId,
+    accounts: BudgetSavingsAccount[],
+    catalog: BudgetCategoryDefinition[],
+): BudgetSummaryColumn[] => {
+    if (preset === 'compact') return createDefaultSummaryColumns(accounts)
+
+    if (preset === 'savings') {
+        const columns: BudgetSummaryColumn[] = [
+            { id: 'income', kind: 'income', display: 'amount' },
+            { id: 'free', kind: 'free', display: 'amount' },
+        ]
+        for (const account of accounts) {
+            columns.push(
+                {
+                    id: `savings-flow-${account.id}`,
+                    kind: 'savingsFlow',
+                    targetId: account.id,
+                    display: 'amount',
+                },
+                {
+                    id: `savings-balance-${account.id}`,
+                    kind: 'savingsBalance',
+                    targetId: account.id,
+                    display: 'amount',
+                },
+            )
+        }
+        return columns
+    }
+
+    const columns: BudgetSummaryColumn[] = [
+        { id: 'income', kind: 'income', display: 'amount' },
+        { id: 'allocated', kind: 'allocated', display: 'amount' },
+        { id: 'free', kind: 'free', display: 'amount' },
+    ]
+    for (const definition of catalog) {
+        if (definition.archived === true || !definition.name.trim()) continue
+        columns.push({
+            id: `category-${definition.id}`,
+            kind: 'category',
+            targetId: definition.id,
+            display: 'amount',
+        })
+    }
+    return columns
+}
+
 /**
  * Сводка по периодам: строки — периоды, колонки — выбранные показатели.
  * Учитываются только статьи, связанные с каталогом постоянных статей;

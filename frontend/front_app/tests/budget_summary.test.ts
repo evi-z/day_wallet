@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+    BUDGET_SUMMARY_PRESETS,
     calcBudgetSummaryTable,
     createDefaultSummaryColumns,
+    createSummaryPresetColumns,
     parseSummaryColumnSource,
     resolveSummaryColumnLabel,
     summaryColumnSource,
@@ -272,6 +274,45 @@ test('названия колонок, процент и пользовател�
     ])
     assert.equal(bothTable.columns[0]!.display, 'both')
     assert.equal(bothTable.columns[1]!.display, 'amount')
+})
+
+test('пресеты колонок собирают ожидаемые наборы', () => {
+    assert.equal(BUDGET_SUMMARY_PRESETS.length, 3)
+    assert.deepEqual(
+        createSummaryPresetColumns('compact', [pillow, medicine], catalog),
+        createDefaultSummaryColumns([pillow, medicine]),
+    )
+
+    const savings = createSummaryPresetColumns('savings', [pillow, medicine], catalog)
+    assert.deepEqual(savings.map(column => column.kind), [
+        'income', 'free', 'savingsFlow', 'savingsBalance', 'savingsFlow', 'savingsBalance',
+    ])
+    assert.deepEqual(
+        savings.filter(column => column.kind === 'savingsFlow').map(column => column.targetId),
+        [pillow.id, medicine.id],
+    )
+    assert.equal(savings.some(column => column.kind === 'category'), false)
+
+    const articles = createSummaryPresetColumns('articles', [], [
+        ...catalog,
+        { id: 'cat-old', name: 'Старое', archived: true, children: [] },
+        { id: 'cat-blank', name: '   ', children: [] },
+    ])
+    assert.deepEqual(articles.map(column => column.kind), [
+        'income', 'allocated', 'free', 'category', 'category', 'category',
+    ])
+    assert.deepEqual(
+        articles.filter(column => column.kind === 'category').map(column => column.targetId),
+        ['cat-life', 'cat-home', 'cat-savings'],
+    )
+    assert.equal(articles.some(column => column.targetId === 'sub-pillow'), false)
+    assert.equal(articles.some(column => column.targetId === 'cat-old'), false)
+    assert.equal(articles.some(column => column.targetId === 'cat-blank'), false)
+
+    assert.deepEqual(
+        createSummaryPresetColumns('articles', [], []).map(column => column.kind),
+        ['income', 'allocated', 'free'],
+    )
 })
 
 test('источник колонки сериализуется и разбирается обратно', () => {
