@@ -69,9 +69,6 @@
                 </table>
             </div>
 
-            <div v-if="hasPercent" class="summary-footnote">
-                Проценты считаются от дохода периода.
-            </div>
         </template>
 
         <BudgetSummaryColumnsDialog v-model="columnsOpen" :columns="columns" :accounts="accounts"
@@ -118,8 +115,6 @@ const report = computed(() => calcBudgetSummaryTable(
 ))
 
 const hasColumns = computed(() => report.value.columns.length > 0)
-const hasPercent = computed(() => report.value.columns.some(column =>
-    column.display === 'percent' || column.display === 'both'))
 
 type SummaryCellPart = 'amount' | 'percent'
 
@@ -409,12 +404,6 @@ const handleSaveColumns = (columns: BudgetSummaryColumn[]) => {
     font-size: 10.5px;
     letter-spacing: 0.02em;
     text-transform: uppercase;
-}
-
-.summary-footnote {
-    margin-top: 6px;
-    color: #9ca3af;
-    font-size: 11px;
 }
 
 @media (max-width: 599px) {
