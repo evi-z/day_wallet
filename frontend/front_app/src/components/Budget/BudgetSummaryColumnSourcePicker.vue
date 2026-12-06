@@ -18,24 +18,26 @@
 
             <q-tab-panels v-model="tab" class="source-picker__panels">
                 <q-tab-panel name="metrics" class="source-picker__panel">
-                    <q-list>
-                        <q-item v-for="metric in metrics" :key="metric.source" clickable
-                            :disable="isUsed(metric.source)" @click="choose(metric.source)">
-                            <q-item-section avatar>
-                                <q-icon :name="metric.icon" size="18px" />
-                            </q-item-section>
-                            <q-item-section>
-                                <q-item-label>{{ metric.label }}</q-item-label>
-                                <q-item-label caption>{{ metric.hint }}</q-item-label>
-                            </q-item-section>
-                            <q-item-section v-if="isCurrent(metric.source)" side>
-                                <q-icon name="sym_o_check" color="primary" size="18px" />
-                            </q-item-section>
-                            <q-item-section v-else-if="isUsed(metric.source)" side>
-                                <span class="source-picker__used">уже в сводке</span>
-                            </q-item-section>
-                        </q-item>
-                    </q-list>
+                    <div class="source-picker__scroll">
+                        <q-list dense>
+                            <q-item v-for="metric in metrics" :key="metric.source" clickable dense
+                                :disable="isUsed(metric.source)" @click="choose(metric.source)">
+                                <q-item-section avatar>
+                                    <q-icon :name="metric.icon" size="18px" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label>{{ metric.label }}</q-item-label>
+                                    <q-item-label caption>{{ metric.hint }}</q-item-label>
+                                </q-item-section>
+                                <q-item-section v-if="isCurrent(metric.source)" side>
+                                    <q-icon name="sym_o_check" color="primary" size="18px" />
+                                </q-item-section>
+                                <q-item-section v-else-if="isUsed(metric.source)" side>
+                                    <span class="source-picker__used">уже в сводке</span>
+                                </q-item-section>
+                            </q-item>
+                        </q-list>
+                    </div>
                 </q-tab-panel>
 
                 <q-tab-panel name="categories" class="source-picker__panel">
@@ -46,71 +48,75 @@
                         </template>
                     </q-input>
 
-                    <div v-if="!filteredCatalog.length" class="source-picker__empty">
-                        {{ catalog.length ? 'Ничего не найдено' : 'В каталоге пока нет статей' }}
+                    <div class="source-picker__scroll">
+                        <div v-if="!filteredCatalog.length" class="source-picker__empty">
+                            {{ catalog.length ? 'Ничего не найдено' : 'В каталоге пока нет статей' }}
+                        </div>
+
+                        <q-list v-else dense>
+                            <template v-for="definition in filteredCatalog" :key="definition.id">
+                                <q-item clickable dense :disable="isUsed(`category:${definition.id}`)"
+                                    @click="choose(`category:${definition.id}`)">
+                                    <q-item-section avatar>
+                                        <q-icon name="sym_o_label" size="18px" />
+                                    </q-item-section>
+                                    <q-item-section>
+                                        <q-item-label>{{ definition.name }}</q-item-label>
+                                        <q-item-label caption>Статья</q-item-label>
+                                    </q-item-section>
+                                    <q-item-section v-if="isCurrent(`category:${definition.id}`)" side>
+                                        <q-icon name="sym_o_check" color="primary" size="18px" />
+                                    </q-item-section>
+                                    <q-item-section v-else-if="isUsed(`category:${definition.id}`)" side>
+                                        <span class="source-picker__used">уже в сводке</span>
+                                    </q-item-section>
+                                </q-item>
+
+                                <q-item v-for="child in definition.children" :key="child.id" clickable dense
+                                    class="source-picker__child"
+                                    :disable="isUsed(`category:${child.id}`)"
+                                    @click="choose(`category:${child.id}`)">
+                                    <q-item-section avatar>
+                                        <q-icon name="sym_o_subdirectory_arrow_right" size="18px" />
+                                    </q-item-section>
+                                    <q-item-section>
+                                        <q-item-label>{{ child.name }}</q-item-label>
+                                        <q-item-label caption>Подстатья · {{ definition.name }}</q-item-label>
+                                    </q-item-section>
+                                    <q-item-section v-if="isCurrent(`category:${child.id}`)" side>
+                                        <q-icon name="sym_o_check" color="primary" size="18px" />
+                                    </q-item-section>
+                                    <q-item-section v-else-if="isUsed(`category:${child.id}`)" side>
+                                        <span class="source-picker__used">уже в сводке</span>
+                                    </q-item-section>
+                                </q-item>
+                            </template>
+                        </q-list>
                     </div>
-
-                    <q-list v-else>
-                        <template v-for="definition in filteredCatalog" :key="definition.id">
-                            <q-item clickable :disable="isUsed(`category:${definition.id}`)"
-                                @click="choose(`category:${definition.id}`)">
-                                <q-item-section avatar>
-                                    <q-icon name="sym_o_label" size="18px" />
-                                </q-item-section>
-                                <q-item-section>
-                                    <q-item-label>{{ definition.name }}</q-item-label>
-                                    <q-item-label caption>Статья</q-item-label>
-                                </q-item-section>
-                                <q-item-section v-if="isCurrent(`category:${definition.id}`)" side>
-                                    <q-icon name="sym_o_check" color="primary" size="18px" />
-                                </q-item-section>
-                                <q-item-section v-else-if="isUsed(`category:${definition.id}`)" side>
-                                    <span class="source-picker__used">уже в сводке</span>
-                                </q-item-section>
-                            </q-item>
-
-                            <q-item v-for="child in definition.children" :key="child.id" clickable
-                                class="source-picker__child"
-                                :disable="isUsed(`category:${child.id}`)"
-                                @click="choose(`category:${child.id}`)">
-                                <q-item-section avatar>
-                                    <q-icon name="sym_o_subdirectory_arrow_right" size="18px" />
-                                </q-item-section>
-                                <q-item-section>
-                                    <q-item-label>{{ child.name }}</q-item-label>
-                                    <q-item-label caption>Подстатья · {{ definition.name }}</q-item-label>
-                                </q-item-section>
-                                <q-item-section v-if="isCurrent(`category:${child.id}`)" side>
-                                    <q-icon name="sym_o_check" color="primary" size="18px" />
-                                </q-item-section>
-                                <q-item-section v-else-if="isUsed(`category:${child.id}`)" side>
-                                    <span class="source-picker__used">уже в сводке</span>
-                                </q-item-section>
-                            </q-item>
-                        </template>
-                    </q-list>
                 </q-tab-panel>
 
                 <q-tab-panel name="accounts" class="source-picker__panel">
-                    <div v-if="!accounts.length" class="source-picker__empty">
-                        Сберегательных счетов пока нет. Создайте их в «Параметрах → Общие».
-                    </div>
-
-                    <div v-for="account in accounts" :key="account.id" class="source-picker__account">
-                        <div class="source-picker__account-head">
-                            <q-icon name="sym_o_savings" size="18px" />
-                            <span>{{ account.name }}</span>
+                    <div class="source-picker__scroll">
+                        <div v-if="!accounts.length" class="source-picker__empty">
+                            Сберегательных счетов пока нет. Создайте их в «Параметрах → Общие».
                         </div>
-                        <div class="source-picker__account-options">
-                            <q-btn v-for="metric in accountMetrics" :key="metric.kind" dense no-caps
-                                :outline="!isCurrent(accountSource(metric.kind, account.id))"
-                                :unelevated="isCurrent(accountSource(metric.kind, account.id))"
-                                :color="isCurrent(accountSource(metric.kind, account.id)) ? 'primary' : undefined"
-                                :disable="isUsed(accountSource(metric.kind, account.id))"
-                                :label="metric.label"
-                                @click="choose(accountSource(metric.kind, account.id))">
-                                <q-tooltip>{{ metric.hint }}</q-tooltip>
-                            </q-btn>
+
+                        <div v-for="account in accounts" :key="account.id" class="source-picker__account">
+                            <div class="source-picker__account-head">
+                                <q-icon name="sym_o_savings" size="18px" />
+                                <span>{{ account.name }}</span>
+                            </div>
+                            <div class="source-picker__account-options">
+                                <q-btn v-for="metric in accountMetrics" :key="metric.kind" dense no-caps
+                                    :outline="!isCurrent(accountSource(metric.kind, account.id))"
+                                    :unelevated="isCurrent(accountSource(metric.kind, account.id))"
+                                    :color="isCurrent(accountSource(metric.kind, account.id)) ? 'primary' : undefined"
+                                    :disable="isUsed(accountSource(metric.kind, account.id))"
+                                    :label="metric.label"
+                                    @click="choose(accountSource(metric.kind, account.id))">
+                                    <q-tooltip>{{ metric.hint }}</q-tooltip>
+                                </q-btn>
+                            </div>
                         </div>
                     </div>
                 </q-tab-panel>
@@ -207,27 +213,58 @@ watch(() => props.modelValue, (isOpen) => {
 
 <style lang="scss" scoped>
 .source-picker {
+    display: flex;
     width: 620px;
     max-width: 96vw;
+    height: min(480px, 76vh);
+    flex-direction: column;
+    overflow: hidden;
 }
 
 .source-picker__bar {
+    flex: 0 0 auto;
     background: #065f46;
     color: #fff;
     font-size: 13px;
 }
 
 .source-picker__tabs {
+    flex: 0 0 auto;
     padding: 0 8px;
 }
 
 .source-picker__panels {
-    max-height: 58vh;
-    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.source-picker__panels :deep(.q-panel) {
+    height: 100%;
 }
 
 .source-picker__panel {
-    padding: 8px 10px 12px;
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 8px 10px 10px;
+}
+
+.source-picker__scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.source-picker__panel :deep(.q-item) {
+    min-height: 38px;
+    padding: 4px 8px;
+}
+
+.source-picker__panel :deep(.q-item__label--caption) {
+    font-size: 10.5px;
+    line-height: 1.2;
 }
 
 .source-picker__search {
@@ -241,8 +278,8 @@ watch(() => props.modelValue, (isOpen) => {
     text-align: center;
 }
 
-.source-picker__child {
-    padding-left: 46px;
+.source-picker__panel :deep(.q-item.source-picker__child) {
+    padding-left: 38px;
 }
 
 .source-picker__used {
@@ -252,7 +289,7 @@ watch(() => props.modelValue, (isOpen) => {
 }
 
 .source-picker__account {
-    padding: 10px 4px;
+    padding: 7px 4px;
     border-bottom: 1px solid #f1f5f9;
 }
 

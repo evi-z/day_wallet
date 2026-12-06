@@ -1,6 +1,6 @@
 <template>
     <div class="structure-layout">
-        <q-list class="structure-nav" padding>
+        <q-list class="structure-nav">
             <q-item clickable :active="tab === 'general'" active-class="structure-nav__item--active"
                 @click="emit('update:tab', 'general')">
                 <q-item-section avatar>
@@ -328,18 +328,25 @@ const isAccountLinked = (accountId: string): boolean => {
 }
 
 .structure-nav {
+    box-sizing: border-box;
     flex: 0 0 190px;
-    position: sticky;
-    top: 8px;
+    width: 190px;
+    min-width: 190px;
+    max-width: 190px;
+    padding: 4px 0;
+    overflow: hidden;
     border: 1px solid #e5e7eb;
     border-radius: 10px;
     background: #fff;
 }
 
+.structure-nav :deep(.q-item) {
+    padding: 8px 14px;
+}
+
 .structure-nav__item--active {
     background: #ecfdf5;
     color: #047857;
-    font-weight: 600;
 }
 
 .structure-panel {
@@ -529,10 +536,11 @@ const isAccountLinked = (accountId: string): boolean => {
     }
 
     .structure-nav {
-        position: static;
         display: flex;
         flex: none;
         width: 100%;
+        min-width: 0;
+        max-width: none;
         overflow-x: auto;
     }
 
