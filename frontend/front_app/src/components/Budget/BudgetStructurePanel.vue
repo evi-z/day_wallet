@@ -168,8 +168,10 @@
                 <q-card flat bordered class="structure-card">
                     <q-card-section>
                         <BudgetSummaryColumnsSettings :columns="summaryColumns" :accounts="accounts"
-                            :catalog="catalog"
-                            @update:columns="value => emit('update:summaryColumns', value)" />
+                            :catalog="catalog" :views="summaryViews" :overrides="summaryViewOverrides"
+                            @update:columns="value => emit('update:summaryColumns', value)"
+                            @update:views="value => emit('update:summaryViews', value)"
+                            @update:overrides="value => emit('update:summaryViewOverrides', value)" />
                     </q-card-section>
                 </q-card>
             </template>
@@ -202,6 +204,9 @@ import type {
     BudgetPeriodChipColors,
     BudgetSavingsAccount,
     BudgetSummaryColumn,
+    BudgetSummaryRuleId,
+    BudgetSummaryRuleOverride,
+    BudgetSummaryView,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -220,6 +225,8 @@ const props = defineProps<{
     currentDate: string,
     tab: 'general' | 'allocations' | 'summary',
     summaryColumns: BudgetSummaryColumn[],
+    summaryViews: BudgetSummaryView[],
+    summaryViewOverrides: Partial<Record<BudgetSummaryRuleId, BudgetSummaryRuleOverride>>,
 }>()
 
 const emit = defineEmits<{
@@ -231,6 +238,8 @@ const emit = defineEmits<{
     'update:chipColors': [value: BudgetPeriodChipColors],
     'update:tab': [value: 'general' | 'allocations' | 'summary'],
     'update:summaryColumns': [value: BudgetSummaryColumn[]],
+    'update:summaryViews': [value: BudgetSummaryView[]],
+    'update:summaryViewOverrides': [value: Partial<Record<BudgetSummaryRuleId, BudgetSummaryRuleOverride>>],
 }>()
 
 const $q = useQuasar()

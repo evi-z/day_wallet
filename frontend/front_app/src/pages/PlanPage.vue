@@ -57,6 +57,7 @@
                     :period-chips="periodChips" :chip-colors="chipColors"
                     :period-chip-order="periodChipOrder" :current-date="currentDate"
                     :tab="structureTab" :summary-columns="summaryColumns"
+                    :summary-views="summaryViews" :summary-view-overrides="summaryViewOverrides"
                     @update:tab="structureTab = $event"
                     @update:show-category-percents="setShowCategoryPercents"
                     @update:show-subcategory-percents="setShowSubcategoryPercents"
@@ -64,6 +65,8 @@
                     @update:chip-colors="setChipColors"
                     @update:period-chip-order="setPeriodChipOrder"
                     @update:summary-columns="setSummaryColumns"
+                    @update:summary-views="setSummaryViews"
+                    @update:summary-view-overrides="setSummaryViewOverrides"
                     @migrate-account="handleMigrateAccount" />
             </q-tab-panel>
         </q-tab-panels>
@@ -119,6 +122,9 @@ import type {
     BudgetSavingsAccount,
     BudgetSubcategory,
     BudgetSummaryColumn,
+    BudgetSummaryRuleId,
+    BudgetSummaryRuleOverride,
+    BudgetSummaryView,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -156,6 +162,8 @@ const periodChipOrder = computed(() => normalizePeriodChipOrder(
 ))
 const summaryColumns = computed(() => settingsRef.value.summaryColumns
     ?? createDefaultSummaryColumns(accounts.value))
+const summaryViews = computed(() => settingsRef.value.summaryViews ?? [])
+const summaryViewOverrides = computed(() => settingsRef.value.summaryViewOverrides ?? {})
 
 const setShowCategoryPercents = (value: boolean) => {
     settingsRef.value.showCategoryPercents = value
@@ -178,6 +186,16 @@ const setPeriodChipOrder = (value: string[]) => {
 }
 const setSummaryColumns = (value: BudgetSummaryColumn[]) => {
     settingsRef.value.summaryColumns = value
+}
+
+const setSummaryViews = (value: BudgetSummaryView[]) => {
+    settingsRef.value.summaryViews = value
+}
+
+const setSummaryViewOverrides = (
+    value: Partial<Record<BudgetSummaryRuleId, BudgetSummaryRuleOverride>>,
+) => {
+    settingsRef.value.summaryViewOverrides = value
 }
 
 const openSummarySettings = () => {

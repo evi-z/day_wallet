@@ -2,14 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-    BUDGET_SUMMARY_PRESETS,
+    BUDGET_SUMMARY_RULES,
     calcBudgetSummaryTable,
+    cloneSummaryView,
     createDefaultSummaryColumns,
-    createSummaryPresetColumns,
+    createSummaryRuleColumns,
+    createSummaryView,
+    isSummaryViewNameTaken,
     parseSummaryColumnSource,
     resolveSummaryColumnLabel,
     summaryColumnSource,
     summaryColumnSupportsPercent,
+    updateSummaryView,
 } from '../src/domain/budget/summary.ts'
 import type {
     BudgetCategoryDefinition,
@@ -276,14 +280,14 @@ test('названия колонок, процент и пользовател�
     assert.equal(bothTable.columns[1]!.display, 'amount')
 })
 
-test('пресеты колонок собирают ожидаемые наборы', () => {
-    assert.equal(BUDGET_SUMMARY_PRESETS.length, 3)
+test('готовые правила собирают ожидаемые колонки', () => {
+    assert.equal(BUDGET_SUMMARY_RULES.length, 3)
     assert.deepEqual(
-        createSummaryPresetColumns('compact', [pillow, medicine], catalog),
+        createSummaryRuleColumns('compact', [pillow, medicine], []),
         createDefaultSummaryColumns([pillow, medicine]),
     )
 
-    const savings = createSummaryPresetColumns('savings', [pillow, medicine], catalog)
+    const savings = createSummaryRuleColumns('savings', [pillow, medicine], [])
     assert.deepEqual(savings.map(column => column.kind), [
         'income', 'free', 'savingsFlow', 'savingsBalance', 'savingsFlow', 'savingsBalance',
     ])
@@ -293,7 +297,7 @@ test('пресеты колонок собирают ожидаемые набо
     )
     assert.equal(savings.some(column => column.kind === 'category'), false)
 
-    const articles = createSummaryPresetColumns('articles', [], [
+    const articles = createSummaryRuleColumns('articles', [], [
         ...catalog,
         { id: 'cat-old', name: 'Старое', archived: true, children: [] },
         { id: 'cat-blank', name: '   ', children: [] },
@@ -308,11 +312,68 @@ test('пресеты колонок собирают ожидаемые набо
     assert.equal(articles.some(column => column.targetId === 'sub-pillow'), false)
     assert.equal(articles.some(column => column.targetId === 'cat-old'), false)
     assert.equal(articles.some(column => column.targetId === 'cat-blank'), false)
+})
 
-    assert.deepEqual(
-        createSummaryPresetColumns('articles', [], []).map(column => column.kind),
-        ['income', 'allocated', 'free'],
-    )
+test('override меняет порядок и вывод правила, новые слоты идут в конец', () => {
+    const savings = createSummaryRuleColumns('savings', [pillow, medicine], [], {
+        order: [
+            `savings-balance:${medicine.id}`,
+            `savings-flow:${pillow.id}`,
+            'free',
+            'income',
+        ],
+        display: {
+            [`savings-flow:${pillow.id}`]: 'percent',
+            [`savings-balance:${medicine.id}`]: 'both',
+        },
+    })
+    assert.deepEqual(savings.map(column => column.id), [
+        `savings-balance:${medicine.id}`,
+        `savings-flow:${pillow.id}`,
+        'free',
+        'income',
+        `savings-balance:${pillow.id}`,
+        `savings-flow:${medicine.id}`,
+    ])
+    assert.equal(savings.find(column =>
+        column.id === `savings-flow:${pillow.id}`)!.display, 'percent')
+    assert.equal(savings.find(column =>
+        column.id === `savings-balance:${medicine.id}`)!.display, 'amount')
+})
+
+test('ручные виды: создание, копия, переименование и проверка имени', () => {
+    const view = createSummaryView({
+        id: 'view-1',
+        name: '  Мой вид  ',
+        columns: [{ id: 'income', kind: 'income' }],
+        now: '2026-12-06T00:00:00.000Z',
+    })
+    assert.equal(view.name, 'Мой вид')
+    assert.deepEqual(view.columns, [{ id: 'income', kind: 'income' }])
+    assert.equal(view.createdAt, view.updatedAt)
+
+    const copy = cloneSummaryView(view, {
+        id: 'view-2',
+        name: 'Копия',
+        now: '2026-12-07T00:00:00.000Z',
+    })
+    assert.equal(copy.id, 'view-2')
+    assert.equal(copy.name, 'Копия')
+    assert.deepEqual(copy.columns, view.columns)
+    assert.notEqual(copy.updatedAt, view.updatedAt)
+
+    const updated = updateSummaryView(view, {
+        name: 'Новый',
+        columns: [{ id: 'free', kind: 'free' }],
+        now: '2026-12-08T00:00:00.000Z',
+    })
+    assert.equal(updated.name, 'Новый')
+    assert.deepEqual(updated.columns, [{ id: 'free', kind: 'free' }])
+
+    assert.equal(isSummaryViewNameTaken('Мой вид', [view], BUDGET_SUMMARY_RULES), true)
+    assert.equal(isSummaryViewNameTaken('Компактный', [], BUDGET_SUMMARY_RULES), true)
+    assert.equal(isSummaryViewNameTaken('Мой вид', [view], BUDGET_SUMMARY_RULES, 'view-1'), false)
+    assert.equal(isSummaryViewNameTaken('  ', [view], BUDGET_SUMMARY_RULES), true)
 })
 
 test('источник колонки сериализуется и разбирается обратно', () => {

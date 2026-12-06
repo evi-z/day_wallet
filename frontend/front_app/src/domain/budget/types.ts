@@ -141,6 +141,23 @@ export type BudgetSummaryColumn = {
     display?: BudgetSummaryColumnDisplay
 }
 
+export type BudgetSummaryRuleId = 'compact' | 'savings' | 'articles'
+
+/** Пользовательские порядок и вывод для готового вида-правила. */
+export type BudgetSummaryRuleOverride = {
+    order?: string[]
+    display?: Record<string, BudgetSummaryColumnDisplay>
+}
+
+/** Ручной вид сводки: сохранённый снимок конкретных колонок. */
+export type BudgetSummaryView = {
+    id: string
+    name: string
+    columns: BudgetSummaryColumn[]
+    createdAt: string
+    updatedAt: string
+}
+
 export type BudgetSettingsData = {
     savingsAccounts: BudgetSavingsAccount[]
     /** Показывать долю статьи от дохода текущего прихода */
@@ -155,6 +172,10 @@ export type BudgetSettingsData = {
     periodChipColors?: BudgetPeriodChipColors
     /** Настраиваемые колонки сводки; отсутствие означает набор по умолчанию */
     summaryColumns?: BudgetSummaryColumn[]
+    /** Сохранённые ручные виды сводки */
+    summaryViews?: BudgetSummaryView[]
+    /** Порядок и вывод для готовых видов-правил */
+    summaryViewOverrides?: Partial<Record<BudgetSummaryRuleId, BudgetSummaryRuleOverride>>
 }
 
 export type BudgetTemplateData = {

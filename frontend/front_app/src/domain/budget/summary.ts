@@ -11,7 +11,11 @@ import type {
     BudgetPeriodData,
     BudgetSavingsAccount,
     BudgetSummaryColumn,
+    BudgetSummaryColumnDisplay,
     BudgetSummaryColumnKind,
+    BudgetSummaryRuleId,
+    BudgetSummaryRuleOverride,
+    BudgetSummaryView,
 } from './types'
 
 export type BudgetSummaryColumnView = {
@@ -161,105 +165,182 @@ export const resolveSummaryColumnLabel = (
     }
 }
 
+export type BudgetSummaryRule = {
+    id: BudgetSummaryRuleId
+    name: string
+    hint: string
+}
+
+export const BUDGET_SUMMARY_RULES: BudgetSummaryRule[] = [
+    { id: 'compact', name: 'Компактный', hint: 'Доход, распределено, свободно и сбережения' },
+    { id: 'savings', name: 'Сбережения', hint: 'Доход, свободно, пополнения и остатки счетов' },
+    { id: 'articles', name: 'Статьи', hint: 'Доход, распределено, свободно и постоянные статьи' },
+]
+
+/** Один слот правила. Ключ стабилен и используется в настройках порядка. */
+export type BudgetSummaryRuleSlot = {
+    key: string
+    column: BudgetSummaryColumn
+}
+
+const ruleSlot = (
+    key: string,
+    kind: BudgetSummaryColumnKind,
+    targetId?: string,
+    display: BudgetSummaryColumnDisplay = 'amount',
+): BudgetSummaryRuleSlot => ({
+    key,
+    column: { id: key, kind, targetId, display },
+})
+
+const compactRuleSlots = (accounts: BudgetSavingsAccount[]): BudgetSummaryRuleSlot[] => {
+    const slots: BudgetSummaryRuleSlot[] = [
+        ruleSlot('income', 'income'),
+        ruleSlot('allocated', 'allocated'),
+    ]
+    accounts.forEach((account, index) => {
+        slots.push(ruleSlot(
+            `savings-flow:${account.id}`,
+            'savingsFlow',
+            account.id,
+            index === 0 ? 'both' : 'amount',
+        ))
+    })
+    slots.push(ruleSlot('free', 'free'))
+    accounts.forEach((account) => {
+        slots.push(ruleSlot(`savings-balance:${account.id}`, 'savingsBalance', account.id))
+    })
+    return slots
+}
+
+const savingsRuleSlots = (accounts: BudgetSavingsAccount[]): BudgetSummaryRuleSlot[] => {
+    const slots: BudgetSummaryRuleSlot[] = [
+        ruleSlot('income', 'income'),
+        ruleSlot('free', 'free'),
+    ]
+    accounts.forEach((account) => {
+        slots.push(ruleSlot(`savings-flow:${account.id}`, 'savingsFlow', account.id))
+        slots.push(ruleSlot(`savings-balance:${account.id}`, 'savingsBalance', account.id))
+    })
+    return slots
+}
+
+const articlesRuleSlots = (catalog: BudgetCategoryDefinition[]): BudgetSummaryRuleSlot[] => {
+    const slots: BudgetSummaryRuleSlot[] = [
+        ruleSlot('income', 'income'),
+        ruleSlot('allocated', 'allocated'),
+        ruleSlot('free', 'free'),
+    ]
+    for (const definition of catalog) {
+        if (definition.archived === true || !definition.name.trim()) continue
+        slots.push(ruleSlot(`category:${definition.id}`, 'category', definition.id))
+    }
+    return slots
+}
+
+/** Слоты готового вида-правила для текущих счетов и каталога. */
+export const resolveSummaryRuleSlots = (
+    ruleId: BudgetSummaryRuleId,
+    accounts: BudgetSavingsAccount[],
+    catalog: BudgetCategoryDefinition[],
+): BudgetSummaryRuleSlot[] => {
+    if (ruleId === 'compact') return compactRuleSlots(accounts)
+    if (ruleId === 'savings') return savingsRuleSlots(accounts)
+    return articlesRuleSlots(catalog)
+}
+
+/**
+ * Материализует готовый вид-правило в колонки. Порядок и вывод берутся
+ * из override, новые слоты (новые счета/статьи) добавляются в конец.
+ */
+export const createSummaryRuleColumns = (
+    ruleId: BudgetSummaryRuleId,
+    accounts: BudgetSavingsAccount[],
+    catalog: BudgetCategoryDefinition[],
+    override?: BudgetSummaryRuleOverride,
+): BudgetSummaryColumn[] => {
+    const slots = resolveSummaryRuleSlots(ruleId, accounts, catalog)
+    const order = override?.order ?? []
+    const orderIndex = new Map(order.map((key, index) => [key, index]))
+    const ordered = slots
+        .map((slot, index) => ({ slot, index }))
+        .sort((left, right) => {
+            const leftIndex = orderIndex.get(left.slot.key)
+            const rightIndex = orderIndex.get(right.slot.key)
+            if (leftIndex === undefined && rightIndex === undefined) return left.index - right.index
+            if (leftIndex === undefined) return 1
+            if (rightIndex === undefined) return -1
+            return leftIndex - rightIndex
+        })
+        .map(item => item.slot)
+
+    const display = override?.display ?? {}
+    return ordered.map(({ key, column }) => {
+        const next = { ...column }
+        const requested = display[key]
+        if (requested && summaryColumnSupportsPercent(next.kind)) next.display = requested
+        return next
+    })
+}
+
 /**
  * Колонки по умолчанию: доход, распределено, пополнения по счетам,
  * свободный остаток и остатки счетов. Статьи пользователь добавляет сам.
  */
 export const createDefaultSummaryColumns = (
     accounts: BudgetSavingsAccount[],
-): BudgetSummaryColumn[] => {
-    const columns: BudgetSummaryColumn[] = [
-        { id: 'income', kind: 'income', display: 'amount' },
-        { id: 'allocated', kind: 'allocated', display: 'amount' },
-    ]
+): BudgetSummaryColumn[] => createSummaryRuleColumns('compact', accounts, [])
 
-    for (const [index, account] of accounts.entries()) {
-        columns.push({
-            id: `savings-flow-${account.id}`,
-            kind: 'savingsFlow',
-            targetId: account.id,
-            display: index === 0 ? 'both' : 'amount',
-        })
+/** Ручной вид сводки: снимок конкретных колонок. */
+export const createSummaryView = (input: {
+    id: string
+    name: string
+    columns: BudgetSummaryColumn[]
+    now?: string
+}): BudgetSummaryView => {
+    const now = input.now ?? new Date().toISOString()
+    return {
+        id: input.id,
+        name: input.name.trim(),
+        columns: input.columns.map(column => ({ ...column })),
+        createdAt: now,
+        updatedAt: now,
     }
-
-    columns.push({ id: 'free', kind: 'free', display: 'amount' })
-
-    for (const account of accounts) {
-        columns.push({
-            id: `savings-balance-${account.id}`,
-            kind: 'savingsBalance',
-            targetId: account.id,
-            display: 'amount',
-        })
-    }
-
-    return columns
 }
 
-export type BudgetSummaryPresetId = 'compact' | 'savings' | 'articles'
+export const updateSummaryView = (
+    view: BudgetSummaryView,
+    input: { name?: string; columns?: BudgetSummaryColumn[]; now?: string },
+): BudgetSummaryView => ({
+    ...view,
+    name: input.name?.trim() ?? view.name,
+    columns: input.columns ? input.columns.map(column => ({ ...column })) : view.columns,
+    updatedAt: input.now ?? new Date().toISOString(),
+})
 
-export type BudgetSummaryPreset = {
-    id: BudgetSummaryPresetId
-    label: string
-    hint: string
-}
+export const cloneSummaryView = (
+    view: BudgetSummaryView,
+    input: { id: string; name: string; now?: string },
+): BudgetSummaryView => createSummaryView({
+    id: input.id,
+    name: input.name,
+    columns: view.columns,
+    now: input.now,
+})
 
-export const BUDGET_SUMMARY_PRESETS: BudgetSummaryPreset[] = [
-    { id: 'compact', label: 'Компактный', hint: 'Доход, распределено, свободно и сбережения' },
-    { id: 'savings', label: 'Сбережения', hint: 'Доход, свободно, пополнения и остатки счетов' },
-    { id: 'articles', label: 'Статьи', hint: 'Доход, распределено, свободно и постоянные статьи' },
-]
-
-/**
- * Готовый набор колонок. Пресет — отправная точка: после применения
- * колонки можно свободно менять, как и любые другие.
- */
-export const createSummaryPresetColumns = (
-    preset: BudgetSummaryPresetId,
-    accounts: BudgetSavingsAccount[],
-    catalog: BudgetCategoryDefinition[],
-): BudgetSummaryColumn[] => {
-    if (preset === 'compact') return createDefaultSummaryColumns(accounts)
-
-    if (preset === 'savings') {
-        const columns: BudgetSummaryColumn[] = [
-            { id: 'income', kind: 'income', display: 'amount' },
-            { id: 'free', kind: 'free', display: 'amount' },
-        ]
-        for (const account of accounts) {
-            columns.push(
-                {
-                    id: `savings-flow-${account.id}`,
-                    kind: 'savingsFlow',
-                    targetId: account.id,
-                    display: 'amount',
-                },
-                {
-                    id: `savings-balance-${account.id}`,
-                    kind: 'savingsBalance',
-                    targetId: account.id,
-                    display: 'amount',
-                },
-            )
-        }
-        return columns
-    }
-
-    const columns: BudgetSummaryColumn[] = [
-        { id: 'income', kind: 'income', display: 'amount' },
-        { id: 'allocated', kind: 'allocated', display: 'amount' },
-        { id: 'free', kind: 'free', display: 'amount' },
-    ]
-    for (const definition of catalog) {
-        if (definition.archived === true || !definition.name.trim()) continue
-        columns.push({
-            id: `category-${definition.id}`,
-            kind: 'category',
-            targetId: definition.id,
-            display: 'amount',
-        })
-    }
-    return columns
+/** Имена ручных видов не должны совпадать с другими видами и готовыми правилами. */
+export const isSummaryViewNameTaken = (
+    name: string,
+    views: BudgetSummaryView[],
+    rules: BudgetSummaryRule[],
+    excludeId?: string,
+): boolean => {
+    const normalized = name.trim().toLocaleLowerCase()
+    if (!normalized) return true
+    if (rules.some(rule => rule.name.toLocaleLowerCase() === normalized)) return true
+    return views.some(view =>
+        view.id !== excludeId
+        && view.name.trim().toLocaleLowerCase() === normalized)
 }
 
 /**
