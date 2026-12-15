@@ -2,7 +2,7 @@
     <q-btn flat round dense size="sm" class="label-trigger" :class="{ marked: current }"
         :style="{ color: current?.color }" :aria-label="current?.name || 'Добавить метку'"
         :icon="current ? 'sym_o_label' : 'sym_o_label_outline'" @click.stop>
-        <q-tooltip>{{ current?.name || 'Добавить метку' }}</q-tooltip>
+        <q-tooltip :delay="400">{{ current?.name || 'Добавить метку' }}</q-tooltip>
         <q-menu v-model="open" @hide="name = ''">
             <div class="q-pa-sm" style="width: 230px">
                 <q-list dense>

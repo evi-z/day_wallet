@@ -6,7 +6,7 @@
                     :icon="allParentsCollapsed ? 'sym_o_unfold_more' : 'sym_o_unfold_less'"
                     :aria-label="allParentsCollapsed ? 'Развернуть все подстатьи' : 'Свернуть все подстатьи'"
                     @click.stop="toggleAllCollapsed">
-                    <q-tooltip>
+                    <q-tooltip :delay="400">
                         {{ allParentsCollapsed ? 'Развернуть все подстатьи' : 'Свернуть все подстатьи' }}
                     </q-tooltip>
                 </q-btn>
@@ -24,7 +24,7 @@
                 @click="handleCategoryRowClick(category, $event)">
                 <div class="cat-name-wrap">
                     <q-input v-if="editingId === category.id" v-model="draftName" dense borderless autofocus
-                        class="cat-name cat-name-edit" :style="{ width: editWidth + 'px' }" placeholder="Статья"
+                        :data-name-id="nameId(category.id)" class="cat-name cat-name-edit" :style="{ width: editWidth + 'px' }" placeholder="Статья"
                         @blur="commitEditing(category)" @keyup.enter="commitEditing(category)"
                         @keyup.esc="cancelEditing" />
                     <button v-else type="button" class="cat-name-button"
@@ -37,7 +37,7 @@
                             :name="isCollapsed(category.id) ? 'sym_o_chevron_right' : 'sym_o_expand_more'"
                             size="16px" class="cat-collapse-icon" />
                         <span>{{ category.name || 'Статья' }}</span>
-                        <q-tooltip>
+                        <q-tooltip :delay="400">
                             {{ category.children.length
                                 ? (isCollapsed(category.id) ? 'Развернуть подстатьи' : 'Свернуть подстатьи')
                                 : 'Переименовать' }}
@@ -45,11 +45,11 @@
                     </button>
                     <q-icon v-if="category.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
                     <q-icon v-if="linkState(category) === 'linked'" name="sym_o_link" size="14px" class="cat-link">
-                        <q-tooltip>Связана с каталогом</q-tooltip>
+                        <q-tooltip :delay="400">Связана с каталогом</q-tooltip>
                     </q-icon>
                     <q-icon v-else-if="linkState(category) === 'missing'" name="sym_o_link_off" size="14px"
                         class="cat-link cat-link--missing">
-                        <q-tooltip>Определение в каталоге удалено</q-tooltip>
+                        <q-tooltip :delay="400">Определение в каталоге удалено</q-tooltip>
                     </q-icon>
                 </div>
 
@@ -74,7 +74,7 @@
                     @up="moveCategory(category, -1)" @down="moveCategory(category, 1)" />
                 <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
                     aria-label="Действия со статьёй">
-                    <q-menu @hide="focusComment">
+                    <q-menu no-focus no-refocus @hide="focusAfterMenu(category.id)">
                         <q-list dense style="min-width: 250px">
                             <q-item class="lt-sm" clickable v-close-popup @click="editingComment = category.id">
                                 <q-item-section>Комментарий</q-item-section>
@@ -127,23 +127,23 @@
             <div v-for="child in visibleChildren(category)" :key="child.id" class="cat-row cat-row--sub" :style="labelStyle(child.id)">
                 <div class="cat-name-wrap">
                     <q-input v-if="editingId === child.id" v-model="draftName" dense borderless autofocus
-                        class="cat-name cat-name-edit" :style="{ width: editWidth + 'px' }" placeholder="Подстатья"
+                        :data-name-id="nameId(child.id)" class="cat-name cat-name-edit" :style="{ width: editWidth + 'px' }" placeholder="Подстатья"
                         @blur="commitEditing(child)" @keyup.enter="commitEditing(child)"
                         @keyup.esc="cancelEditing" />
                     <button v-else type="button" class="cat-name-button"
                         :aria-label="`Переименовать: ${child.name || 'подстатья'}`"
                         @click.stop="startEditing(child, true)">
                         <span>{{ child.name || 'Подстатья' }}</span>
-                        <q-tooltip>Переименовать</q-tooltip>
+                        <q-tooltip :delay="400">Переименовать</q-tooltip>
                     </button>
                     <q-icon v-if="child.savingsAccountId" name="sym_o_savings" size="14px" class="cat-savings" />
                     <q-icon v-if="childLinkState(category, child) === 'linked'" name="sym_o_link" size="13px"
                         class="cat-link">
-                        <q-tooltip>Связана с каталогом</q-tooltip>
+                        <q-tooltip :delay="400">Связана с каталогом</q-tooltip>
                     </q-icon>
                     <q-icon v-else-if="childLinkState(category, child) === 'missing'" name="sym_o_link_off"
                         size="13px" class="cat-link cat-link--missing">
-                        <q-tooltip>Определение в каталоге удалено</q-tooltip>
+                        <q-tooltip :delay="400">Определение в каталоге удалено</q-tooltip>
                     </q-icon>
                 </div>
 
@@ -167,7 +167,7 @@
                     @up="moveChild(category, child, -1)" @down="moveChild(category, child, 1)" />
                 <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
                     aria-label="Действия с подстатьёй">
-                    <q-menu @hide="focusComment">
+                    <q-menu no-focus no-refocus @hide="focusAfterMenu(child.id)">
                         <q-list dense style="min-width: 240px">
                             <q-item class="lt-sm" clickable v-close-popup @click="editingComment = child.id">
                                 <q-item-section>Комментарий</q-item-section>
@@ -308,6 +308,7 @@ const startEditing = (node: BudgetCategory | BudgetSubcategory, isChild: boolean
     editingId.value = node.id
     draftName.value = node.name
     editingIsChild.value = isChild
+    void nextTick(() => focusName(node.id))
 }
 
 const commitEditing = (node: BudgetCategory | BudgetSubcategory) => {
@@ -361,8 +362,16 @@ const labelStyle = (id: string) => {
 }
 const editingComment = ref<string>()
 const commentId = (id: string) => 'comment-' + props.income.id + '-' + id
-const focusComment = () => {
-    if (editingComment.value) document.getElementById(commentId(editingComment.value))?.focus()
+const nameId = (id: string) => 'name-' + props.income.id + '-' + id
+const focusName = (id: string) => {
+    const input = document.querySelector<HTMLInputElement>(`input[data-name-id="${nameId(id)}"]`)
+    input?.focus()
+}
+const focusAfterMenu = (id: string) => {
+    if (editingId.value === id) focusName(id)
+    else if (editingComment.value) {
+        document.getElementById(commentId(editingComment.value))?.focus()
+    }
 }
 const comment = (id: string, event: Event) => {
     const value = (event.target as HTMLTextAreaElement).value
@@ -610,9 +619,9 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     background: var(--row-bg, white);
     font-variant-numeric: tabular-nums;
 }
-.cat-row--parent { background: var(--row-bg, #e3ecf8); font-weight: 600; }
-.cat-row:not(.cat-head):hover { box-shadow: inset 0 0 0 100px #1477ab10; }
-.cat-row:not(.cat-head):focus-within { background: #d8eef9; box-shadow: inset 3px 0 #00796b; }
+.cat-row--parent { background: var(--row-bg, #eceff2); font-weight: 600; }
+.cat-row:not(.cat-head):hover { box-shadow: inset 0 0 0 100px #3341550a; }
+.cat-row:not(.cat-head):focus-within { background: #e0efeb; box-shadow: inset 3px 0 #00796b; }
 .row-comment {
     field-sizing: content; resize: none; max-height: 130px; line-height: 19px;
     width: 100%; min-width: 0; padding: 5px 6px; border: none; background: transparent;

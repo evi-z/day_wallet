@@ -71,11 +71,11 @@
                                         :icon="reorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
                                         :label="reorderMode ? 'Готово' : 'Порядок'"
                                         @click="reorderMode = !reorderMode">
-                                        <q-tooltip>Порядок приходов и статей</q-tooltip>
+                                        <q-tooltip :delay="400">Порядок приходов и статей</q-tooltip>
                                     </q-btn>
                                     <q-btn flat round dense size="sm" icon="sym_o_add" class="section-add"
                                         aria-label="Добавить приход" @click="addIncome">
-                                        <q-tooltip>Добавить приход</q-tooltip>
+                                        <q-tooltip :delay="400">Добавить приход</q-tooltip>
                                     </q-btn>
                                 </div>
                             </div>
@@ -99,7 +99,7 @@
                                         :icon="showAllSavings ? 'sym_o_visibility_off' : 'sym_o_visibility'"
                                         :aria-label="showAllSavings ? 'Скрыть неиспользуемые счета' : 'Показать все счета'"
                                         @click="toggleShowAllSavings">
-                                        <q-tooltip>
+                                        <q-tooltip :delay="400">
                                             {{ showAllSavings
                                                 ? 'Скрыть неиспользуемые счета'
                                                 : `Показать все счета (${inactiveSavingsCount})` }}
@@ -731,8 +731,7 @@ const confirmDelete = () => {
 .period-balance { display: flex; justify-content: space-between; padding: 8px; background: #eef7f5; border-radius: 6px; }
 .period-actions { display: grid; gap: 6px; padding-top: 10px; }
 .period-split:not(.stacked) .period-notes :deep(textarea) { resize: vertical; min-height: 125px; max-height: 58vh; }
-.savings-line { max-width: 818px; }
-.savings-line:focus-within, .savings-line:hover { background: #e0effa; }
+.savings-line:focus-within, .savings-line:hover { background: #e1efec; }
 
 .period-notes {
     margin-top: 10px;
