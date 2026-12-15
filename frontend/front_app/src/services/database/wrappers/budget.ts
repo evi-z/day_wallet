@@ -1,7 +1,7 @@
 import { useDatabaseDocumentRef } from './base'
 import app from 'src/services/app'
 import type { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData } from 'src/models/database'
-import { createDefaultCategories } from 'src/domain/budget/defaults'
+import { createDefaultCategories, createDefaultRowLabels } from 'src/domain/budget/defaults'
 
 const remoteBinding = () => (app.userDb!.isSyncActive ? app.userDb! : undefined)
 
@@ -27,10 +27,14 @@ export const useBudgetSettingsRef = () => {
             let doc = await app.userDb!.fetchBudgetSettings()
             if (!doc) {
                 await app.userDb!.createBudgetSettings({
+                    rowLabels: createDefaultRowLabels(),
                     savingsAccounts: [],
                     showCategoryPercents: true,
                     showSubcategoryPercents: false,
                 })
+                doc = await app.userDb!.fetchBudgetSettings()
+            } else if (!Array.isArray(doc.rowLabels)) {
+                await app.userDb!.saveBudgetSettings({ ...doc, rowLabels: createDefaultRowLabels() })
                 doc = await app.userDb!.fetchBudgetSettings()
             }
             return doc!

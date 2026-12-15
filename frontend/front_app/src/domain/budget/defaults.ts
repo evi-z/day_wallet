@@ -5,6 +5,7 @@ import type {
     BudgetPeriodData,
     BudgetSubcategory,
     BudgetSubcategoryDefinition,
+    RowLabel,
 } from './types'
 
 export const createBudgetId = (): string => {
@@ -63,6 +64,11 @@ export const instantiateDefaultCategories = (definitions: BudgetCategoryDefiniti
     definitions
         .filter(definition => definition.archived !== true && definition.inDefault !== false)
         .map(instantiateCategory)
+
+/** Стартовый шаблон метки: можно сразу отмечать оплаченные статьи. */
+export const createDefaultRowLabels = (): RowLabel[] => [
+    { id: 'row-label-paid', name: 'Оплачено', color: '#15803d', style: 'amount' },
+]
 
 export const createIncome = (name = 'Зарплата', amount = 0): BudgetIncome => ({
     id: createBudgetId(),

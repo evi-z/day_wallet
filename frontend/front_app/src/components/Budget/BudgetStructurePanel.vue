@@ -109,6 +109,15 @@
                     </q-card-section>
                 </q-card>
 
+                <q-card id="row-labels-settings" flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title">Метки статей</q-card-section>
+                    <q-separator />
+                    <q-card-section>
+                        <BudgetRowLabelsSettings :labels="rowLabels"
+                            @update:labels="value => emit('update:rowLabels', value)" />
+                    </q-card-section>
+                </q-card>
+
                 <q-card flat bordered class="structure-card">
                     <q-card-section class="structure-card__title structure-title-row">
                         <span class="col">Постоянные статьи</span>
@@ -187,6 +196,7 @@ import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import BudgetPeriodChipsSettings from './BudgetPeriodChipsSettings.vue';
+import BudgetRowLabelsSettings from './BudgetRowLabelsSettings.vue';
 import SummaryViewSettings from './SummaryViewSettings.vue';
 import ReorderControls from './ReorderControls.vue';
 import { calcSavingsBalanceNow, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
@@ -209,6 +219,7 @@ import type {
     BudgetSummaryRuleId,
     BudgetSummaryRuleOverride,
     BudgetSummaryView,
+    RowLabel,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -224,6 +235,7 @@ const props = defineProps<{
     periodChips: BudgetPeriodChip[],
     periodChipOrder: string[],
     chipColors: BudgetPeriodChipColors,
+    rowLabels: RowLabel[],
     currentDate: string,
     tab: 'general' | 'allocations' | 'summary',
     summaryColumns: BudgetSummaryColumn[],
@@ -239,6 +251,7 @@ const emit = defineEmits<{
     'update:periodChips': [value: BudgetPeriodChip[]],
     'update:periodChipOrder': [value: string[]],
     'update:chipColors': [value: BudgetPeriodChipColors],
+    'update:rowLabels': [value: RowLabel[]],
     'update:tab': [value: 'general' | 'allocations' | 'summary'],
     'update:summaryColumns': [value: BudgetSummaryColumn[]],
     'update:summaryViews': [value: BudgetSummaryView[]],

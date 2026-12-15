@@ -1,10 +1,10 @@
 import { inject, provide } from 'vue'
-import type { BudgetSettingsData, RowLabel } from 'src/domain/budget/types'
+import type { BudgetSettingsData } from 'src/domain/budget/types'
 import { budgetStateKey, usePersistentState } from './useBudgetPageState'
 
 const layoutKey = Symbol('periodLayout')
 
-export function providePeriodLayout(settings: { value: BudgetSettingsData }) {
+export function providePeriodLayout(settings: { value: BudgetSettingsData }, options?: { openLabelSettings?: () => void }) {
     const { state: width } = usePersistentState({
         key: () => budgetStateKey('panel-width'),
         defaultValue: () => 360,
@@ -14,7 +14,7 @@ export function providePeriodLayout(settings: { value: BudgetSettingsData }) {
     const layout = {
         width,
         get labels() { return settings.value.rowLabels ?? [] },
-        add(label: RowLabel) { (settings.value.rowLabels ??= []).push(label) },
+        openLabelSettings: options?.openLabelSettings ?? (() => {}),
     }
     provide(layoutKey, layout)
     return layout

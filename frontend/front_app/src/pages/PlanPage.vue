@@ -56,6 +56,7 @@
                     :show-subcategory-percents="showSubcategoryPercents"
                     :period-chips="periodChips" :chip-colors="chipColors"
                     :period-chip-order="periodChipOrder" :current-date="currentDate"
+                    :row-labels="rowLabels"
                     :tab="structureTab" :summary-columns="summaryColumns"
                     :summary-views="summaryViews" :summary-view-overrides="summaryViewOverrides"
                     :selected-view-id="selectedViewId"
@@ -65,6 +66,7 @@
                     @update:period-chips="setPeriodChips"
                     @update:chip-colors="setChipColors"
                     @update:period-chip-order="setPeriodChipOrder"
+                    @update:row-labels="setRowLabels"
                     @update:summary-columns="setSummaryColumns"
                     @update:summary-views="setSummaryViews"
                     @update:summary-view-overrides="setSummaryViewOverrides"
@@ -135,6 +137,7 @@ import type {
     BudgetSummaryRuleId,
     BudgetSummaryRuleOverride,
     BudgetSummaryView,
+    RowLabel,
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
@@ -156,7 +159,12 @@ const { state: structureTab } = usePersistentString<'general' | 'allocations' | 
     values: ['general', 'allocations', 'summary'],
 })
 const settingsRef = useBudgetSettingsRef()
-providePeriodLayout(settingsRef)
+const openLabelSettings = () => {
+    tab.value = 'structure'
+    structureTab.value = 'allocations'
+    void nextTick(() => document.getElementById('row-labels-settings')?.scrollIntoView({ block: 'center' }))
+}
+providePeriodLayout(settingsRef, { openLabelSettings })
 const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)
 const currentDate = ref(todayIso())
@@ -171,6 +179,7 @@ const periodChipOrder = computed(() => normalizePeriodChipOrder(
     settingsRef.value.periodChipOrder,
     periodChips.value,
 ))
+const rowLabels = computed(() => settingsRef.value.rowLabels ?? [])
 const summaryViews = computed(() => settingsRef.value.summaryViews ?? [])
 const summaryViewOverrides = computed(() => settingsRef.value.summaryViewOverrides ?? {})
 const selectedViewId = computed(() => {
@@ -217,6 +226,10 @@ const setChipColors = (value: BudgetPeriodChipColors) => {
 
 const setPeriodChipOrder = (value: string[]) => {
     settingsRef.value.periodChipOrder = value
+}
+
+const setRowLabels = (value: RowLabel[]) => {
+    settingsRef.value.rowLabels = value
 }
 const setSummaryColumns = (value: BudgetSummaryColumn[]) => {
     settingsRef.value.summaryColumns = value
