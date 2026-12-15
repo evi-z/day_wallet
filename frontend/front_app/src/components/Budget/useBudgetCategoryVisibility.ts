@@ -10,6 +10,7 @@ import {
 export const useBudgetCategoryVisibility = (options: {
     categories: () => BudgetCategory[],
     income: () => BudgetIncome | undefined,
+    hasLabel: (leafId: string) => boolean,
     amountOf: (leafId: string) => number,
 }) => {
     const hasAllocations = () => Object.values(options.income()?.allocations ?? {})
@@ -24,7 +25,7 @@ export const useBudgetCategoryVisibility = (options: {
 
     const leafVisible = (leafId: string) => {
         if (!options.income() || showEmpty.value) return true
-        return Boolean(options.income()?.comments?.[leafId] || options.income()?.labelIds?.[leafId])
+        return Boolean(options.income()?.comments?.[leafId]?.trim() || options.hasLabel(leafId))
             || options.amountOf(leafId) !== 0 || focusedLeafId.value === leafId
     }
 

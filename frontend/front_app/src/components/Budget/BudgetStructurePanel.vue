@@ -99,26 +99,6 @@
 
             <template v-else-if="tab === 'allocations'">
                 <q-card flat bordered class="structure-card">
-                    <q-card-section class="structure-card__title">Отображение</q-card-section>
-                    <q-separator />
-                    <q-card-section class="display-settings">
-                        <q-toggle dense :model-value="showCategoryPercents" label="Проценты у статей"
-                            @update:model-value="value => emit('update:showCategoryPercents', value)" />
-                        <q-toggle dense :model-value="showSubcategoryPercents" label="Проценты у подстатей"
-                            @update:model-value="value => emit('update:showSubcategoryPercents', value)" />
-                    </q-card-section>
-                </q-card>
-
-                <q-card id="row-labels-settings" flat bordered class="structure-card">
-                    <q-card-section class="structure-card__title">Метки статей</q-card-section>
-                    <q-separator />
-                    <q-card-section>
-                        <BudgetRowLabelsSettings :labels="rowLabels"
-                            @update:labels="value => emit('update:rowLabels', value)" />
-                    </q-card-section>
-                </q-card>
-
-                <q-card flat bordered class="structure-card">
                     <q-card-section class="structure-card__title structure-title-row">
                         <span class="col">Постоянные статьи</span>
                         <q-btn v-if="archivedCount > 0 || showArchived" flat round dense size="sm"
@@ -146,6 +126,26 @@
                         <BudgetCatalogRows v-if="catalogReady" :categories="catalog" :accounts="accounts"
                             :ensure-account="ensureAccount" :usage-of="usageOf" :show-archived="showArchived"
                             :reorder-mode="catalogReorderMode" />
+                    </q-card-section>
+                </q-card>
+
+                <q-card flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title">Отображение</q-card-section>
+                    <q-separator />
+                    <q-card-section class="display-settings">
+                        <q-toggle dense :model-value="showCategoryPercents" label="Проценты у статей"
+                            @update:model-value="value => emit('update:showCategoryPercents', value)" />
+                        <q-toggle dense :model-value="showSubcategoryPercents" label="Проценты у подстатей"
+                            @update:model-value="value => emit('update:showSubcategoryPercents', value)" />
+                    </q-card-section>
+                </q-card>
+
+                <q-card id="row-labels-settings" flat bordered class="structure-card">
+                    <q-card-section class="structure-card__title">Метки статей</q-card-section>
+                    <q-separator />
+                    <q-card-section>
+                        <BudgetRowLabelsSettings :labels="rowLabels"
+                            @update:labels="value => emit('update:rowLabels', value)" />
                     </q-card-section>
                 </q-card>
 

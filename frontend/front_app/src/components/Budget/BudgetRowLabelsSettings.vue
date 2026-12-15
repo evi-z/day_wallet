@@ -129,7 +129,7 @@ const previewLabel = computed(() =>
 const sameColor = (left: string, right: string) =>
     left.toLowerCase() === right.toLowerCase()
 
-const addAlpha = (color: string) => color.slice(0, 7) + '30'
+const addAlpha = (color: string) => `color-mix(in srgb, ${color} 19%, white)`
 
 const previewRowStyle = computed(() => {
     const label = previewLabel.value
@@ -156,7 +156,7 @@ const setStyle = (label: RowLabel, style: RowLabel['style']) => updateLabel(labe
 const rename = (label: RowLabel, name: string) => updateLabel(label.id, { name })
 
 const trimName = (label: RowLabel) => {
-    const name = label.name.trim()
+    const name = label.name.trim() || 'Без названия'
     if (name !== label.name) updateLabel(label.id, { name })
 }
 
@@ -187,6 +187,7 @@ const askRemove = (label: RowLabel) => {
 
 <style lang="scss" scoped>
 .labels-settings {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -213,7 +214,7 @@ const askRemove = (label: RowLabel) => {
 
 .label-edit-row {
     display: grid;
-    grid-template-columns: 28px minmax(110px, 1fr) auto 30px;
+    grid-template-columns: 28px minmax(0, 1fr) 196px 30px;
     gap: 8px;
     align-items: center;
     min-height: 46px;
@@ -275,7 +276,8 @@ const askRemove = (label: RowLabel) => {
 }
 
 .label-style {
-    display: inline-flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2px;
     padding: 2px;
     border-radius: 7px;
@@ -283,7 +285,7 @@ const askRemove = (label: RowLabel) => {
 }
 
 .label-style__option {
-    padding: 4px 9px;
+    padding: 4px 2px;
     border: 0;
     border-radius: 5px;
     background: transparent;
@@ -397,7 +399,7 @@ const askRemove = (label: RowLabel) => {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    height: 28px;
+    height: 30px;
     padding: 0 6px;
     border-radius: 4px;
     background: #f5f8fb;
@@ -415,6 +417,7 @@ const askRemove = (label: RowLabel) => {
     align-items: center;
     gap: 6px;
     margin-top: 8px;
+    overflow-wrap: anywhere;
     color: #64748b;
     font-size: 12px;
 }
@@ -426,7 +429,7 @@ const askRemove = (label: RowLabel) => {
     border-radius: 50%;
 }
 
-@media (max-width: 1100px) {
+@container (max-width: 770px) {
     .labels-settings__layout {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -436,7 +439,7 @@ const askRemove = (label: RowLabel) => {
     }
 }
 
-@media (max-width: 599px) {
+@container (max-width: 460px) {
     .label-edit-row {
         grid-template-columns: 28px minmax(0, 1fr) 30px;
         row-gap: 6px;
@@ -458,7 +461,8 @@ const askRemove = (label: RowLabel) => {
     }
 
     .label-style {
-        grid-column: 2 / 4;
+        grid-column: 1 / -1;
+        width: min(100%, 196px);
         grid-row: 2;
         justify-self: start;
     }

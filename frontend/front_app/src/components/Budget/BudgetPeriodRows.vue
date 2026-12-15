@@ -358,7 +358,9 @@ const layout = usePeriodLayout()
 const labelStyle = (id: string) => {
     const label = layout.labels.find(item => item.id === props.income.labelIds?.[id])
     if (!label || label.style === 'dot') return {}
-    return { [label.style === 'row' ? '--row-bg' : '--amount-bg']: label.color + '30' }
+    const background = `color-mix(in srgb, ${label.color} 19%, white)`
+    return label.style === 'row' ? { '--row-bg': background }
+        : { '--amount-bg': background, '--amount-line': 'transparent' }
 }
 const editingComment = ref<string>()
 const commentId = (id: string) => 'comment-' + props.income.id + '-' + id
@@ -408,6 +410,7 @@ const {
 } = useBudgetCategoryVisibility({
     categories: () => props.categories,
     income: () => props.income,
+    hasLabel: id => layout.labels.some(label => label.id === props.income.labelIds?.[id]),
     amountOf,
 })
 
@@ -804,11 +807,11 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 }
 
 .cat-amount--editable :deep(.q-field__control:hover) {
-    background: #f1f5f9;
+    background: var(--amount-bg, #f1f5f9);
 }
 
-.cat-amount--editable :deep(.q-field--focused .q-field__control) {
-    background: #fff;
+.cat-amount--editable.q-field--focused :deep(.q-field__control) {
+    background: var(--amount-bg, white);
     box-shadow: inset 0 0 0 1px #059669;
 }
 
@@ -825,9 +828,16 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     font-size: 12.5px;
 }
 
+.cat-amount :deep(.q-field__control::before) {
+    border-bottom-color: var(--amount-line, #dce4ec);
+}
+
 .cat-total {
+    height: 30px;
+    line-height: 30px;
+    border-radius: 4px;
     background: var(--amount-bg);
-    padding-right: 6px;
+    padding: 0 6px;
     color: #374151;
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
