@@ -56,7 +56,16 @@ export type BudgetCategory = BudgetCategoryBase & {
 export type BudgetCategoryNode = BudgetCategory | BudgetCategoryDefinition
 export type BudgetSubcategoryNode = BudgetSubcategory | BudgetSubcategoryDefinition
 
+export type RowLabel = {
+    id: string
+    name: string
+    color: string
+    style: 'amount' | 'dot' | 'row'
+}
+
 export type BudgetIncome = {
+    comments?: Record<string, string>
+    labelIds?: Record<string, string>
     id: string
     name: string
     amount: number
@@ -159,6 +168,7 @@ export type BudgetSummaryView = {
 }
 
 export type BudgetSettingsData = {
+    rowLabels?: RowLabel[]
     savingsAccounts: BudgetSavingsAccount[]
     /** Показывать долю статьи от дохода текущего прихода */
     showCategoryPercents?: boolean

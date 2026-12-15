@@ -10,7 +10,7 @@
         </q-tabs>
 
         <q-tab-panels v-model="tab" class="budget-panels">
-            <q-tab-panel name="allocations" class="budget-panel">
+            <q-tab-panel name="allocations" class="budget-panel allocation-panel">
                 <div class="tab-toolbar">
                     <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Период"
                         :disable="!catalogReady" @click="createOpen = true" />
@@ -37,7 +37,7 @@
                         :period-chips="periodChips" :chip-colors="chipColors"
                         :chip-order="periodChipOrder"
                         :is-current="doc._id === currentPeriodId"
-                        :default-expanded="doc._id === defaultExpandedPeriodId"
+                        :is-default-expanded="doc._id === defaultExpandedPeriodId"
                         @delete="handleDelete" @changed="scheduleReload" />
                 </div>
             </q-tab-panel>
@@ -83,6 +83,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import InnerLoading from 'src/components/InnerLoading/index.vue';
+import { providePeriodLayout } from 'src/components/Budget/periodLayout'
 import BudgetPeriodCard from 'src/components/Budget/BudgetPeriodCard.vue';
 import BudgetPeriodDialog from 'src/components/Budget/BudgetPeriodDialog.vue';
 import BudgetSummary from 'src/components/Budget/BudgetSummary.vue';
@@ -155,6 +156,7 @@ const { state: structureTab } = usePersistentString<'general' | 'allocations' | 
     values: ['general', 'allocations', 'summary'],
 })
 const settingsRef = useBudgetSettingsRef()
+providePeriodLayout(settingsRef)
 const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)
 const currentDate = ref(todayIso())
@@ -613,6 +615,11 @@ const saveCategoryToCatalog = async (
 
 .budget-tabs :deep(.q-tab__indicator) {
     height: 2px;
+}
+
+.budget-panels:has(.allocation-panel),
+.budget-panels :deep(.q-panel:has(> .allocation-panel)) {
+    overflow: visible;
 }
 
 .budget-panels {

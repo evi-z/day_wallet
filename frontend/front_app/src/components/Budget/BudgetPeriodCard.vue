@@ -58,88 +58,120 @@
                 <q-separator />
 
                 <div class="period-body">
-                    <div class="section-head">
-                        <div class="section-label">Приходы</div>
-                        <div class="section-actions">
-                            <q-btn v-if="period.incomes.length > 1 || period.categories.length > 1"
-                                flat dense no-caps size="sm"
-                                :icon="reorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
-                                :label="reorderMode ? 'Готово' : 'Порядок'"
-                                @click="reorderMode = !reorderMode">
-                                <q-tooltip>Порядок приходов и статей</q-tooltip>
-                            </q-btn>
-                            <q-btn flat round dense size="sm" icon="sym_o_add" class="section-add"
-                                aria-label="Добавить приход" @click="addIncome">
-                                <q-tooltip>Добавить приход</q-tooltip>
-                            </q-btn>
-                        </div>
-                    </div>
-                    <div class="income-list">
-                        <BudgetIncomeBlock v-for="(income, index) in period.incomes" :key="income.id" :income="income"
-                            :period="period" :accounts="accounts" :ensure-account="ensureAccount"
-                            :catalog="catalog" :save-to-catalog="saveCategory"
-                            :show-category-percents="showCategoryPercents"
-                            :show-subcategory-percents="showSubcategoryPercents"
-                            :can-remove="period.incomes.length > 1"
-                            :reorder-mode="reorderMode"
-                            :can-move-up="index > 0" :can-move-down="index < period.incomes.length - 1"
-                            @move="delta => moveIncome(income, delta)"
-                            @remove="removeIncome" />
-                    </div>
-                    <template v-if="accounts.length">
-                        <div class="section-head section-head--savings">
-                            <div class="section-label">Сбережения</div>
-                            <q-btn v-if="inactiveSavingsCount > 0 || showAllSavings" flat round dense size="sm"
-                                class="savings-visibility"
-                                :icon="showAllSavings ? 'sym_o_visibility_off' : 'sym_o_visibility'"
-                                :aria-label="showAllSavings ? 'Скрыть неиспользуемые счета' : 'Показать все счета'"
-                                @click="toggleShowAllSavings">
-                                <q-tooltip>
-                                    {{ showAllSavings
-                                        ? 'Скрыть неиспользуемые счета'
-                                        : `Показать все счета (${inactiveSavingsCount})` }}
-                                </q-tooltip>
-                            </q-btn>
-                        </div>
-                        <template v-if="visibleAccounts.length">
-                            <div class="savings-line savings-line--head">
-                                <span>Счёт</span>
-                                <span class="savings-head__metric">из приходов</span>
-                                <span class="savings-head__metric">доп. пополнение</span>
-                                <span class="savings-head__metric">остаток</span>
-                                <span />
-                            </div>
-                            <div v-for="account in visibleAccounts" :key="account.id" class="savings-line">
-                                <div class="savings-line__name">
-                                    <q-icon name="sym_o_savings" size="15px" class="savings-line__icon" />
-                                    <span>{{ account.name }}</span>
-                                    <span class="savings-line__leader" />
-                                </div>
-                                <div class="savings-line__metric">
-                                    <span class="savings-line__label">из приходов</span>
-                                    <span class="savings-line__value">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
-                                </div>
-                                <div class="savings-line__metric">
-                                    <span class="savings-line__label">доп. пополнение</span>
-                                    <MoneyInput :model-value="deltaOf(account.id)" dense outlined
-                                        class="savings-line__input budget-field"
-                                        @update:model-value="value => setDelta(account.id, value)"
-                                        @focus="focusedSavingsId = account.id"
-                                        @blur="focusedSavingsId = undefined" />
-                                </div>
-                                <div class="savings-line__metric savings-line__metric--balance">
-                                    <span class="savings-line__label">остаток</span>
-                                    <span class="savings-line__value">{{ formatMoney(savings[account.id]?.balance ?? 0) }}</span>
+                    <q-resize-observer @resize="size => bodyWidth = size.width" />
+                    <q-splitter class="period-split" :class="{ stacked: !wide }" reverse unit="px"
+                        :disable="!wide" :limits="[280, maxPanel]" :model-value="Math.min(width, maxPanel)"
+                        @update:model-value="value => width = value">
+                        <template #before>
+                            <div class="section-head">
+                                <div class="section-label">Приходы</div>
+                                <div class="section-actions">
+                                    <q-btn v-if="period.incomes.length > 1 || period.categories.length > 1"
+                                        flat dense no-caps size="sm"
+                                        :icon="reorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
+                                        :label="reorderMode ? 'Готово' : 'Порядок'"
+                                        @click="reorderMode = !reorderMode">
+                                        <q-tooltip>Порядок приходов и статей</q-tooltip>
+                                    </q-btn>
+                                    <q-btn flat round dense size="sm" icon="sym_o_add" class="section-add"
+                                        aria-label="Добавить приход" @click="addIncome">
+                                        <q-tooltip>Добавить приход</q-tooltip>
+                                    </q-btn>
                                 </div>
                             </div>
-                        </template>
-                        <div v-else class="savings-empty">
-                            Нет движения по счетам в этом периоде.
-                        </div>
-                    </template>
+                            <div class="income-list">
+                                <BudgetIncomeBlock v-for="(income, index) in period.incomes" :key="income.id" :income="income"
+                                    :period="period" :accounts="accounts" :ensure-account="ensureAccount"
+                                    :catalog="catalog" :save-to-catalog="saveCategory"
+                                    :show-category-percents="showCategoryPercents"
+                                    :show-subcategory-percents="showSubcategoryPercents"
+                                    :can-remove="period.incomes.length > 1"
+                                    :reorder-mode="reorderMode"
+                                    :can-move-up="index > 0" :can-move-down="index < period.incomes.length - 1"
+                                    @move="delta => moveIncome(income, delta)"
+                                    @remove="removeIncome" />
+                            </div>
+                            <template v-if="accounts.length">
+                                <div class="section-head section-head--savings">
+                                    <div class="section-label">Сбережения</div>
+                                    <q-btn v-if="inactiveSavingsCount > 0 || showAllSavings" flat round dense size="sm"
+                                        class="savings-visibility"
+                                        :icon="showAllSavings ? 'sym_o_visibility_off' : 'sym_o_visibility'"
+                                        :aria-label="showAllSavings ? 'Скрыть неиспользуемые счета' : 'Показать все счета'"
+                                        @click="toggleShowAllSavings">
+                                        <q-tooltip>
+                                            {{ showAllSavings
+                                                ? 'Скрыть неиспользуемые счета'
+                                                : `Показать все счета (${inactiveSavingsCount})` }}
+                                        </q-tooltip>
+                                    </q-btn>
+                                </div>
+                                <template v-if="visibleAccounts.length">
+                                    <div class="savings-line savings-line--head">
+                                        <span>Счёт</span>
+                                        <span class="savings-head__metric">из приходов</span>
+                                        <span class="savings-head__metric">доп. пополнение</span>
+                                        <span class="savings-head__metric">остаток</span>
+                                        <span />
+                                    </div>
+                                    <div v-for="account in visibleAccounts" :key="account.id" class="savings-line">
+                                        <div class="savings-line__name">
+                                            <q-icon name="sym_o_savings" size="15px" class="savings-line__icon" />
+                                            <span>{{ account.name }}</span>
+                                            <span class="savings-line__leader" />
+                                        </div>
+                                        <div class="savings-line__metric">
+                                            <span class="savings-line__label">из приходов</span>
+                                            <span class="savings-line__value">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
+                                        </div>
+                                        <div class="savings-line__metric">
+                                            <span class="savings-line__label">доп. пополнение</span>
+                                            <MoneyInput :model-value="deltaOf(account.id)" dense outlined
+                                                class="savings-line__input budget-field"
+                                                @update:model-value="value => setDelta(account.id, value)"
+                                                @focus="focusedSavingsId = account.id"
+                                                @blur="focusedSavingsId = undefined" />
+                                        </div>
+                                        <div class="savings-line__metric savings-line__metric--balance">
+                                            <span class="savings-line__label">остаток</span>
+                                            <span class="savings-line__value">{{ formatMoney(savings[account.id]?.balance ?? 0) }}</span>
+                                        </div>
+                                    </div>
+                                </template>
+                                <div v-else class="savings-empty">
+                                    Нет движения по счетам в этом периоде.
+                                </div>
+                            </template>
 
-                    <q-input v-model="period.notes" type="textarea" autogrow outlined dense
-                        label="Заметки периода" class="period-notes" />
+                        </template>
+                        <template #separator><q-icon name="sym_o_drag_indicator" color="blue-grey-5" /></template>
+                        <template #after>
+                            <aside class="period-tools">
+                                <div v-if="wide" class="period-balance">
+                                    <span>{{ totals.freeTotal < 0 ? 'Перерасход' : 'Свободно' }}</span>
+                                    <strong :class="totals.freeTotal < 0 ? 'text-negative' : 'text-primary'">
+                                        {{ formatMoney(Math.abs(totals.freeTotal)) }}
+                                    </strong>
+                                </div>
+                                <q-tabs v-if="wide" v-model="tool" dense no-caps align="left" active-color="primary">
+                                    <q-tab name="notes" label="Заметки" />
+                                    <q-tab name="actions" label="Управление" />
+                                </q-tabs>
+                                <q-input v-show="!wide || tool === 'notes'" v-model="period.notes" type="textarea"
+                                    :key="wide ? 1 : 0" :autogrow="!wide" :rows="7" outlined dense label="Заметки периода" class="period-notes" />
+                                <div v-if="wide && tool === 'actions'" class="period-actions">
+                                    <span>Распределено {{ formatMoney(totals.allocatedTotal) }}</span>
+                                    <q-btn flat no-caps align="left" icon="sym_o_add" label="Добавить приход" @click="addIncome" />
+                                    <q-btn flat no-caps align="left" icon="sym_o_swap_vert"
+                                        :label="reorderMode ? 'Завершить перестановку' : 'Изменить порядок'"
+                                        @click="reorderMode = !reorderMode" />
+                                    <q-btn v-if="inactiveSavingsCount || showAllSavings" flat no-caps align="left"
+                                        icon="sym_o_savings" :label="showAllSavings ? 'Скрыть пустые счета' : 'Все счета'"
+                                        @click="toggleShowAllSavings" />
+                                </div>
+                            </aside>
+                        </template>
+                    </q-splitter>
                 </div>
             </div>
         </template>
@@ -150,6 +182,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
+import { usePeriodLayout } from './periodLayout'
 import BudgetIncomeBlock from './BudgetIncomeBlock.vue';
 import { useBudgetPeriodRef } from 'src/services/database/wrappers/budget';
 import {
@@ -221,6 +254,11 @@ const $q = useQuasar()
 const periodRef = useBudgetPeriodRef(props.docId)
 const ready = ref(false)
 const reorderMode = ref(false)
+const { width } = usePeriodLayout()
+const bodyWidth = ref(0)
+const wide = computed(() => bodyWidth.value >= 1020)
+const maxPanel = computed(() => Math.max(280, Math.min(520, bodyWidth.value - 730)))
+const tool = ref('notes')
 
 const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentBoolean({
     key: () => budgetStateKey('period', props.docId, 'collapsed'),
@@ -438,6 +476,7 @@ const confirmDelete = () => {
 
 <style lang="scss" scoped>
 .period-card {
+    overflow: visible;
     border-radius: 10px;
 }
 
@@ -528,6 +567,9 @@ const confirmDelete = () => {
 }
 
 .period-body {
+    position: relative;
+    max-width: 1580px;
+    margin-inline: auto;
     padding: 8px 14px 12px;
 }
 
@@ -671,6 +713,26 @@ const confirmDelete = () => {
 .savings-line__input :deep(.q-field__marginal) {
     height: 30px;
 }
+
+.period-split {
+    overflow: visible;
+    align-items: stretch;
+    :deep(.q-splitter__panel) { height: auto; overflow: visible; min-width: 0; }
+    :deep(.q-splitter__before) { padding-right: 16px; }
+    :deep(.q-splitter__after) { padding-left: 16px; }
+    &.stacked {
+        display: block;
+        :deep(.q-splitter__separator) { display: none; }
+        :deep(.q-splitter__panel) { width: 100% !important; padding: 0; }
+    }
+}
+
+.period-tools { position: sticky; top: 12px; }
+.period-balance { display: flex; justify-content: space-between; padding: 8px; background: #eef7f5; border-radius: 6px; }
+.period-actions { display: grid; gap: 6px; padding-top: 10px; }
+.period-split:not(.stacked) .period-notes :deep(textarea) { resize: vertical; min-height: 125px; max-height: 58vh; }
+.savings-line { max-width: 818px; }
+.savings-line:focus-within, .savings-line:hover { background: #e0effa; }
 
 .period-notes {
     margin-top: 10px;

@@ -1,5 +1,5 @@
 <template>
-    <div class="rows">
+    <div class="rows" :class="{ shares: showCategoryPercents || showSubcategoryPercents }" @keyup.enter="nextAmount">
         <div class="cat-row cat-head">
             <div class="cat-head__name">
                 <q-btn v-if="parentCategories.length" flat round dense size="xs" class="cat-head__toggle"
@@ -12,12 +12,15 @@
                 </q-btn>
                 <span>Статья</span>
             </div>
+            <span />
             <span class="cat-head__amount">Сумма</span>
+            <span class="share">{{ showCategoryPercents || showSubcategoryPercents ? 'Доля' : '' }}</span>
+            <span class="comment-heading">Комментарий</span>
             <span />
         </div>
 
         <div v-for="category in visibleCategories" :key="category.id" class="group">
-            <div class="cat-row cat-row--category" :class="{ 'cat-row--parent': category.children.length }"
+            <div class="cat-row cat-row--category" :style="labelStyle(category.id)" :class="{ 'cat-row--parent': category.children.length }"
                 @click="handleCategoryRowClick(category, $event)">
                 <div class="cat-name-wrap">
                     <q-input v-if="editingId === category.id" v-model="draftName" dense borderless autofocus
@@ -48,25 +51,34 @@
                         class="cat-link cat-link--missing">
                         <q-tooltip>Определение в каталоге удалено</q-tooltip>
                     </q-icon>
-                    <span class="cat-leader" />
-                    <span v-if="showCategoryPercents" class="cat-percent">
-                        {{ formatPercent(percentOf(categoryAmount(category))) }}
-                    </span>
                 </div>
 
+                <BudgetRowLabel :income="income" :row-id="category.id" />
                 <MoneyInput v-if="!category.children.length" :model-value="amountOf(category.id)"
                     dense :outlined="false" class="cat-amount cat-amount--editable budget-field"
                     @update:model-value="value => setAmount(category.id, value)"
                     @focus="focusedLeafId = category.id" @blur="focusedLeafId = undefined" />
                 <div v-else class="cat-total">{{ formatMoney(categoryTotal(category.id)) }}</div>
 
+                <span class="share">
+                    <span v-if="showCategoryPercents" class="cat-percent">
+                        {{ formatPercent(percentOf(categoryAmount(category))) }}
+                    </span>
+                </span>
+                <textarea rows="1" class="row-comment" :class="{ filled: income.comments?.[category.id] || editingComment === category.id }"
+                    :id="commentId(category.id)" @blur="editingComment = undefined" :value="income.comments?.[category.id]" :aria-label="'Комментарий: ' + category.name"
+                    placeholder="+ Комментарий" @input="comment(category.id, $event)" @click.stop
+                    @keydown.enter.exact.prevent="($event.target as HTMLTextAreaElement).blur()" />
                 <ReorderControls v-if="reorderMode" :can-up="canMoveCategory(category, -1)"
                     :can-down="canMoveCategory(category, 1)"
                     @up="moveCategory(category, -1)" @down="moveCategory(category, 1)" />
                 <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
                     aria-label="Действия со статьёй">
-                    <q-menu>
+                    <q-menu @hide="focusComment">
                         <q-list dense style="min-width: 250px">
+                            <q-item class="lt-sm" clickable v-close-popup @click="editingComment = category.id">
+                                <q-item-section>Комментарий</q-item-section>
+                            </q-item>
                             <q-item v-if="category.children.length" clickable v-close-popup
                                 @click="startEditing(category, false)">
                                 <q-item-section>Переименовать</q-item-section>
@@ -112,7 +124,7 @@
                 </q-btn>
             </div>
 
-            <div v-for="child in visibleChildren(category)" :key="child.id" class="cat-row cat-row--sub">
+            <div v-for="child in visibleChildren(category)" :key="child.id" class="cat-row cat-row--sub" :style="labelStyle(child.id)">
                 <div class="cat-name-wrap">
                     <q-input v-if="editingId === child.id" v-model="draftName" dense borderless autofocus
                         class="cat-name cat-name-edit" :style="{ width: editWidth + 'px' }" placeholder="Подстатья"
@@ -133,24 +145,33 @@
                         size="13px" class="cat-link cat-link--missing">
                         <q-tooltip>Определение в каталоге удалено</q-tooltip>
                     </q-icon>
-                    <span class="cat-leader" />
-                    <span v-if="showSubcategoryPercents" class="cat-percent">
-                        {{ formatPercent(percentOf(amountOf(child.id))) }}
-                    </span>
                 </div>
 
+                <BudgetRowLabel :income="income" :row-id="child.id" />
                 <MoneyInput :model-value="amountOf(child.id)" dense :outlined="false"
                     class="cat-amount cat-amount--editable budget-field"
                     @update:model-value="value => setAmount(child.id, value)"
                     @focus="focusedLeafId = child.id" @blur="focusedLeafId = undefined" />
 
+                <span class="share">
+                    <span v-if="showSubcategoryPercents" class="cat-percent">
+                        {{ formatPercent(percentOf(amountOf(child.id))) }}
+                    </span>
+                </span>
+                <textarea rows="1" class="row-comment" :class="{ filled: income.comments?.[child.id] || editingComment === child.id }"
+                    :id="commentId(child.id)" @blur="editingComment = undefined" :value="income.comments?.[child.id]" :aria-label="'Комментарий: ' + child.name"
+                    placeholder="+ Комментарий" @input="comment(child.id, $event)" @click.stop
+                    @keydown.enter.exact.prevent="($event.target as HTMLTextAreaElement).blur()" />
                 <ReorderControls v-if="reorderMode" :can-up="canMoveChild(category, child, -1)"
                     :can-down="canMoveChild(category, child, 1)"
                     @up="moveChild(category, child, -1)" @down="moveChild(category, child, 1)" />
                 <q-btn v-else flat round dense size="sm" icon="sym_o_more_horiz" class="cat-menu"
                     aria-label="Действия с подстатьёй">
-                    <q-menu>
+                    <q-menu @hide="focusComment">
                         <q-list dense style="min-width: 240px">
+                            <q-item class="lt-sm" clickable v-close-popup @click="editingComment = child.id">
+                                <q-item-section>Комментарий</q-item-section>
+                            </q-item>
                             <q-item v-if="canSaveChild(category, child)" clickable v-close-popup
                                 @click="saveChild(category, child)">
                                 <q-item-section>Сохранить в каталог</q-item-section>
@@ -210,6 +231,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
+import BudgetRowLabel from './BudgetRowLabel.vue'
+import { usePeriodLayout } from './periodLayout'
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogPicker from './BudgetCatalogPicker.vue';
 import BudgetSavingsMenuItems from './BudgetSavingsMenuItems.vue';
@@ -328,6 +351,30 @@ const canMoveChild = (category: BudgetCategory, child: BudgetSubcategory, delta:
 const moveChild = (category: BudgetCategory, child: BudgetSubcategory, delta: number) => {
     const ids = visibleChildren(category).map(item => item.id)
     moveVisibleById(category.children, ids, child.id, delta)
+}
+
+const layout = usePeriodLayout()
+const labelStyle = (id: string) => {
+    const label = layout.labels.find(item => item.id === props.income.labelIds?.[id])
+    if (!label || label.style === 'dot') return {}
+    return { [label.style === 'row' ? '--row-bg' : '--amount-bg']: label.color + '30' }
+}
+const editingComment = ref<string>()
+const commentId = (id: string) => 'comment-' + props.income.id + '-' + id
+const focusComment = () => {
+    if (editingComment.value) document.getElementById(commentId(editingComment.value))?.focus()
+}
+const comment = (id: string, event: Event) => {
+    const value = (event.target as HTMLTextAreaElement).value
+    if (value) (props.income.comments ??= {})[id] = value
+    else if (props.income.comments) delete props.income.comments[id]
+}
+const nextAmount = (event: KeyboardEvent) => {
+    const input = event.target as HTMLInputElement
+    if (!input.matches('.cat-amount input')) return
+    const inputs = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLInputElement>('.cat-amount input'))
+        .filter(el => el.getClientRects().length)
+    inputs[inputs.indexOf(input) + (event.shiftKey ? -1 : 1)]?.focus()
 }
 
 const amountOf = (leafId: string) => props.income.allocations?.[leafId] ?? 0
@@ -550,31 +597,37 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     flex-direction: column;
 }
 
+.shares { --share-track: 54px; }
+.share { text-align: right; }
 .cat-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 128px 28px;
-    gap: 8px;
+    grid-template-columns: minmax(0, 262px) 24px 124px var(--share-track, 0px) minmax(115px, 1fr) 28px;
+    gap: 5px;
     align-items: center;
-    min-height: 32px;
+    min-height: 35px;
     padding: 0 6px;
-    border-radius: 4px;
+    border-bottom: 1px solid #dce4ec;
+    background: var(--row-bg, white);
+    font-variant-numeric: tabular-nums;
 }
-
-.cat-row:hover {
-    background: rgba(6, 95, 70, 0.045);
+.cat-row--parent { background: var(--row-bg, #e3ecf8); font-weight: 600; }
+.cat-row:not(.cat-head):hover { box-shadow: inset 0 0 0 100px #1477ab10; }
+.cat-row:not(.cat-head):focus-within { background: #d8eef9; box-shadow: inset 3px 0 #00796b; }
+.row-comment {
+    field-sizing: content; resize: none; max-height: 130px; line-height: 19px;
+    width: 100%; min-width: 0; padding: 5px 6px; border: none; background: transparent;
+    color: #334155; font-size: 13px; font-weight: 400; border-radius: 4px;
 }
-
-.group:nth-child(even) .cat-row {
-    background: #fbfcfd;
-}
-
-.group:nth-child(even) .cat-row:hover {
-    background: rgba(6, 95, 70, 0.045);
-}
+.row-comment:focus { outline: 1px solid #00796b; background: white; }
+.row-comment::placeholder { color: transparent; }
+.cat-row:hover .row-comment::placeholder, .row-comment:focus::placeholder { color: #64748b; }
+.comment-heading { padding-left: 6px; }
+.cat-row:not(:hover):not(:focus-within) .label-trigger:not(.marked) { opacity: 0; }
+@media (hover: none) { .cat-row .label-trigger:not(.marked) { opacity: .65 !important; } }
 
 .cat-head {
     min-height: 24px;
-    color: #9ca3af;
+    color: #64748b;
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.02em;
@@ -600,8 +653,8 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     text-align: right;
 }
 
-.cat-row--sub {
-    padding-left: 16px;
+.cat-row--sub .cat-name-wrap {
+    padding-left: 14px;
 }
 
 .cat-row--parent {
@@ -664,13 +717,6 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     color: #6b7280;
 }
 
-.cat-leader {
-    flex: 1 1 0;
-    min-width: 8px;
-    margin: 0 4px;
-    border-bottom: 1px dotted #d5dbe3;
-}
-
 .cat-name-edit {
     flex: 0 0 auto;
     max-width: 360px;
@@ -694,8 +740,8 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
     flex: 0 0 auto;
     min-width: 34px;
     margin-left: 2px;
-    color: #9ca3af;
-    font-size: 10.5px;
+    color: #64748b;
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
@@ -744,7 +790,7 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 
 .cat-amount--editable :deep(.q-field__control) {
     padding: 0 6px;
-    background: #f8fafc;
+    background: var(--amount-bg, #f5f8fb);
     border-radius: 4px;
 }
 
@@ -771,6 +817,7 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 }
 
 .cat-total {
+    background: var(--amount-bg);
     padding-right: 6px;
     color: #374151;
     font-size: 12.5px;
@@ -779,7 +826,7 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 }
 
 .cat-menu {
-    color: #9ca3af;
+    color: #64748b;
 }
 
 .rows-footer {
@@ -799,9 +846,15 @@ const setSavings = (node: BudgetCategory | BudgetSubcategory, accountId: string 
 
 @media (max-width: 599px) {
     .cat-row {
-        grid-template-columns: minmax(0, 1fr) 96px 24px;
-        gap: 6px;
+        grid-template-columns: minmax(0, 1fr) 22px 92px var(--share-track, 0px) 24px;
+        gap: 2px;
+        padding: 2px;
     }
+    .shares { --share-track: 41px; }
+    .comment-heading { display: none; }
+    .row-comment { grid-column: 1 / -1; grid-row: 2; }
+    .row-comment:not(.filled):not(:focus) { display: none; }
+    .row-comment::placeholder { color: #64748b; }
 
 }
 </style>

@@ -24,12 +24,13 @@ export const useBudgetCategoryVisibility = (options: {
 
     const leafVisible = (leafId: string) => {
         if (!options.income() || showEmpty.value) return true
-        return options.amountOf(leafId) !== 0 || focusedLeafId.value === leafId
+        return Boolean(options.income()?.comments?.[leafId] || options.income()?.labelIds?.[leafId])
+            || options.amountOf(leafId) !== 0 || focusedLeafId.value === leafId
     }
 
     const categoryVisible = (category: BudgetCategory) => {
         if (!options.income() || showEmpty.value) return true
-        if (category.children.length) return category.children.some(child => leafVisible(child.id))
+        if (category.children.length) return leafVisible(category.id) || category.children.some(child => leafVisible(child.id))
         return leafVisible(category.id)
     }
 
