@@ -18,3 +18,14 @@ html, body, #q-app {
     line-height: 30px;
     text-align: right;
 }
+
+/* Режим скрытия сумм: включается кнопкой в шапке. */
+html.dw-money-blur .money-blur {
+    filter: blur(0.38em);
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html.dw-money-blur .dw-money-field input {
+    filter: blur(0.38em);
+}

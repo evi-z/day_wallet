@@ -58,7 +58,7 @@
                     dense :outlined="false" class="cat-amount cat-amount--editable budget-field"
                     @update:model-value="value => setAmount(category.id, value)"
                     @focus="focusedLeafId = category.id" @blur="focusedLeafId = undefined" />
-                <div v-else class="cat-total">{{ formatMoney(categoryTotal(category.id)) }}</div>
+                <div v-else class="cat-total money-blur">{{ formatMoney(categoryTotal(category.id)) }}</div>
 
                 <span class="share">
                     <span v-if="showCategoryPercents" class="cat-percent">

@@ -1,7 +1,7 @@
 <template>
     <q-input ref="inputRef" v-model="formattedValue" :label="label || undefined" :dense="dense" :outlined="outlined"
-        :readonly="readonly" hide-bottom-space input-class="money-input__field" @focus="handleFocus"
-        @blur="handleBlur" @keyup.enter="handleEnter" />
+        :readonly="readonly" hide-bottom-space input-class="money-input__field" class="dw-money-field"
+        @focus="handleFocus" @blur="handleBlur" @keyup.enter="handleEnter" />
 </template>
 
 <script setup lang="ts">

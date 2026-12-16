@@ -80,7 +80,7 @@
                                 </div>
                                 <div class="account-field account-field--balance">
                                     <span class="account-label">сейчас</span>
-                                    <span class="account-balance" :title="currentBalanceHint">
+                                    <span class="account-balance money-blur" :title="currentBalanceHint">
                                         {{ formatMoney(balanceOf(account.id)) }}
                                     </span>
                                 </div>
@@ -164,7 +164,7 @@
                                 <span>{{ account.name }}</span>
                             </div>
                             <span class="migration-row__sum">
-                                дельта {{ formatMoney(unrepresentedDelta(account.id)) }}
+                                дельта <span class="money-blur">{{ formatMoney(unrepresentedDelta(account.id)) }}</span>
                             </span>
                             <q-btn outline dense no-caps color="primary" label="Превратить в статью"
                                 @click="emit('migrate-account', account)" />

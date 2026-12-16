@@ -50,7 +50,9 @@
                                 <td v-for="part in columnParts(column)" :key="`${column.id}-${part}`"
                                     :class="cellClass(row, column, part)"
                                     :title="cellHint(row, column, part)">
-                                    {{ cell(row, column, part) }}
+                                    <span :class="{ 'money-blur': part === 'amount' && !column.missing }">
+                                        {{ cell(row, column, part) }}
+                                    </span>
                                 </td>
                             </template>
                         </tr>
@@ -61,7 +63,9 @@
                             <template v-for="column in report.columns" :key="column.id">
                                 <td v-for="part in columnParts(column)" :key="`${column.id}-${part}`"
                                     :class="totalClass(column, part)" :title="totalHint(column)">
-                                    {{ total(column, part) }}
+                                    <span :class="{ 'money-blur': part === 'amount' && !column.missing }">
+                                        {{ total(column, part) }}
+                                    </span>
                                 </td>
                             </template>
                         </tr>

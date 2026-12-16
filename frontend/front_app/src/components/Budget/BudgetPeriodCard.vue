@@ -29,7 +29,7 @@
                 <div class="period-chips">
                     <span v-for="chip in headerChips" :key="chip.key" class="chip"
                         :style="chipStyle(chip.color)" :title="chip.title">
-                        {{ chip.label }} {{ chip.value }}
+                        {{ chip.label }} <span class="money-blur">{{ chip.value }}</span>
                     </span>
                 </div>
 
@@ -122,7 +122,7 @@
                                         </div>
                                         <div class="savings-line__metric">
                                             <span class="savings-line__label">из приходов</span>
-                                            <span class="savings-line__value">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
+                                            <span class="savings-line__value money-blur">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
                                         </div>
                                         <div class="savings-line__metric">
                                             <span class="savings-line__label">доп. пополнение</span>
@@ -134,7 +134,7 @@
                                         </div>
                                         <div class="savings-line__metric savings-line__metric--balance">
                                             <span class="savings-line__label">остаток</span>
-                                            <span class="savings-line__value">{{ formatMoney(savings[account.id]?.balance ?? 0) }}</span>
+                                            <span class="savings-line__value money-blur">{{ formatMoney(savings[account.id]?.balance ?? 0) }}</span>
                                         </div>
                                     </div>
                                 </template>
@@ -150,7 +150,7 @@
                                 <div v-if="wide" class="period-balance">
                                     <span>{{ totals.freeTotal < 0 ? 'Перерасход' : 'Свободно' }}</span>
                                     <strong :class="totals.freeTotal < 0 ? 'text-negative' : 'text-primary'">
-                                        {{ formatMoney(Math.abs(totals.freeTotal)) }}
+                                        <span class="money-blur">{{ formatMoney(Math.abs(totals.freeTotal)) }}</span>
                                     </strong>
                                 </div>
                                 <q-tabs v-if="wide" v-model="tool" dense no-caps align="left" active-color="primary">
@@ -160,7 +160,7 @@
                                 <q-input v-show="!wide || tool === 'notes'" v-model="period.notes" type="textarea"
                                     :key="wide ? 1 : 0" :autogrow="!wide" :rows="7" outlined dense label="Заметки периода" class="period-notes" />
                                 <div v-if="wide && tool === 'actions'" class="period-actions">
-                                    <span>Распределено {{ formatMoney(totals.allocatedTotal) }}</span>
+                                    <span>Распределено <span class="money-blur">{{ formatMoney(totals.allocatedTotal) }}</span></span>
                                     <q-btn flat no-caps align="left" icon="sym_o_add" label="Добавить приход" @click="addIncome" />
                                     <q-btn flat no-caps align="left" icon="sym_o_swap_vert"
                                         :label="reorderMode ? 'Завершить перестановку' : 'Изменить порядок'"

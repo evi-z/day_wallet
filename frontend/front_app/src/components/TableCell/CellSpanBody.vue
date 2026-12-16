@@ -1,6 +1,6 @@
 <template>
     <div class="fit" :class="boxClass">
-        <span>{{ displayValue }}</span>
+        <span :class="{ 'money-blur': formatType === TableCellFormatType.currency }">{{ displayValue }}</span>
     </div>
 </template>
 

@@ -1,5 +1,5 @@
 <template>
-    <q-input class="cell-input-box" square filled color="grey-10" :input-class="inputClass" dense
+    <q-input class="cell-input-box dw-money-field" square filled color="grey-10" :input-class="inputClass" dense
         v-model="formattedValue" @focus="handleFocus" @blur="handleBlur" ref="inputRef" @keyup.enter="handleEnter" />
 </template>
 

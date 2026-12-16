@@ -68,13 +68,13 @@
                                 :style="{ color: previewLabel?.color ?? '#cbd5e1' }" />
                             <span>Интернет и связь</span>
                         </div>
-                        <div class="preview-amount" :style="previewAmountStyle">2 000 ₽</div>
+                        <div class="preview-amount money-blur" :style="previewAmountStyle">2 000 ₽</div>
                     </div>
                     <div class="preview-row">
                         <div class="preview-name preview-name--plain">
                             <span>Продукты</span>
                         </div>
-                        <div class="preview-amount preview-amount--plain">12 000 ₽</div>
+                        <div class="preview-amount preview-amount--plain money-blur">12 000 ₽</div>
                     </div>
                 </div>
                 <div class="labels-preview__caption">

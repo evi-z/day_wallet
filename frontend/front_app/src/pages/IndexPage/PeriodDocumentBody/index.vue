@@ -17,7 +17,8 @@
                     <div class="today-stats">
                         <div v-for="stat in cockpit.stats" :key="stat.label" class="today-stat">
                             <span class="today-stat__label">{{ stat.label }}</span>
-                            <span class="today-stat__value" :class="{ 'text-negative': stat.negative }">
+                            <span class="today-stat__value"
+                                :class="{ 'text-negative': stat.negative, 'money-blur': stat.money }">
                                 {{ stat.value }}
                             </span>
                         </div>
@@ -40,21 +41,21 @@
                 <template #summary>
                     <q-chip dense class="summary-chip">
                         <span class="summary-chip__label">потрачено</span>
-                        <span class="summary-chip__value">{{ formatMoney(totals.spent) }}</span>
+                        <span class="summary-chip__value money-blur">{{ formatMoney(totals.spent) }}</span>
                     </q-chip>
                     <q-chip dense class="summary-chip"
                         :class="totals.remaining < 0 ? 'summary-chip--negative' : 'summary-chip--positive'">
                         <span class="summary-chip__label">осталось</span>
-                        <span class="summary-chip__value">{{ formatMoney(totals.remaining) }}</span>
+                        <span class="summary-chip__value money-blur">{{ formatMoney(totals.remaining) }}</span>
                     </q-chip>
                 </template>
                 <div class="stat-grid">
-                    <div class="stat-tile"><span>Потрачено</span><strong>{{ formatMoney(totals.spent) }}</strong></div>
-                    <div class="stat-tile"><span>Осталось</span><strong>{{ formatMoney(totals.remaining) }}</strong></div>
+                    <div class="stat-tile"><span>Потрачено</span><strong class="money-blur">{{ formatMoney(totals.spent) }}</strong></div>
+                    <div class="stat-tile"><span>Осталось</span><strong class="money-blur">{{ formatMoney(totals.remaining) }}</strong></div>
                     <div class="stat-tile"><span>Дней</span><strong>{{ totals.days }}</strong></div>
                     <div class="stat-tile"><span>Выходных / будних</span><strong>{{ totals.weekends }} / {{ totals.weekdays }}</strong></div>
-                    <div class="stat-tile"><span>Потрачено выходные</span><strong>{{ formatMoney(totals.spentWeekends) }}</strong></div>
-                    <div class="stat-tile"><span>Потрачено будни</span><strong>{{ formatMoney(totals.spentWeekdays) }}</strong></div>
+                    <div class="stat-tile"><span>Потрачено выходные</span><strong class="money-blur">{{ formatMoney(totals.spentWeekends) }}</strong></div>
+                    <div class="stat-tile"><span>Потрачено будни</span><strong class="money-blur">{{ formatMoney(totals.spentWeekdays) }}</strong></div>
                 </div>
             </InfoCard>
         </section>
@@ -105,19 +106,19 @@
                 <template #summary>
                     <q-chip dense class="summary-chip">
                         <span class="summary-chip__label">бюджет</span>
-                        <span class="summary-chip__value">{{ formatMoney(params.budget) }}</span>
+                        <span class="summary-chip__value money-blur">{{ formatMoney(params.budget) }}</span>
                     </q-chip>
                     <q-chip dense class="summary-chip">
                         <span class="summary-chip__label">выходные</span>
-                        <span class="summary-chip__value">{{ formatMoney(params.weekend) }}</span>
+                        <span class="summary-chip__value money-blur">{{ formatMoney(params.weekend) }}</span>
                     </q-chip>
                 </template>
                 <div class="params-form">
                     <MoneyInput v-model="periodBudget" label="Бюджет периода" />
                     <MoneyInput v-model="weekendPlan" label="План на выходные" />
                     <div class="params-summary">
-                        <div>Будни: {{ formatMoney(params.initialPlan) }} / день</div>
-                        <div>Выходные: {{ formatMoney(params.weekend) }} / день</div>
+                        <div>Будни: <span class="money-blur">{{ formatMoney(params.initialPlan) }}</span> / день</div>
+                        <div>Выходные: <span class="money-blur">{{ formatMoney(params.weekend) }}</span> / день</div>
                         <div class="text-caption text-grey-7">
                             {{ params.totalDays }} {{ plural(params.totalDays, 'день', 'дня', 'дней') }} ·
                             {{ params.weekendDays }} {{ plural(params.weekendDays, 'выходной', 'выходных', 'выходных') }} ·
@@ -158,7 +159,7 @@
                     </div>
                     <div v-if="editFactsOutside.count > 0" class="text-caption text-orange-9">
                         За новыми границами останется {{ editFactsOutside.count }} записей на
-                        {{ formatMoney(editFactsOutside.total) }}. Они сохранятся и вернутся,
+                        <span class="money-blur">{{ formatMoney(editFactsOutside.total) }}</span>. Они сохранятся и вернутся,
                         если расширить период.
                     </div>
                 </q-card-section>
@@ -463,12 +464,13 @@ const cockpit = computed(() => {
             statusLabel: todayStats.value.remaining < 0 ? 'перерасход' : 'в рамках плана',
             statusNegative: todayStats.value.remaining < 0,
             stats: [
-                { label: 'План', value: formatMoney(todayStats.value.plan), negative: false },
-                { label: 'Потрачено', value: formatMoney(todayStats.value.spent), negative: false },
+                { label: 'План', value: formatMoney(todayStats.value.plan), negative: false, money: true },
+                { label: 'Потрачено', value: formatMoney(todayStats.value.spent), negative: false, money: true },
                 {
                     label: 'Осталось',
                     value: formatMoney(todayStats.value.remaining),
                     negative: todayStats.value.remaining < 0,
+                    money: true,
                 },
             ],
             progress,
@@ -485,13 +487,14 @@ const cockpit = computed(() => {
             statusLabel: totals.value.remaining < 0 ? 'перерасход' : 'в бюджете',
             statusNegative: totals.value.remaining < 0,
             stats: [
-                { label: 'Потрачено', value: formatMoney(totals.value.spent), negative: false },
+                { label: 'Потрачено', value: formatMoney(totals.value.spent), negative: false, money: true },
                 {
                     label: 'Осталось',
                     value: formatMoney(totals.value.remaining),
                     negative: totals.value.remaining < 0,
+                    money: true,
                 },
-                { label: 'Бюджет', value: formatMoney(params.value.budget), negative: false },
+                { label: 'Бюджет', value: formatMoney(params.value.budget), negative: false, money: true },
             ],
             progress,
             progressNegative,
@@ -506,13 +509,19 @@ const cockpit = computed(() => {
         statusLabel: 'запланирован',
         statusNegative: false,
         stats: [
-            { label: 'Бюджет', value: formatMoney(params.value.budget), negative: false },
+            { label: 'Бюджет', value: formatMoney(params.value.budget), negative: false, money: true },
             {
                 label: 'Дней',
                 value: `${params.value.totalDays} ${plural(params.value.totalDays, 'день', 'дня', 'дней')}`,
                 negative: false,
+                money: false,
             },
-            { label: 'План будней', value: `${formatMoney(params.value.initialPlan)} / день`, negative: false },
+            {
+                label: 'План будней',
+                value: `${formatMoney(params.value.initialPlan)} / день`,
+                negative: false,
+                money: true,
+            },
         ],
         progress: 0,
         progressNegative: false,

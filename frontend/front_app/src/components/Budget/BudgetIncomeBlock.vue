@@ -8,9 +8,9 @@
             <span class="income-title" :title="income.name">{{ income.name || 'Приход' }}</span>
 
             <div class="income-chips">
-                <span class="chip chip--muted">Распределено {{ formatMoney(totals.allocated) }}</span>
+                <span class="chip chip--muted">Распределено <span class="money-blur">{{ formatMoney(totals.allocated) }}</span></span>
                 <span class="chip" :class="totals.free < 0 ? 'chip--negative' : 'chip--positive'">
-                    Свободно {{ formatMoney(totals.free) }}
+                    Свободно <span class="money-blur">{{ formatMoney(totals.free) }}</span>
                 </span>
             </div>
 
@@ -43,7 +43,7 @@
 
         <div v-show="expanded" class="income-body">
             <div v-if="totals.orphaned" class="orphan-warning">
-                Суммы по удалённым статьям: {{ formatMoney(totals.orphaned) }}
+                Суммы по удалённым статьям: <span class="money-blur">{{ formatMoney(totals.orphaned) }}</span>
             </div>
 
             <BudgetPeriodRows :categories="period.categories" :accounts="accounts"

@@ -22,6 +22,13 @@
                     <q-tooltip>{{ syncTooltip }}</q-tooltip>
                 </q-btn>
 
+                <q-btn flat dense round :icon="moneyBlur ? 'sym_o_blur_off' : 'sym_o_blur_on'"
+                    :color="moneyBlur ? 'primary' : 'grey-7'" class="app-header__blur"
+                    :aria-label="moneyBlur ? 'Показать суммы' : 'Скрыть суммы'"
+                    :aria-pressed="moneyBlur" @click="moneyBlur = !moneyBlur">
+                    <q-tooltip>{{ moneyBlur ? 'Показать суммы' : 'Скрыть суммы' }}</q-tooltip>
+                </q-btn>
+
                 <q-btn flat dense round :icon="loginIcon" class="app-header__user" @click="logoutBtnClick">
                     <q-tooltip>{{ logoutBtnLabel }}</q-tooltip>
                 </q-btn>
@@ -94,6 +101,12 @@ const drawerVisible = ref(true);
 const mini = ref(localStorage.getItem('dw-drawer-mini') === '1');
 
 watch(mini, (value) => localStorage.setItem('dw-drawer-mini', value ? '1' : '0'));
+
+const moneyBlur = ref(localStorage.getItem('dw-money-blur') === '1');
+watch(moneyBlur, (value) => {
+    document.documentElement.classList.toggle('dw-money-blur', value);
+    localStorage.setItem('dw-money-blur', value ? '1' : '0');
+}, { immediate: true });
 
 const navItems = [
     { name: PAGES.Pulse, label: 'Пульс', icon: 'sym_o_monitor_heart' },
