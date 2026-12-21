@@ -41,8 +41,16 @@
                 <q-btn outline color="primary" no-caps icon="sym_o_download" label="Скачать снимок"
                     :loading="exporting" @click="downloadSnapshot" />
                 <q-btn outline color="primary" no-caps icon="sym_o_upload" label="Восстановить из снимка"
-                    @click="fileInput?.click()" />
+                    :disable="loadingCopy || restoring" @click="fileInput?.click()" />
                 <q-btn flat dense round icon="sym_o_refresh" aria-label="Обновить статус" @click="load" />
+            </div>
+            <div v-if="artifacts.length" class="row items-center q-gutter-sm">
+                <q-select v-model="artifactId" outlined dense emit-value map-options
+                    class="col" style="min-width: 190px" label="Резервная копия"
+                    :disable="loadingCopy || restoring" @update:model-value="clearPreview"
+                    :options="artifacts.map(a => ({ value: a.id, label: formatDate(a.created_at) + ' · ' + formatSize(a.size) }))" />
+                <q-btn outline color="primary" no-caps label="Сравнить с текущими данными"
+                    :loading="loadingCopy" :disable="!artifactId || restoring" @click="openCopy" />
             </div>
             <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="handleFile" />
 
@@ -66,6 +74,11 @@
                             <q-item-label class="doc-id">{{ doc.document_id }}</q-item-label>
                             <q-item-label caption>
                                 {{ doc.status === 'changed' ? `Изменений: ${doc.changes.length}` : 'Будет создан заново' }}
+                            </q-item-label>
+                            <q-item-label v-for="change in doc.changes" :key="JSON.stringify(change.path)"
+                                caption class="doc-id">
+                                <code>{{ change.path.join('.') }}</code>
+                                {{ formatChange(change.before) }} → {{ formatChange(change.after) }}
                             </q-item-label>
                         </q-item-section>
                     </q-item>
@@ -97,10 +110,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import api from 'src/api'
-import type { SnapshotDocument, SnapshotPreview, SnapshotRestoreResult, UserBackupStatus } from 'src/api/backup'
+import type { BackupArtifact, SnapshotDocument, SnapshotPreview, SnapshotRestoreResult, UserBackupStatus } from 'src/api/backup'
 
 const $q = useQuasar()
 const status = ref<UserBackupStatus | null>(null)
+const artifacts = ref<BackupArtifact[]>([])
+const artifactId = ref<string | null>(null)
+const loadingCopy = ref(false)
 const exporting = ref(false)
 const restoring = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -114,9 +130,18 @@ const selectableDocuments = computed<SnapshotDocument[]>(() => {
     return preview.value.documents.filter(doc => doc.status === 'changed' || doc.status === 'missing_in_current')
 })
 
+const formatChange = (value: unknown) => {
+    if (value && typeof value === 'object' && '__missing__' in value) return 'нет значения'
+    return JSON.stringify(value)
+}
+
 const load = async () => {
     try {
         status.value = await api.backup.fetchBackupStatus()
+        artifacts.value = (await api.backup.listArtifacts()).items
+        if (!artifacts.value.some(a => a.id === artifactId.value)) {
+            artifactId.value = artifacts.value[0]?.id ?? null
+        }
     } catch (error) {
         console.error('Не удалось загрузить статус защиты:', error)
     }
@@ -154,14 +179,30 @@ const handleFile = async (event: Event) => {
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
+    artifactId.value = null
+    await previewCopy(async () => JSON.parse(await file.text()))
+}
+
+const openCopy = async () => {
+    const id = artifactId.value
+    if (id) await previewCopy(() => api.backup.readArtifact(id))
+}
+
+const previewCopy = async (read: () => Promise<unknown>) => {
+    if (loadingCopy.value || restoring.value) return
+    loadingCopy.value = true
+    clearPreview()
+    restoreResult.value = null
     try {
-        snapshot.value = JSON.parse(await file.text())
-        restoreResult.value = null
-        preview.value = await api.backup.previewSnapshot(snapshot.value)
-        selectedIds.value = [...preview.value.default_document_ids]
+        const data = await read()
+        const result = await api.backup.previewSnapshot(data)
+        snapshot.value = data
+        preview.value = result
+        selectedIds.value = [...result.default_document_ids]
     } catch (error) {
-        clearPreview()
-        $q.notify({ type: 'negative', message: errorMessage(error, 'Файл снимка не подходит') })
+        $q.notify({ type: 'negative', message: errorMessage(error, 'Не удалось проверить снимок') })
+    } finally {
+        loadingCopy.value = false
     }
 }
 
@@ -187,7 +228,7 @@ const applyRestore = async () => {
         } else if (restoreResult.value.status === 'partial') {
             $q.notify({ type: 'warning', message: 'Восстановлено частично; обновите предпросмотр и повторите' })
             preview.value = await api.backup.previewSnapshot(snapshot.value)
-            selectedIds.value = [...(restoreResult.value.pending || [])]
+            selectedIds.value = []
         } else {
             $q.notify({ type: 'negative', message: 'Восстановление остановлено: конфликт или устаревшая ревизия' })
         }

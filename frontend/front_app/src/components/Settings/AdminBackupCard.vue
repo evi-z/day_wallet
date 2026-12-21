@@ -126,7 +126,6 @@
                         <q-input v-model="destinationForm.password" dense outlined type="password" label="Пароль" />
                         <q-input v-model="destinationForm.remote_dir" dense outlined label="Каталог (необязательно)" />
                         <div class="row q-gutter-md">
-                            <q-toggle v-model="destinationForm.verify_tls" label="Проверять TLS" />
                             <q-toggle v-model="destinationForm.allow_private" label="Разрешить частный/локальный сервер" />
                         </div>
                     </template>
@@ -170,7 +169,6 @@ const destinationForm = reactive({
     username: '',
     password: '',
     remote_dir: '',
-    verify_tls: true,
     allow_private: false,
 })
 
@@ -218,7 +216,7 @@ const createDestination = async () => {
                 url: destinationForm.url.trim(),
                 username: destinationForm.username.trim(),
                 remote_dir: destinationForm.remote_dir.trim(),
-                verify_tls: destinationForm.verify_tls,
+                verify_tls: true,
                 allow_private: destinationForm.allow_private,
             }
             payload.secret = destinationForm.password

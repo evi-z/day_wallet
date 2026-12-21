@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import uuid
+from contextvars import ContextVar
 from typing import Any
 
 from app.couchdb import CouchDBClient
@@ -10,6 +11,8 @@ from app.db import now_iso
 from app.errors import ApiError, ConflictError, NotFoundError, ValidationError
 from app.security import Principal
 
+# The keyed request owns the transaction up to the first external write.
+active_request_key: ContextVar[str | None] = ContextVar("active_request_key", default=None)
 MISSING = object()
 IGNORED_KEYS = {"_rev", "updated_at", "_conflicts"}
 
@@ -97,6 +100,10 @@ def _diff(before: Any, after: Any, path: list[str] | None = None) -> list[dict]:
         changes = []
         left_by_id = {str(item["id"]): item for item in before}
         right_by_id = {str(item["id"]): item for item in after}
+        # Re-adding removed elements by ID would append them, losing their
+        # position. Treat removals and reorders as a single guarded change.
+        if [key for key in right_by_id if key in left_by_id] != list(left_by_id):
+            return [{"path": list(path), "before": before, "after": after}]
         for item_id in sorted(set(left_by_id) | set(right_by_id)):
             token = f"@id:{item_id}"
             left = left_by_id.get(item_id, MISSING)
@@ -210,10 +217,13 @@ def record_version_before(
             _dumps(before_doc),
             (before_doc or {}).get("_rev"),
             _dumps(after_doc),
-            idempotency_key,
+            idempotency_key or active_request_key.get(),
             now_iso(),
         ),
     )
+    if active_request_key.get():
+        # Make the intent and replay reservation durable together before CouchDB.
+        conn.commit()
     return version_id
 
 
@@ -267,7 +277,7 @@ def write_doc_with_version(
         else:
             payload = {**copy.deepcopy(after_doc), "_id": doc_id, "_rev": expected_rev}
             result = couch.put_doc(principal.db_name, payload, expected_rev=expected_rev)
-    except Exception as exc:
+    except ConflictError as exc:
         mark_version_failed(conn, version_id, str(exc))
         raise
     mark_version_committed(conn, version_id, result.get("rev"))
@@ -368,14 +378,16 @@ def _load_version(conn, principal: Principal, version_id: str) -> dict:
 def _rollback_plan(version: dict, current: dict | None) -> dict:
     before_doc = _loads(version["before_doc_json"])
     after_doc = _loads(version["after_doc_json"])
-    if version["status"] not in {"committed", "unknown"}:
+    if version["status"] != "committed":
         raise ConflictError("Изменение не было успешно применено; откатывать нечего", {"status": version["status"]})
+    if after_doc is None:
+        raise ConflictError("Для восстановления удалённого документа используйте снимок")
     if current is None:
         raise ConflictError("Документ отсутствует или уже удалён", {"doc_id": version["doc_id"]})
     if before_doc is None:
         # Version of a creation: safe rollback deletes the document only if it
         # still has the exact content created by that operation.
-        if _content_equal(current, after_doc):
+        if current.get("_rev") == version["after_rev"] and _content_equal(current, after_doc):
             return {
                 "action": "delete",
                 "can_apply": True,
@@ -495,7 +507,7 @@ def apply_rollback(
         )
         try:
             result = couch.delete_doc(principal.db_name, version["doc_id"], expected_rev)
-        except Exception as exc:
+        except ConflictError as exc:
             mark_version_failed(conn, version_id_new, str(exc))
             raise
         mark_version_committed(conn, version_id_new, result.get("rev"))

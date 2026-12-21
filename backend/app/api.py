@@ -477,6 +477,17 @@ def backup_user_artifacts(
     return backup_service.list_user_artifacts(conn, principal)
 
 
+@router.get("/backup/artifacts/{artifact_id}")
+def backup_user_artifact(
+    artifact_id: str,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_session(principal)
+    snapshot = backup_service.read_user_artifact(conn, principal, artifact_id)
+    return JSONResponse(snapshot, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/backup/snapshot/export")
 def backup_snapshot_export(
     principal: Principal = Depends(get_principal),

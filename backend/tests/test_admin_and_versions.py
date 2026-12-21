@@ -278,3 +278,35 @@ def test_pending_version_reconciliation_after_crash(client, seeded, app):
         assert resolved["failed"] == 1
         row = conn.execute("SELECT * FROM document_versions WHERE id = ?", (pending_failed,)).fetchone()
         assert row["status"] == "failed"
+
+
+def test_keyed_write_has_durable_intent_if_confirmation_is_lost(client, seeded, app, monkeypatch):
+    import pytest
+    from app import versions
+    headers = {**auth(seeded["auth_token"]), "Idempotency-Key": "crash-during-confirm"}
+    path = "/api/v1/savings/placements/pl-yandex"
+    rev = client.get("/api/v1/savings", headers=headers).json()["source_revisions"]["budget_settings"]
+    payload = {"rate": 12, "expected_rev": rev}
+
+    def interrupted(conn, version_id, after_rev):
+        with db_session(app.state.db_path) as check:
+            row = check.execute("SELECT * FROM document_versions WHERE id = ?", (version_id,)).fetchone()
+            assert row and row["status"] == "pending" and row["before_rev"] == rev
+        raise RuntimeError("lost confirmation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(versions, "mark_version_committed", interrupted)
+        with pytest.raises(RuntimeError, match="lost confirmation"):
+            client.patch(path, headers=headers, json=payload)
+    with db_session(app.state.db_path) as conn:
+        assert versions.reconcile_pending_versions(conn, app.state.fake_couch)["committed"] == 1
+    assert client.patch(path, headers=headers, json=payload).status_code == 409
+
+
+def test_snapshot_comparison_preserves_list_order():
+    from app.versions import _diff
+    rows = [{"id": "a"}, {"id": "b"}]
+    for changed in (rows[::-1], rows[1:]):
+        assert _diff({"rows": rows}, {"rows": changed}) == [
+            {"path": ["rows"], "before": rows, "after": changed}
+        ]

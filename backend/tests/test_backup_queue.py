@@ -145,6 +145,7 @@ def test_admin_destination_settings_manual_backup_and_status(client, seeded, app
     key = generate_backup_key()
     monkeypatch.setenv("BACKEND_BACKUP_KEY", key)
     session = auth(seeded["auth_token"])
+    monkeypatch.setenv("BACKEND_BACKUP_ROOT", str(tmp_path))
     storage_root = tmp_path / "backup-volume"
     created = client.post("/api/v1/admin/backup/destinations", headers=session, json={
         "kind": "local", "name": "Локальный том", "config": {"path": str(storage_root)},
@@ -234,8 +235,17 @@ def test_admin_destination_settings_manual_backup_and_status(client, seeded, app
         assert user_status["protection_warning"] == "Воркер резервного копирования не запущен"
         artifacts_api = client.get("/api/v1/backup/artifacts", headers=session).json()
         assert len(artifacts_api["items"]) == 1
+        url = "/api/v1/backup/artifacts/" + artifacts_api["items"][0]["id"]
+        response = client.get(url, headers=session)
+        assert response.status_code == 200 and response.json() == snapshot
+        assert client.delete(f"/api/v1/admin/backup/destinations/{dest['id']}", headers=session).status_code == 409
+        assert client.post("/api/v1/backup/snapshot/preview", headers=session, json=response.json()).status_code == 200
+        (storage_root / remote_name).write_bytes(b"damaged")
+        assert client.get(url, headers=session).status_code == 502
+        (storage_root / remote_name).write_bytes(blob)
         # Non-admin user still cannot read admin status/settings.
         other = register_and_login(client, email="plain@example.com", password="secret123", name="Plain")
+        assert client.get(url, headers=auth(other["auth_token"])).status_code == 404
         assert client.get("/api/v1/admin/backup/status", headers=auth(other["auth_token"])).status_code == 403
         assert client.get("/api/v1/admin/backup/destinations", headers=auth(other["auth_token"])).status_code == 403
 
@@ -348,6 +358,7 @@ def test_retention_safe_rotation_and_schedule_without_redis(client, seeded, app,
     make_admin(app, seeded["id"])
     monkeypatch.setenv("BACKEND_BACKUP_KEY", generate_backup_key())
     session = auth(seeded["auth_token"])
+    monkeypatch.setenv("BACKEND_BACKUP_ROOT", str(tmp_path))
     storage_root = tmp_path / "retention"
     created = client.post("/api/v1/admin/backup/destinations", headers=session, json={
         "kind": "local", "name": "Local", "config": {"path": str(storage_root)},
@@ -421,7 +432,7 @@ def test_retention_safe_rotation_and_schedule_without_redis(client, seeded, app,
         assert dispatched and len(dispatched) == len(due)
 
         # Queue is SQLite-backed (Huey SqliteHuey), no Redis dependency.
-        import app.worker as worker_module
+        import app.backup_tasks as worker_module
         from huey import SqliteHuey
         assert isinstance(worker_module.huey, SqliteHuey)
         assert worker_module.huey.storage.__class__.__name__ == "SqliteStorage"
@@ -475,6 +486,25 @@ def test_worker_process_starts_with_sqlite_huey_without_redis(tmp_path):
         assert heartbeat_seen, proc.stdout.read() if proc.poll() is not None else "worker did not write heartbeat"
         assert proc.poll() is None, "worker exited unexpectedly"
         assert (data_dir / "huey.sqlite3").exists(), "Huey SQLite queue file was not created"
+        # Publish from another interpreter as the API would. A live consumer
+        # alone does not prove that producer and consumer share task names.
+        with sqlite3.connect(db_file) as conn:
+            conn.execute(
+                "INSERT INTO backup_jobs (id, scheduled_for, created_at, updated_at, enqueued_at) "
+                "VALUES ('probe', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '2999-01-01')"
+            )
+        subprocess.run(
+            [sys.executable, "-c", "from app.backup import dispatch_job; assert dispatch_job('probe')"],
+            cwd=backend_dir, env=env, check=True, timeout=10,
+        )
+        deadline = time.monotonic() + 10
+        with sqlite3.connect(db_file) as conn:
+            while time.monotonic() < deadline:
+                row = conn.execute("SELECT attempt, last_error_class FROM backup_jobs WHERE id='probe'").fetchone()
+                if row == (1, "invalid_job"):
+                    break
+                time.sleep(0.1)
+            assert row == (1, "invalid_job"), "worker did not process the API task"
         proc.send_signal(signal.SIGINT)
         returncode = proc.wait(timeout=15)
         assert returncode == 0, proc.stdout.read()
@@ -482,3 +512,31 @@ def test_worker_process_starts_with_sqlite_huey_without_redis(tmp_path):
         if proc.poll() is None:
             proc.kill()
             proc.wait(timeout=5)
+
+
+def test_worker_recovers_before_upload_and_after_lost_dispatch(app, seeded, monkeypatch):
+    now = datetime.now(timezone.utc)
+    with db_session(app.state.db_path) as conn:
+        job = backup_service.create_job(conn, user_id=seeded["id"], destination_id="test", kind="manual")
+        conn.execute("UPDATE backup_jobs SET status='running', attempt=1 WHERE id=?", (job["id"],))
+        assert backup_service.reconcile_jobs(conn, app.state.fake_couch, startup=True, now=now)["requeued"] == 1
+        conn.execute("UPDATE backup_jobs SET status='queued', enqueued_at=? WHERE id=?", (now.isoformat(), job["id"]))
+        dispatched = []
+        monkeypatch.setattr(backup_service, "dispatch_job", lambda job_id: dispatched.append(job_id) or True)
+        backup_service.enqueue_due_jobs(conn, now=now + timedelta(minutes=6))
+        assert dispatched == [job["id"]]
+
+
+def test_destination_boundaries(tmp_path, monkeypatch):
+    from app.errors import ValidationError
+    monkeypatch.setenv("BACKEND_BACKUP_ROOT", str(tmp_path / "backups"))
+    with pytest.raises(ValidationError):
+        backup_service._validate_destination("local", {"path": str(tmp_path / "backups" / ".." / "data")})
+    for config in (
+        {"url": "https://dav.example", "verify_tls": False},
+        {"url": "http://dav.example", "allow_private": True},
+        {"url": "https://user:pass@dav.example"},
+        {"url": "https://dav.example/?password=secret"},
+    ):
+        with pytest.raises(ValidationError):
+            backup_service._validate_destination("webdav", config)

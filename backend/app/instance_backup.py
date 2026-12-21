@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -56,7 +57,7 @@ def _read_env_secure(env_file: Path | None) -> dict | None:
     if not env_file or not env_file.exists():
         return None
     lines = env_file.read_text(encoding="utf-8").splitlines()
-    filtered = [line for line in lines if not line.strip().startswith("BACKEND_BACKUP_KEY=")]
+    filtered = [line for line in lines if not re.match(r"""^\s*(?:export\s+)?["']?BACKEND_BACKUP_KEY["']?\s*=""", line)]
     return {
         "filename": env_file.name,
         "content": "\n".join(filtered) + ("\n" if filtered else ""),
@@ -246,9 +247,14 @@ def restore_instance_archive(
         target_db_path.parent.mkdir(parents=True, exist_ok=True)
         temp_db = target_db_path.with_name(target_db_path.name + f".restore-{uuid.uuid4().hex}.tmp")
         temp_db.write_bytes(sqlite_bytes)
+        temp_db.chmod(0o600)
         if target_db_path.exists():
             backup_path = target_db_path.with_name(target_db_path.name + f".before-restore-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}")
-            shutil.copy2(target_db_path, backup_path)
+            backup_path.write_bytes(_sqlite_backup(target_db_path))
+            backup_path.chmod(0o600)
+        # Offline restore only. Old WAL frames must never overlay the restored database.
+        for suffix in ("-wal", "-shm", "-journal"):
+            Path(str(target_db_path) + suffix).unlink(missing_ok=True)
         os.replace(temp_db, target_db_path)
         result["restored"].append("sqlite")
     if "env" in selected and available.get("env"):

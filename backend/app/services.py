@@ -23,7 +23,7 @@ from app.security import (
     verify_password,
 )
 from app.settings import settings
-from app.versions import write_doc_with_version
+from app.versions import active_request_key, write_doc_with_version
 
 
 SOURCE_INFO = {
@@ -171,11 +171,24 @@ def run_idempotent(
                     "Ключ идемпотентности уже использован с другим телом запроса",
                     {"idempotency_key": key},
                 )
+            if row["status_code"] != 200:
+                raise ConflictError("Результат записи ещё не подтверждён. Проверьте историю и текущую ревизию.")
             return json.loads(row["response_json"])
-        result = fn()
+        identity = (principal.user_id, key, method, path)
         conn.execute(
-            "INSERT INTO idempotency_keys(user_id, key, method, path, request_hash, status_code, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (principal.user_id, key, method, path, digest, 200, json.dumps(result, ensure_ascii=False), now_iso()),
+            "INSERT INTO idempotency_keys(user_id, key, method, path, request_hash, status_code, response_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 102, '{}', ?)",
+            (*identity, digest, now_iso()),
+        )
+        token = active_request_key.set(key)
+        try:
+            result = fn()
+        finally:
+            active_request_key.reset(token)
+        conn.execute(
+            "UPDATE idempotency_keys SET status_code = 200, response_json = ? "
+            "WHERE user_id = ? AND key = ? AND method = ? AND path = ?",
+            (json.dumps(result, ensure_ascii=False), *identity),
         )
         return result
 

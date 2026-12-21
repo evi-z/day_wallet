@@ -113,6 +113,16 @@ export function fetchBackupStatus() {
     return request<UserBackupStatus>({ url: 'backup/status', method: 'get' })
 }
 
+export type BackupArtifact = { id: string, created_at: string, size: number, verified_at: string }
+
+export function listArtifacts() {
+    return request<{ items: BackupArtifact[] }>({ url: 'backup/artifacts', method: 'get' })
+}
+
+export function readArtifact(id: string) {
+    return request<Record<string, unknown>>({ url: `backup/artifacts/${encodeURIComponent(id)}`, method: 'get' })
+}
+
 export function exportSnapshot() {
     return request<Record<string, unknown>>({ url: 'backup/snapshot/export', method: 'get' })
 }

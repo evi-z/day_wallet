@@ -27,7 +27,7 @@
                         <q-item-label caption class="history-target">{{ item.target }}</q-item-label>
                     </q-item-section>
                     <q-item-section side>
-                        <q-btn v-if="item.status === 'committed' || item.status === 'unknown'" flat dense no-caps
+                        <q-btn v-if="item.status === 'committed' && item.operation !== 'version.rollback.delete'" flat dense no-caps
                             color="primary" label="Откат" :loading="previewLoading === item.id" @click="openRollback(item)" />
                     </q-item-section>
                 </q-item>
@@ -112,7 +112,7 @@ const applyRollback = async () => {
     try {
         await api.backup.rollbackVersion(currentVersion.value.id, {
             expected_rev: preview.value.current_rev,
-            idempotency_key: `ui-rollback-${currentVersion.value.id}`,
+            idempotency_key: `ui-rollback-${currentVersion.value.id}-${preview.value.current_rev}`,
         })
         $q.notify({ type: 'positive', message: 'Изменение откачено' })
         dialog.value = false

@@ -3,6 +3,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -151,15 +154,27 @@ def _validate_destination(kind: str, config: dict) -> dict:
         path = config.get("path")
         if not isinstance(path, str) or not path.strip():
             raise ValidationError("Укажите путь локального хранилища")
-        path_obj = __import__("pathlib").Path(path.strip())
+        path_obj = Path(path.strip())
         if not path_obj.is_absolute():
             raise ValidationError("Путь локального хранилища должен быть абсолютным")
         if path_obj == path_obj.parent:
             raise ValidationError("Корень файловой системы нельзя использовать как хранилище")
-        return {"path": str(path_obj)}
+        root = Path(os.environ.get("BACKEND_BACKUP_ROOT", "/app/backups")).resolve()
+        resolved = path_obj.resolve()
+        if not resolved.is_relative_to(root):
+            raise ValidationError("Выберите путь внутри каталога резервных копий оператора")
+        return {"path": str(resolved)}
     url = config.get("url")
     if not isinstance(url, str) or not url.strip():
         raise ValidationError("Укажите URL WebDAV")
+    try:
+        parsed = urlsplit(url.strip())
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValidationError("Некорректный URL WebDAV") from exc
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment or config.get("verify_tls", True) is not True):
+        raise ValidationError("Нужен HTTPS с проверкой TLS, без учётных данных и параметров в URL")
     result = {
         "url": url.strip(),
         "username": str(config.get("username") or ""),
@@ -231,6 +246,10 @@ def update_destination(conn, principal: Principal, destination_id: str, payload:
     enabled = payload.get("enabled", bool(row["enabled"]))
     if not isinstance(enabled, bool):
         raise ValidationError("enabled должен быть логическим значением")
+    if config != current_config:
+        _ensure_destination_unused(conn, destination_id)
+        if kind == "webdav" and not payload.get("secret"):
+            raise ValidationError("При изменении адреса или настроек WebDAV введите пароль заново")
     secret_encrypted = row["secret_encrypted"]
     if "secret" in payload and payload["secret"] is not None:
         secret = str(payload["secret"])
@@ -246,16 +265,29 @@ def update_destination(conn, principal: Principal, destination_id: str, payload:
     return _masked_destination(_destination_row(conn, destination_id))
 
 
+def _ensure_destination_unused(conn, destination_id: str):
+    if conn.execute(
+        "SELECT 1 FROM backup_artifacts WHERE destination_id = ? AND deleted_at IS NULL "
+        "UNION ALL SELECT 1 FROM backup_jobs WHERE destination_id = ? AND status IN ('queued','running','retrying') LIMIT 1",
+        (destination_id, destination_id),
+    ).fetchone():
+        raise ConflictError("У хранилища есть копии или задания. Отключите его и создайте новое назначение.")
+
+
 def delete_destination(conn, principal: Principal, destination_id: str) -> dict:
     require_admin(principal)
     row = _destination_row(conn, destination_id)
+    _ensure_destination_unused(conn, destination_id)
     conn.execute("DELETE FROM backup_destinations WHERE id = ?", (destination_id,))
     _audit(conn, principal, "backup.destination.delete", destination_id, {"kind": row["kind"], "name": row["name"]})
     return {"deleted": True, "id": destination_id}
 
 
 def storage_for_row(row):
-    config = json.loads(row["config_json"] or "{}")
+    try:
+        config = _validate_destination(row["kind"], json.loads(row["config_json"] or "{}"))
+    except ValidationError as exc:
+        raise PermanentBackupError(exc.message, code="invalid_config") from exc
     secret = decrypt_secret(row["secret_encrypted"])
     return storage_from_config(row["kind"], config, secret)
 
@@ -312,7 +344,7 @@ def create_job(
 
 def dispatch_job(job_id: str) -> bool:
     try:
-        from app.worker import run_backup_job
+        from app.backup_tasks import run_backup_job
         run_backup_job(job_id)
         return True
     except Exception:
@@ -411,7 +443,12 @@ def execute_job(
                      (archive_name, _iso(now_dt), job_id))
         job["archive_name"] = archive_name
         principal = _user_principal(user)
-        snapshot = build_user_snapshot(couch, principal)
+        try:
+            snapshot = build_user_snapshot(couch, principal)
+        except ApiError as exc:
+            if exc.status_code >= 500 or exc.code == "snapshot_inconsistent":
+                raise TransientBackupError("Не удалось получить согласованный снимок", code=exc.code) from exc
+            raise
         blob = encrypt_snapshot(snapshot, key)
         sha256 = hashlib.sha256(blob).hexdigest()
         # Record intent before upload so reconciliation can verify a completed
@@ -533,7 +570,7 @@ def reconcile_jobs(conn, couch: CouchDBClient, *, startup: bool = False, now: da
             continue
         try:
             if not job.get("archive_name") or not job.get("checksum"):
-                raise PermanentBackupError("Задание прервано до начала загрузки", code="interrupted_before_upload")
+                raise TransientBackupError("Задание прервано до начала загрузки", code="interrupted_before_upload")
             destination = conn.execute("SELECT * FROM backup_destinations WHERE id = ?", (job["destination_id"],)).fetchone()
             if not destination:
                 raise PermanentBackupError("Назначение удалено", code="destination_missing")
@@ -606,10 +643,10 @@ def enqueue_due_jobs(conn, *, now: datetime | None = None) -> list[dict]:
     now_dt = now or _now_dt()
     stale_enqueue = _iso(now_dt - timedelta(minutes=5))
     due = conn.execute(
-        "SELECT * FROM backup_jobs WHERE (status = 'queued' AND enqueued_at IS NULL) OR "
+        "SELECT * FROM backup_jobs WHERE (status = 'queued' AND (enqueued_at IS NULL OR enqueued_at <= ?)) OR "
         "(status = 'retrying' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) AND "
         "(enqueued_at IS NULL OR enqueued_at <= ?)) ORDER BY created_at",
-        (_iso(now_dt), stale_enqueue),
+        (stale_enqueue, _iso(now_dt), stale_enqueue),
     ).fetchall()
     jobs = [dict(row) for row in due]
     for job in jobs:
@@ -728,6 +765,12 @@ def get_user_backup_status(conn, principal: Principal) -> dict:
         "protection_warning": (
             "Фоновое копирование отключено" if not backup_settings["enabled"]
             else "Воркер резервного копирования не запущен" if not worker["running"]
+            else "Нет включённых хранилищ" if not destinations
+            else "Нет проверенной резервной копии" if not last_success or not last_artifact
+            else "Пропущен срок резервного копирования" if (
+                _now_dt() - _parse_iso(last_success["finished_at"])
+                > timedelta(hours=backup_settings["schedule_interval_hours"], minutes=5)
+            )
             else None
         ),
     }
@@ -781,15 +824,29 @@ def enqueue_manual_backup(conn, principal: Principal, *, user_id: int | None = N
 
 def list_user_artifacts(conn, principal: Principal) -> dict:
     rows = conn.execute(
-        "SELECT a.id, a.destination_id, d.name AS destination_name, a.created_at, a.size, a.verified_at, a.deleted_at "
-        "FROM backup_artifacts a LEFT JOIN backup_destinations d ON d.id = a.destination_id "
-        "WHERE a.user_id = ? ORDER BY a.created_at DESC LIMIT 50",
+        "SELECT a.id, a.created_at, a.size, a.verified_at "
+        "FROM backup_artifacts a JOIN backup_destinations d ON d.id = a.destination_id "
+        "WHERE a.user_id = ? AND a.deleted_at IS NULL ORDER BY a.created_at DESC",
         (principal.user_id,),
     ).fetchall()
     return {"items": [dict(row) for row in rows]}
 
 
-def export_user_snapshot(couch: CouchDBClient, principal: Principal) -> dict:
-    snapshot = build_user_snapshot(couch, principal)
-    _audit_export_placeholder = None
+def read_user_artifact(conn, principal: Principal, artifact_id: str) -> dict:
+    row = conn.execute(
+        "SELECT * FROM backup_artifacts WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
+        (artifact_id, principal.user_id),
+    ).fetchone()
+    if not row:
+        raise NotFoundError("Резервная копия не найдена")
+    destination = _destination_row(conn, row["destination_id"])
+    try:
+        blob = storage_for_row(destination).read(row["remote_name"])
+        if hashlib.sha256(blob).hexdigest() != row["sha256"]:
+            raise PermanentBackupError("Повреждённый архив", code="archive_checksum_mismatch")
+        snapshot = decrypt_snapshot(blob, get_backup_key())
+        if (snapshot.get("user") or {}).get("id") != principal.user_id:
+            raise PermanentBackupError("Неверный владелец копии", code="archive_owner_mismatch")
+    except (BackupError, OSError) as exc:
+        raise ApiError(502, "archive_unavailable", "Не удалось прочитать и проверить резервную копию") from exc
     return snapshot

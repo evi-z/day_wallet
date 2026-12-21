@@ -24,7 +24,7 @@ def test_logical_instance_backup_restore_clean_instance_verification_and_partial
     key = generate_backup_key()
     parsed_key = instance_backup.parse_backup_key(key)
     env_file = tmp_path / ".env"
-    env_file.write_text("COUCHDB_ADMIN_PASSWORD=top-secret\nBACKEND_BACKUP_KEY=should-not-be-in-archive\nOTHER=1\n")
+    env_file.write_text("COUCHDB_ADMIN_PASSWORD=top-secret\nexport BACKEND_BACKUP_KEY = should-not-be-in-archive\nOTHER=1\n")
     snapshot_dir = tmp_path / "snapshots"
     snapshot_dir.mkdir()
     (snapshot_dir / "user-snapshot.json").write_text('{"ok": true}')

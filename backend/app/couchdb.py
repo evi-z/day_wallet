@@ -72,6 +72,8 @@ class CouchDBClient:
             params["attachments"] = "true"
         response = self._request("GET", f"/{db_name}/_all_docs", params=params)
         if response.status_code == 404:
+            if include_conflicts or attachments:
+                raise CouchDBError("База данных для снимка не найдена")
             return []
         if response.status_code != 200:
             raise CouchDBError(f"Ошибка чтения документов CouchDB: HTTP {response.status_code}")
