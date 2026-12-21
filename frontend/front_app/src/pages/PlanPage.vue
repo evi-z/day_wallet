@@ -5,6 +5,7 @@
         <q-tabs v-model="tab" dense no-caps align="left" class="budget-tabs"
             active-color="primary" indicator-color="primary" :mobile-arrows="false">
             <q-tab name="allocations" label="Распределения" />
+            <q-tab name="savings" label="Сбережения" />
             <q-tab name="summary" label="Сводка" />
             <q-tab name="structure" label="Параметры" />
         </q-tabs>
@@ -21,7 +22,7 @@
                     <div class="budget-empty__title">Пока нет ни одного периода</div>
                     <div class="budget-empty__text">
                         Создайте период, укажите приход и распределите его по статьям.
-                        Сберегательные счета настраиваются на вкладке «Параметры».
+                        Сберегательные счета настраиваются на вкладке «Сбережения».
                     </div>
                     <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Создать период"
                         :disable="!catalogReady" @click="createOpen = true" />
@@ -42,20 +43,27 @@
                 </div>
             </q-tab-panel>
 
+            <q-tab-panel name="savings" class="budget-panel">
+                <BudgetSavings v-if="!loading" :accounts="accounts" :periods="periods"
+                    :current-date="currentDate" :ensure-account="ensureAccount"
+                    @remove-account="removeAccount" v-model:show-initial="showInitial"
+                    v-model:book="savingsBook" v-model:show-difference="showDifference" />
+            </q-tab-panel>
+
             <q-tab-panel name="summary" class="budget-panel">
                 <BudgetSummary :periods="periods" :accounts="accounts" :catalog="catalog"
                     :columns="summaryColumns" :current-period-id="currentPeriodId"
-                    @configure="openSummarySettings" />
+                    @configure="openSummarySettings" @toggle-column="toggleSummaryColumn" />
             </q-tab-panel>
 
             <q-tab-panel name="structure" class="budget-panel">
                 <BudgetStructurePanel :periods="periods" :accounts="accounts"
-                    :ensure-account="ensureAccount" :remove-account="removeAccount"
+                    :ensure-account="ensureAccount"
                     :catalog="catalog" :catalog-ready="catalogReady"
                     :show-category-percents="showCategoryPercents"
                     :show-subcategory-percents="showSubcategoryPercents"
                     :period-chips="periodChips" :chip-colors="chipColors"
-                    :period-chip-order="periodChipOrder" :current-date="currentDate"
+                    :period-chip-order="periodChipOrder"
                     :row-labels="rowLabels"
                     :tab="structureTab" :summary-columns="summaryColumns"
                     :summary-views="summaryViews" :summary-view-overrides="summaryViewOverrides"
@@ -82,12 +90,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import InnerLoading from 'src/components/InnerLoading/index.vue';
 import { providePeriodLayout } from 'src/components/Budget/periodLayout'
 import BudgetPeriodCard from 'src/components/Budget/BudgetPeriodCard.vue';
 import BudgetPeriodDialog from 'src/components/Budget/BudgetPeriodDialog.vue';
+import { isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
+import { readSavingsBook } from 'src/domain/budget/placements';
+import BudgetSavings from 'src/components/Budget/BudgetSavings.vue';
 import BudgetSummary from 'src/components/Budget/BudgetSummary.vue';
 import BudgetStructurePanel from 'src/components/Budget/BudgetStructurePanel.vue';
 import { budgetStateKey, usePersistentString } from 'src/components/Budget/useBudgetPageState';
@@ -148,10 +159,10 @@ const periods = ref<BudgetPeriodDBData[]>([])
 const listRef = ref<HTMLElement>()
 const createOpen = ref(false)
 const creating = ref(false)
-const { state: tab } = usePersistentString<'allocations' | 'summary' | 'structure'>({
+const { state: tab } = usePersistentString<'allocations' | 'savings' | 'summary' | 'structure'>({
     key: () => budgetStateKey('tab'),
     defaultValue: () => 'allocations',
-    values: ['allocations', 'summary', 'structure'],
+    values: ['allocations', 'savings', 'summary', 'structure'],
 })
 const { state: structureTab } = usePersistentString<'general' | 'allocations' | 'summary'>({
     key: () => budgetStateKey('structure', 'tab'),
@@ -169,6 +180,21 @@ const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)
 const currentDate = ref(todayIso())
 
+const savingsBook = computed({
+    get: () => readSavingsBook(settingsRef.value),
+    set: value => {
+        settingsRef.value.savingsBook = value
+        delete settingsRef.value.savingsPlacements
+    },
+})
+const showInitial = computed({
+    get: () => settingsRef.value.showSavingsInitialBalance !== false,
+    set: value => { settingsRef.value.showSavingsInitialBalance = value },
+})
+const showDifference = computed({
+    get: () => settingsRef.value.showSavingsDifference === true,
+    set: value => { settingsRef.value.showSavingsDifference = value },
+})
 const accounts = computed(() => settingsRef.value.savingsAccounts ?? [])
 const catalog = computed(() => templateRef.value.categories ?? [])
 const showCategoryPercents = computed(() => settingsRef.value.showCategoryPercents !== false)
@@ -249,6 +275,27 @@ const setSummaryViewOverrides = (
     settingsRef.value.summaryViewOverrides = value
 }
 
+const toggleSummaryColumn = (id: string) => {
+    const selection = parseSummaryViewSelection(selectedViewId.value)
+    if (selection.kind === 'rule') {
+        const overrides = { ...summaryViewOverrides.value }
+        const override = { ...overrides[selection.ruleId] }
+        const hidden = new Set(override.hidden)
+        if (!hidden.delete(id)) hidden.add(id)
+        if (hidden.size) override.hidden = [...hidden]
+        else delete override.hidden
+        if (Object.keys(override).length) overrides[selection.ruleId] = override
+        else delete overrides[selection.ruleId]
+        setSummaryViewOverrides(overrides)
+        return
+    }
+    const columns = summaryColumns.value.map(c => c.id === id ? { ...c, hidden: !c.hidden } : c)
+    if (selection.kind === 'view') {
+        setSummaryViews(summaryViews.value.map(view => view.id === selection.viewId
+            ? { ...view, columns, updatedAt: new Date().toISOString() } : view))
+    } else setSummaryColumns(columns)
+}
+
 const openSummarySettings = () => {
     tab.value = 'structure'
     structureTab.value = 'summary'
@@ -278,6 +325,7 @@ const savePeriodWithRetry = async (doc: BudgetPeriodDBData) => {
     }
 }
 
+let periodsLoaded = false
 const loadPeriods = async () => {
     const fetched = await app.userDb!.fetchBudgetPeriods()
     const { periods: normalized, changed } = assignPeriodDates(fetched)
@@ -289,6 +337,7 @@ const loadPeriods = async () => {
         }
     }
     periods.value = sortBudgetPeriods(normalized)
+    periodsLoaded = true
 }
 
 let didAutoScroll = false
@@ -307,6 +356,11 @@ const scheduleReload = () => {
         void loadPeriods()
     }, 600)
 }
+
+// При быстром переходе карточки периода могут закрыться до завершения автосохранения.
+watch(tab, (_, previous) => {
+    if (previous === 'allocations') scheduleReload()
+})
 
 const flushDrafts = () => {
     void templateRef.flush().catch(() => { /* ошибка уже залогирована в слое БД */ })
@@ -354,6 +408,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+    flushDrafts()
     if (reloadTimer) clearTimeout(reloadTimer)
     if (dateTimer) clearInterval(dateTimer)
     window.removeEventListener('pagehide', flushDrafts)
@@ -375,9 +430,34 @@ const ensureAccount = (name: string): string => {
     return account.id
 }
 
-const removeAccount = (accountId: string) => {
-    const accountsList = settingsRef.value.savingsAccounts || []
-    settingsRef.value.savingsAccounts = accountsList.filter(account => account.id !== accountId)
+const accountRemovalWarning = (id: string) => {
+    if (savingsBook.value.holdings.some(item => item.accountId === id)) {
+        return 'Сначала удалите или перенесите размещения этого счёта.'
+    }
+    if (!catalogReady.value || !periodsLoaded) return 'Для удаления счёта нужно загрузить каталог статей и периоды.'
+    if (isSavingsAccountUsed(periods.value, id)
+        || periods.value.some(period => listLeaves(period.categories).some(leaf => leaf.savingsAccountId === id))
+        || listLeaves(catalog.value).some(leaf => leaf.savingsAccountId === id)) {
+        return 'Счёт используется в периодах или каталоге. Проверьте привязки статей и корректировки.'
+    }
+}
+
+const removeAccount = (account: BudgetSavingsAccount) => {
+    const blocked = () => {
+        const message = accountRemovalWarning(account.id)
+        if (message) $q.notify({ type: 'warning', message })
+        return !!message
+    }
+    if (blocked()) return
+    $q.dialog({
+        title: 'Удалить сберегательный счёт?',
+        message: `«${account.name}» будет удалён вместе с начальным остатком.`,
+        cancel: { label: 'Отмена', flat: true },
+        ok: { label: 'Удалить', color: 'negative', flat: true },
+        persistent: true,
+    }).onOk(() => {
+        if (!blocked()) settingsRef.value.savingsAccounts = accounts.value.filter(item => item.id !== account.id)
+    })
 }
 
 const handleCreate = async (payload: { label: string, date: string, incomeName: string, incomeAmount: number }) => {
@@ -682,6 +762,15 @@ const saveCategoryToCatalog = async (
 }
 
 @media (max-width: 599px) {
+    .budget-tabs :deep(.q-tab) {
+        min-width: 0;
+        padding: 0 5px;
+    }
+
+    .budget-tabs :deep(.q-tab__label) {
+        font-size: 12px;
+    }
+
     .budget-page {
         padding: 4px 8px 16px;
     }

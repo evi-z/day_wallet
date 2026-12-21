@@ -4,6 +4,7 @@ import type {
     BudgetLeaf,
     BudgetPeriodData,
     BudgetSavingsAccount,
+    SavingsHolding,
 } from './types'
 import { findCurrentPeriodId, sortBudgetPeriods, todayIso } from './periods.ts'
 
@@ -207,7 +208,7 @@ export type BudgetSavingsBalance = {
 
 /**
  * Остаток сберегательного счёта: начальный остаток плюс распределения
- * из приходов и ручные фактические пополнения. Периоды применяются по дате.
+ * из приходов и ручные корректировки. Периоды применяются по дате.
  */
 export const calcSavingsBalance = (
     periods: Array<BudgetPeriodData & { _id?: string }>,
@@ -278,6 +279,49 @@ export const calcSavingsBalanceNow = (
     const currentPeriodId = findCurrentPeriodId(periods, today)
     if (!currentPeriodId) return roundMoney(toNumber(account.initialBalance))
     return calcSavingsBalanceUpTo(periods, account, currentPeriodId)
+}
+
+/** Остатки для Сводки и графика, включая периоды без движения. */
+export const savingsBalancesByPeriod = (
+    periods: Array<BudgetPeriodData & { _id: string }>,
+    accounts: BudgetSavingsAccount[],
+) => {
+    const ordered = sortBudgetPeriods(periods)
+    const balances = new Map<string, Map<string, number>>()
+    for (const account of accounts) {
+        let balance = roundMoney(account.initialBalance)
+        const byPeriod = new Map<string, number>()
+        for (const period of ordered) {
+            balance = roundMoney(balance + calcSavingsAllocatedInPeriod(period, account.id)
+                + calcSavingsDeltaInPeriod(period, account.id))
+            byPeriod.set(period._id, balance)
+        }
+        balances.set(account.id, byPeriod)
+    }
+    return balances
+}
+
+/** Размещения показывают только текущий факт. Ноль и отсутствие данных различаются. */
+export const calcSavingsOverview = (
+    periods: Array<BudgetPeriodData & { _id: string }>,
+    accounts: BudgetSavingsAccount[],
+    holdings: SavingsHolding[],
+    today: string,
+) => {
+    const ordered = sortBudgetPeriods(periods)
+    const currentId = findCurrentPeriodId(ordered, today)
+    const throughToday = ordered.slice(0, ordered.findIndex(p => p._id === currentId) + 1)
+    const actuals = new Map<string, number>()
+    for (const { accountId, amount } of holdings) {
+        actuals.set(accountId, roundMoney((actuals.get(accountId) ?? 0) + amount))
+    }
+    return accounts.map(account => {
+        const { balance, history } = calcSavingsBalance(throughToday, account)
+        const allocated = roundMoney(history.reduce((sum, item) => sum + item.allocated, 0))
+        const actual = actuals.get(account.id)
+        const difference = actual === undefined ? undefined : roundMoney(actual - balance)
+        return { account, allocated, balance, actual, difference }
+    })
 }
 
 /** Проверяет, есть ли по листу распределения хотя бы в одном приходе. */

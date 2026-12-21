@@ -130,6 +130,7 @@ const hasRuleOverride = computed(() => {
     const override = ruleOverride.value
     return !!override && (
         (override.order?.length ?? 0) > 0
+        || !!override.hidden?.length
         || Object.keys(override.display ?? {}).length > 0
     )
 })

@@ -110,7 +110,7 @@
                                     <div class="savings-line savings-line--head">
                                         <span>Счёт</span>
                                         <span class="savings-head__metric">из приходов</span>
-                                        <span class="savings-head__metric">доп. пополнение</span>
+                                        <span class="savings-head__metric">корректировка</span>
                                         <span class="savings-head__metric">остаток</span>
                                         <span />
                                     </div>
@@ -125,9 +125,10 @@
                                             <span class="savings-line__value money-blur">{{ formatMoney(savings[account.id]?.allocated ?? 0) }}</span>
                                         </div>
                                         <div class="savings-line__metric">
-                                            <span class="savings-line__label">доп. пополнение</span>
+                                            <span class="savings-line__label">корректировка</span>
                                             <MoneyInput :model-value="deltaOf(account.id)" dense outlined
-                                                class="savings-line__input budget-field"
+                                                class="savings-line__input budget-field" aria-label="Корректировка"
+                                                title="Плюс для пополнения, минус для снятия"
                                                 @update:model-value="value => setDelta(account.id, value)"
                                                 @focus="focusedSavingsId = account.id"
                                                 @blur="focusedSavingsId = undefined" />
@@ -158,7 +159,7 @@
                                     <q-tab name="actions" label="Управление" />
                                 </q-tabs>
                                 <q-input v-show="!wide || tool === 'notes'" v-model="period.notes" type="textarea"
-                                    :key="wide ? 1 : 0" :autogrow="!wide" :rows="7" outlined dense label="Заметки периода" class="period-notes" />
+                                    :key="wide ? 'notes-wide' : 'notes-narrow'" :autogrow="!wide" :rows="7" outlined dense label="Заметки периода" class="period-notes" />
                                 <div v-if="wide && tool === 'actions'" class="period-actions">
                                     <span>Распределено <span class="money-blur">{{ formatMoney(totals.allocatedTotal) }}</span></span>
                                     <q-btn flat no-caps align="left" icon="sym_o_add" label="Добавить приход" @click="addIncome" />
@@ -329,7 +330,7 @@ const headerChips = computed<HeaderChip[]>(() => {
             label: chip.label,
             value: formatMoney(chip.value),
             color: chip.color,
-            title: chip.savings ? 'Пополнение счёта за период' : 'Распределено за период',
+            title: chip.savings ? 'Изменение счёта за период' : 'Распределено за период',
         })
     }
 
@@ -413,6 +414,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+    flushPeriod()
     window.removeEventListener('pagehide', flushPeriod)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
     periodRef.unbindValuesWatcher(notifyChanged)

@@ -98,7 +98,7 @@
                 <q-tab-panel name="accounts" class="source-picker__panel">
                     <div class="source-picker__scroll">
                         <div v-if="!accounts.length" class="source-picker__empty">
-                            Сберегательных счетов пока нет. Создайте их в «Параметрах → Общие».
+                            Сберегательных счетов пока нет. Создайте их на вкладке «Сбережения».
                         </div>
 
                         <div v-for="account in accounts" :key="account.id" class="source-picker__account">
@@ -164,9 +164,9 @@ const metrics: Array<{ source: string, label: string, hint: string, icon: string
 ]
 
 const accountMetrics: Array<{ kind: BudgetSummaryColumnKind, label: string, hint: string }> = [
-    { kind: 'savingsFlow', label: 'Всего', hint: 'Всего пополнено за период' },
+    { kind: 'savingsFlow', label: 'Всего', hint: 'Изменение за период' },
     { kind: 'savingsAllocated', label: 'Из приходов', hint: 'Распределено из приходов периода' },
-    { kind: 'savingsDelta', label: 'Δ', hint: 'Ручное пополнение за период' },
+    { kind: 'savingsDelta', label: 'Δ', hint: 'Корректировка за период' },
     { kind: 'savingsBalance', label: 'Остаток', hint: 'Остаток на конец периода' },
 ]
 

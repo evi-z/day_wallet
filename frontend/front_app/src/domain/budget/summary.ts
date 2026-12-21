@@ -1,5 +1,6 @@
 import {
     calcPeriodTotals,
+    savingsBalancesByPeriod,
     calcSavingsAllocatedInPeriod,
     calcSavingsDeltaInPeriod,
     roundMoney,
@@ -95,9 +96,9 @@ const savingsLabel = (kind: BudgetSummaryColumnKind, name: string): string => {
 
 const savingsHint = (kind: BudgetSummaryColumnKind): string => {
     if (kind === 'savingsAllocated') return 'Распределено из приходов'
-    if (kind === 'savingsDelta') return 'Ручное пополнение за период'
+    if (kind === 'savingsDelta') return 'Корректировка за период'
     if (kind === 'savingsBalance') return 'Остаток на конец периода'
-    return 'Всего пополнено за период'
+    return 'Изменение за период'
 }
 
 /**
@@ -171,7 +172,7 @@ export type BudgetSummaryRule = {
 
 export const BUDGET_SUMMARY_RULES: BudgetSummaryRule[] = [
     { id: 'compact', name: 'Компактный', hint: 'Доход, распределено, свободно и сбережения' },
-    { id: 'savings', name: 'Сбережения', hint: 'Доход, свободно, пополнения и остатки счетов' },
+    { id: 'savings', name: 'Сбережения', hint: 'Доход, свободно, изменения и остатки счетов' },
     { id: 'articles', name: 'Статьи', hint: 'Доход, распределено, свободно и постоянные статьи' },
 ]
 
@@ -314,9 +315,11 @@ export const createSummaryRuleColumns = (
         })
         .map(item => item.slot)
 
+    const hidden = new Set(override?.hidden)
     const display = override?.display ?? {}
     return ordered.map(({ key, column }) => {
         const next = { ...column }
+        if (hidden.has(key)) next.hidden = true
         const requested = display[key]
         if (requested && summaryColumnSupportsPercent(next.kind)) next.display = requested
         return next
@@ -324,7 +327,7 @@ export const createSummaryRuleColumns = (
 }
 
 /**
- * Колонки по умолчанию: доход, распределено, пополнения по счетам,
+ * Колонки по умолчанию: доход, распределено, изменения по счетам,
  * свободный остаток и остатки счетов. Статьи пользователь добавляет сам.
  */
 export const createDefaultSummaryColumns = (
@@ -410,23 +413,9 @@ export const calcBudgetSummaryTable = (
         }
     })
 
-    // Остаток счёта на конец каждого периода: начальный остаток плюс движения.
-    const balancesByAccount = new Map<string, Map<string, number>>()
-    for (const account of accounts) {
-        let balance = roundMoney(account.initialBalance)
-        const byPeriod = new Map<string, number>()
-        for (const period of ordered) {
-            balance = roundMoney(
-                balance
-                + calcSavingsAllocatedInPeriod(period, account.id)
-                + calcSavingsDeltaInPeriod(period, account.id),
-            )
-            byPeriod.set(period._id, balance)
-        }
-        balancesByAccount.set(account.id, byPeriod)
-    }
+    const balancesByAccount = savingsBalancesByPeriod(ordered, accounts)
 
-    const columnViews: BudgetSummaryColumnView[] = columns.map((column) => {
+    const columnViews: BudgetSummaryColumnView[] = columns.filter(column => !column.hidden).map((column) => {
         const display = (column.display === 'percent' || column.display === 'both')
             && summaryColumnSupportsPercent(column.kind)
             ? column.display

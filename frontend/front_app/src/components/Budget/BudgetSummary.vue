@@ -2,6 +2,23 @@
     <div class="summary">
         <div class="summary-toolbar">
             <span class="summary-caption">Динамика по периодам</span>
+            <q-btn v-if="columns.length" flat dense round color="primary" icon="sym_o_visibility"
+                aria-label="Видимость колонок">
+                <q-tooltip>Видимость колонок</q-tooltip>
+                <q-menu anchor="bottom right" self="top right">
+                    <q-list dense class="q-py-xs" style="min-width: 210px; max-width: 90vw">
+                        <q-item v-for="column in columns" :key="column.id" clickable
+                            role="menuitemcheckbox" :aria-checked="!column.hidden"
+                            @click="emit('toggleColumn', column.id)">
+                            <q-item-section avatar>
+                                <q-icon :name="column.hidden ? 'sym_o_visibility_off' : 'sym_o_visibility'"
+                                    :color="column.hidden ? 'grey' : 'primary'" size="18px" />
+                            </q-item-section>
+                            <q-item-section>{{ resolveSummaryColumnLabel(column, catalog, accounts).label }}</q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-menu>
+            </q-btn>
             <q-btn flat dense no-caps color="primary" icon="sym_o_view_column" label="Колонки"
                 @click="emit('configure')">
                 <q-tooltip>Колонки настраиваются в «Параметрах»</q-tooltip>
@@ -13,9 +30,10 @@
         </div>
 
         <div v-else-if="!hasColumns" class="summary-empty">
-            <div class="summary-empty__title">Колонки сводки не настроены</div>
+            <div class="summary-empty__title">{{ columns.length ? 'Все колонки скрыты' : 'Колонки сводки не настроены' }}</div>
             <div class="summary-empty__text">
-                Добавьте доход, постоянные статьи или сберегательные счета, чтобы видеть динамику.
+                <template v-if="columns.length">Нажмите на глазок над таблицей и выберите колонки.</template>
+                <template v-else>Добавьте доход, постоянные статьи или сберегательные счета, чтобы видеть динамику.</template>
             </div>
             <q-btn unelevated no-caps color="primary" icon="sym_o_view_column" label="Настроить колонки"
                 @click="emit('configure')" />
@@ -81,6 +99,7 @@ import { computed } from 'vue';
 import { formatMoney, formatPercent } from 'src/domain/budget/format';
 import {
     calcBudgetSummaryTable,
+    resolveSummaryColumnLabel,
     type BudgetSummaryColumnView,
     type BudgetSummaryRow,
 } from 'src/domain/budget/summary';
@@ -101,6 +120,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     configure: []
+    toggleColumn: [id: string]
 }>()
 
 const report = computed(() => calcBudgetSummaryTable(
@@ -207,6 +227,7 @@ const headerClass = (column: BudgetSummaryColumnView) => ({
 }
 
 .summary-caption {
+    margin-right: auto;
     color: #6b7280;
     font-size: 12px;
 }

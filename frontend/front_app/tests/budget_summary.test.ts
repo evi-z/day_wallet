@@ -406,7 +406,7 @@ test('подсказки колонок краткие и без повторо�
         id: 'x', kind: 'savingsFlow', targetId: pillow.id,
     }, catalog, [pillow, medicine])
     assert.equal(flow.label, 'Подушка')
-    assert.equal(flow.hint, 'Всего пополнено за период')
+    assert.equal(flow.hint, 'Изменение за период')
 
     const balance = resolveSummaryColumnLabel({
         id: 'x', kind: 'savingsBalance', targetId: pillow.id,
@@ -438,4 +438,40 @@ test('источник колонки сериализуется и разбир
     })
     assert.deepEqual(parseSummaryColumnSource('income'), { kind: 'income' })
     assert.equal(parseSummaryColumnSource('category:'), undefined)
+})
+
+test('отрицательная корректировка уменьшает остаток с этого периода, сохраняя распределения', () => {
+    const corrected = { ...second, savingsDeltas: { [pillow.id]: -12000 } }
+    const { rows } = calcBudgetSummaryTable([first, corrected], [pillow, medicine], catalog, columns, 'p2')
+    assert.equal(rows[0]!.values['pillow-balance'], 110000)
+    assert.equal(rows[1]!.values['pillow-allocated'], 5000)
+    assert.equal(rows[1]!.values['pillow-flow'], -7000)
+    assert.equal(rows[1]!.values['pillow-balance'], 103000)
+    assert.equal(rows[1]!.values.free, 83000)
+})
+
+test('скрытие сохраняет порядок, формат и привязки при копировании вида-правила', () => {
+    const key = 'savings-flow:' + pillow.id
+    const rule = createSummaryRuleColumns('savings', [pillow, medicine], catalog, {
+        order: [key, 'free'], display: { [key]: 'both' }, hidden: [key, 'income'],
+    })
+    const copy = createSummaryView({ id: 'copy', name: 'Копия', columns: rule })
+    const visible = calcBudgetSummaryTable([first], [pillow, medicine], catalog, copy.columns)
+    assert.deepEqual(visible.columns.map(c => c.id), ['free', 'savings-balance:' + pillow.id,
+        'savings-flow:' + medicine.id, 'savings-balance:' + medicine.id])
+    assert.equal(visible.totalIncome, 100000)
+    copy.columns[0]!.hidden = false
+    const restored = calcBudgetSummaryTable([first], [pillow, medicine], catalog, copy.columns)
+    assert.equal(restored.columns[0]!.id, key)
+    assert.equal(restored.columns[0]!.display, 'both')
+    assert.equal(restored.rows[0]!.values[key], 10000)
+    assert.equal(rule[0]!.hidden, true)
+})
+
+test('можно скрыть все колонки и восстановить исходный вид без потери данных', () => {
+    const hidden = columns.map(column => ({ ...column, hidden: true }))
+    const empty = calcBudgetSummaryTable([first], [pillow], catalog, hidden)
+    assert.deepEqual(empty.columns, [])
+    assert.equal(empty.rows.length, 1)
+    assert.equal(calcBudgetSummaryTable([first], [pillow], catalog, columns).columns.length, columns.length)
 })

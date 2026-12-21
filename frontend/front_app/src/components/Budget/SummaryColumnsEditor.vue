@@ -1,6 +1,6 @@
 <template>
     <div class="summary-columns-editor">
-        <SummaryColumnsPreview :columns="draft" :accounts="accounts" :catalog="catalog" />
+        <SummaryColumnsPreview :columns="draft.filter(column => !column.hidden)" :accounts="accounts" :catalog="catalog" />
 
         <div class="summary-columns-editor__section-head">
             <span class="summary-columns-editor__section-title">Колонки</span>
@@ -20,7 +20,7 @@
                         :disable="index === draft.length - 1" aria-label="Ниже" @click="move(index, 1)" />
                 </div>
 
-                <q-btn flat no-caps align="left" class="summary-column-row__source"
+                <q-btn flat no-caps align="left" class="summary-column-row__source" :class="{ 'is-column-hidden': column.hidden }"
                     @click="openPicker(index)">
                     <q-icon :name="sourceIcon(column)" size="16px" class="summary-column-row__icon" />
                     <span class="summary-column-row__source-text">{{ sourceLabel(column) }}</span>
@@ -43,6 +43,8 @@
                     @update:model-value="value => setDisplay(column, value)" />
                 <div v-else class="summary-column-row__display-spacer" />
 
+                <SummaryVisibilityButton :hidden="!!column.hidden" :label="column.label || sourceLabel(column)"
+                    class="visibility-toggle" @click="toggleHidden(column)" />
                 <q-btn flat round dense size="sm" icon="sym_o_delete" color="negative"
                     aria-label="Удалить колонку" @click="remove(index)" />
             </div>
@@ -73,6 +75,7 @@ import type {
     BudgetSummaryColumnDisplay,
 } from 'src/domain/budget/types'
 import BudgetSummaryColumnSourcePicker from './BudgetSummaryColumnSourcePicker.vue'
+import SummaryVisibilityButton from './SummaryVisibilityButton.vue'
 import SummaryColumnsPreview from './SummaryColumnsPreview.vue'
 
 const props = defineProps<{
@@ -94,6 +97,7 @@ const fingerprint = (columns: BudgetSummaryColumn[]) => JSON.stringify(columns.m
     column.targetId ?? '',
     column.label ?? '',
     column.display ?? 'amount',
+    !!column.hidden,
 ]))
 
 const draft = ref<BudgetSummaryColumn[]>(clone(props.columns))
@@ -142,6 +146,11 @@ const move = (index: number, delta: number) => {
     if (target < 0 || target >= draft.value.length) return
     const [item] = draft.value.splice(index, 1)
     if (item) draft.value.splice(target, 0, item)
+    emitUpdate()
+}
+
+const toggleHidden = (column: BudgetSummaryColumn) => {
+    column.hidden = !column.hidden
     emitUpdate()
 }
 
@@ -320,15 +329,19 @@ const handleSelect = (source: string) => {
     align-self: flex-start;
 }
 
+.summary-column-row__source.is-column-hidden { opacity: 0.55; }
+
 @media (max-width: 900px) {
+    .visibility-toggle { grid-area: visibility; }
+
     .summary-column-row {
         display: grid;
-        grid-template-columns: 1fr auto;
+        grid-template-columns: 1fr auto auto;
         grid-template-areas:
-            "order delete"
-            "source source"
-            "label label"
-            "display display";
+            "order visibility delete"
+            "source source source"
+            "label label label"
+            "display display display";
         row-gap: 7px;
         align-items: center;
     }

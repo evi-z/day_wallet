@@ -2,7 +2,7 @@
     <div class="summary-rule-slots">
         <div class="summary-rule-slots__hint">
             Это готовый вид-правило: состав колонок берётся из текущих счетов и статей.
-            Меняйте порядок и вывод процентов; новые счета и статьи добавляются в конец.
+            Меняйте порядок, видимость и вывод процентов. Новые счета и статьи добавляются в конец.
             Для свободной правки скопируйте вид.
         </div>
 
@@ -18,7 +18,9 @@
                         @click="move(index, 1)" />
                 </div>
 
-                <div class="rule-slot__info">
+                <SummaryVisibilityButton :hidden="hidden.includes(key)" :label="labelOf(key)"
+                    @click="toggleHidden(key)" />
+                <div class="rule-slot__info" :class="{ 'is-column-hidden': hidden.includes(key) }">
                     <div class="rule-slot__name">
                         <q-icon :name="iconOf(key)" size="16px" class="rule-slot__icon" />
                         <span>{{ labelOf(key) }}</span>
@@ -50,6 +52,7 @@ import type {
     BudgetSummaryColumnDisplay,
     BudgetSummaryRuleOverride,
 } from 'src/domain/budget/types'
+import SummaryVisibilityButton from './SummaryVisibilityButton.vue'
 import SummaryColumnsPreview from './SummaryColumnsPreview.vue'
 
 const props = defineProps<{
@@ -65,6 +68,7 @@ const emit = defineEmits<{
 
 const slots = ref<BudgetSummaryRuleSlot[]>([])
 const order = ref<string[]>([])
+const hidden = ref<string[]>([])
 const display = ref<Record<string, BudgetSummaryColumnDisplay>>({})
 
 const displayOptions = [
@@ -88,6 +92,7 @@ const normalizeOrder = (source: BudgetSummaryRuleSlot[], preferred?: string[]): 
 const init = () => {
     slots.value = resolveSummaryRuleSlots(props.rule.id, props.accounts, props.catalog)
     order.value = normalizeOrder(slots.value, props.override?.order)
+    hidden.value = [...(props.override?.hidden ?? [])]
     display.value = { ...(props.override?.display ?? {}) }
 }
 
@@ -120,6 +125,7 @@ const displayOf = (key: string): BudgetSummaryColumnDisplay => {
 }
 
 const previewColumns = computed(() => order.value
+    .filter(key => !hidden.value.includes(key))
     .map((key) => {
         const column = columnOf(key)
         if (!column) return undefined
@@ -137,7 +143,7 @@ const shortHintOf = (key: string): string => {
     const column = columnOf(key)
     if (!column) return ''
     if (column.kind === 'category') return 'Статья'
-    if (column.kind === 'savingsFlow') return 'Счёт · пополнение'
+    if (column.kind === 'savingsFlow') return 'Счёт · изменение'
     if (column.kind === 'savingsBalance') return 'Счёт · остаток'
     if (column.kind === 'savingsAllocated') return 'Счёт · взнос'
     if (column.kind === 'savingsDelta') return 'Счёт · Δ'
@@ -167,6 +173,7 @@ const buildOverride = (): BudgetSummaryRuleOverride | undefined => {
         if (currentDisplay !== defaultDisplay) displayChanges[key] = currentDisplay
     }
     const override: BudgetSummaryRuleOverride = {
+        ...(hidden.value.length ? { hidden: [...hidden.value] } : {}),
         ...(orderChanged ? { order: [...order.value] } : {}),
         ...(Object.keys(displayChanges).length ? { display: displayChanges } : {}),
     }
@@ -175,6 +182,11 @@ const buildOverride = (): BudgetSummaryRuleOverride | undefined => {
 
 const emitOverride = () => {
     emit('update:override', buildOverride())
+}
+
+const toggleHidden = (key: string) => {
+    hidden.value = hidden.value.includes(key) ? hidden.value.filter(k => k !== key) : [...hidden.value, key]
+    emitOverride()
 }
 
 const move = (index: number, delta: number) => {
@@ -231,6 +243,8 @@ const setDisplay = (key: string, value: string | number | null) => {
     min-width: 0;
 }
 
+.rule-slot__info.is-column-hidden { opacity: 0.55; }
+
 .rule-slot__name {
     display: flex;
     align-items: center;
@@ -262,7 +276,7 @@ const setDisplay = (key: string, value: string | number | null) => {
     }
 
     .rule-slot__info {
-        flex-basis: calc(100% - 40px);
+        flex-basis: calc(100% - 82px);
     }
 
     .rule-slot__display {

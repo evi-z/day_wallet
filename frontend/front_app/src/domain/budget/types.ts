@@ -81,9 +81,28 @@ export type BudgetPeriodData = {
     seq?: number
     incomes: BudgetIncome[]
     categories: BudgetCategory[]
-    /** Фактические дополнительные пополнения сбережений: accountId → рубли */
+    /** Корректировки сбережений со знаком: accountId → рубли */
     savingsDeltas: Record<string, number>
     notes: string
+}
+
+export type SavingsPlacement = {
+    id: string
+    name: string
+    rate?: number
+}
+
+/** Текущая сумма конкретного счёта в размещении. */
+export type SavingsHolding = {
+    id: string
+    accountId: string
+    placementId: string
+    amount: number
+}
+
+export type SavingsBook = {
+    placements: SavingsPlacement[]
+    holdings: SavingsHolding[]
 }
 
 export type BudgetSavingsAccount = {
@@ -140,6 +159,7 @@ export type BudgetSummaryColumnDisplay = 'amount' | 'percent' | 'both'
  * к служебному показателю, постоянной статье/подстатье или сберегательному счёту.
  */
 export type BudgetSummaryColumn = {
+    hidden?: boolean
     id: string
     kind: BudgetSummaryColumnKind
     /** id определения каталога или сберегательного счёта */
@@ -154,6 +174,7 @@ export type BudgetSummaryRuleId = 'compact' | 'savings' | 'articles'
 
 /** Пользовательские порядок и вывод для готового вида-правила. */
 export type BudgetSummaryRuleOverride = {
+    hidden?: string[]
     order?: string[]
     display?: Record<string, BudgetSummaryColumnDisplay>
 }
@@ -170,6 +191,11 @@ export type BudgetSummaryView = {
 export type BudgetSettingsData = {
     rowLabels?: RowLabel[]
     savingsAccounts: BudgetSavingsAccount[]
+    savingsBook?: SavingsBook
+    /** Старые записи с названием и ставкой в каждой строке. */
+    savingsPlacements?: Array<Omit<SavingsHolding, 'placementId'> & { location: string, rate?: number }>
+    showSavingsDifference?: boolean
+    showSavingsInitialBalance?: boolean
     /** Показывать долю статьи от дохода текущего прихода */
     showCategoryPercents?: boolean
     /** Показывать долю подстатьи от дохода текущего прихода */

@@ -37,64 +37,6 @@
                             @update:colors="value => emit('update:chipColors', value)" />
                     </q-card-section>
                 </q-card>
-
-                <q-card flat bordered class="structure-card">
-                    <q-card-section class="structure-card__title structure-title-row">
-                        <span class="col">Сберегательные счета</span>
-                        <q-btn v-if="accounts.length > 1" flat dense no-caps size="sm"
-                            :icon="savingsReorderMode ? 'sym_o_check' : 'sym_o_swap_vert'"
-                            :label="savingsReorderMode ? 'Готово' : 'Порядок'"
-                            @click="savingsReorderMode = !savingsReorderMode" />
-                        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Счёт"
-                            @click="addAccount" />
-                    </q-card-section>
-                    <q-separator />
-                    <q-card-section class="accounts-section">
-                        <div v-if="!accounts.length" class="structure-hint">
-                            Счетов пока нет. Создайте счёт и привяжите к статье через меню статьи
-                        </div>
-
-                        <template v-if="accounts.length">
-                            <div class="account-row account-row--head">
-                                <span>Счёт</span>
-                                <span>Начальный остаток</span>
-                                <span class="account-head-with-help">
-                                    Сейчас
-                                    <q-icon name="sym_o_help" size="13px" class="account-help">
-                                        <q-tooltip>{{ currentBalanceHint }}</q-tooltip>
-                                    </q-icon>
-                                </span>
-                                <span />
-                            </div>
-
-                            <div v-for="(account, index) in accounts" :key="account.id" class="account-row">
-                                <div class="account-name-wrap">
-                                    <q-input v-model="account.name" dense borderless class="account-name"
-                                        placeholder="Название счёта" />
-                                    <span class="account-leader" />
-                                </div>
-                                <div class="account-field">
-                                    <span class="account-label">начальный остаток</span>
-                                    <MoneyInput v-model="account.initialBalance" dense outlined
-                                        class="account-money budget-field" />
-                                </div>
-                                <div class="account-field account-field--balance">
-                                    <span class="account-label">сейчас</span>
-                                    <span class="account-balance money-blur" :title="currentBalanceHint">
-                                        {{ formatMoney(balanceOf(account.id)) }}
-                                    </span>
-                                </div>
-                                <ReorderControls v-if="savingsReorderMode" :can-up="index > 0"
-                                    :can-down="index < accounts.length - 1" @up="moveAccount(account, -1)"
-                                    @down="moveAccount(account, 1)" />
-                                <q-btn v-else flat round dense size="sm" icon="sym_o_delete" class="account-delete"
-                                    @click="removeAccount(account)">
-                                    <q-tooltip>Удалить счёт</q-tooltip>
-                                </q-btn>
-                            </div>
-                        </template>
-                    </q-card-section>
-                </q-card>
             </template>
 
             <template v-else-if="tab === 'allocations'">
@@ -192,23 +134,17 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useQuasar } from 'quasar';
-import MoneyInput from 'src/components/MoneyInput/index.vue';
 import BudgetCatalogRows from './BudgetCatalogRows.vue';
 import BudgetPeriodChipsSettings from './BudgetPeriodChipsSettings.vue';
 import BudgetRowLabelsSettings from './BudgetRowLabelsSettings.vue';
 import SummaryViewSettings from './SummaryViewSettings.vue';
-import ReorderControls from './ReorderControls.vue';
-import { calcSavingsBalanceNow, isSavingsAccountUsed, listLeaves } from 'src/domain/budget/calc';
 import { countPeriodsUsingDefinition } from 'src/domain/budget/catalog';
-import { findCurrentPeriodId } from 'src/domain/budget/periods';
 import {
     listSavingsArticleMigrationCandidates,
     sumUnrepresentedSavingsDelta,
 } from 'src/domain/budget/savingsMigration';
 import { createBudgetId } from 'src/domain/budget/defaults';
 import { formatMoney } from 'src/domain/budget/format';
-import { moveById } from 'src/domain/budget/order';
 import { budgetStateKey, usePersistentBoolean } from './useBudgetPageState';
 import type {
     BudgetCategoryDefinition,
@@ -227,7 +163,6 @@ const props = defineProps<{
     periods: BudgetPeriodDBData[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
-    removeAccount: (accountId: string) => void,
     catalog: BudgetCategoryDefinition[],
     catalogReady: boolean,
     showCategoryPercents: boolean,
@@ -236,7 +171,6 @@ const props = defineProps<{
     periodChipOrder: string[],
     chipColors: BudgetPeriodChipColors,
     rowLabels: RowLabel[],
-    currentDate: string,
     tab: 'general' | 'allocations' | 'summary',
     summaryColumns: BudgetSummaryColumn[],
     summaryViews: BudgetSummaryView[],
@@ -259,30 +193,11 @@ const emit = defineEmits<{
     'update:selectedViewId': [value: string],
 }>()
 
-const $q = useQuasar()
 const { state: showArchived } = usePersistentBoolean({
     key: () => budgetStateKey('structure', 'show-archived'),
     defaultValue: () => false,
 })
 const catalogReorderMode = ref(false)
-const savingsReorderMode = ref(false)
-const balances = computed(() => {
-    const result: Record<string, number> = {}
-    for (const account of props.accounts) {
-        result[account.id] = calcSavingsBalanceNow(props.periods, account, props.currentDate)
-    }
-    return result
-})
-const balanceOf = (accountId: string) => balances.value[accountId] ?? 0
-
-const currentPeriod = computed(() => {
-    const id = findCurrentPeriodId(props.periods, props.currentDate)
-    return props.periods.find(period => period._id === id)
-})
-const currentBalanceHint = computed(() => currentPeriod.value
-    ? `Начальный остаток + распределения и доп. пополнения по текущий период включительно (${currentPeriod.value.label})`
-    : 'Периоды ещё не начались — показан начальный остаток')
-
 const migrationCandidates = computed(() =>
     listSavingsArticleMigrationCandidates(props.periods, props.accounts))
 const unrepresentedDelta = (accountId: string) =>
@@ -298,50 +213,6 @@ const archivedCount = computed(() => props.catalog.reduce((total, definition) =>
 
 const addCatalogCategory = () => {
     props.catalog.push({ id: createBudgetId(), name: '', inDefault: true, children: [] })
-}
-
-const moveAccount = (account: BudgetSavingsAccount, delta: number) => {
-    moveById(props.accounts, account.id, delta)
-}
-
-const addAccount = () => {
-    $q.dialog({
-        title: 'Новый сберегательный счёт',
-        prompt: {
-            model: '',
-            type: 'text',
-            isValid: value => !!String(value).trim(),
-        },
-        cancel: { label: 'Отмена', flat: true },
-        ok: { label: 'Создать', color: 'primary', flat: true },
-        persistent: true,
-    }).onOk((name: string) => { props.ensureAccount(String(name).trim()) })
-}
-
-const removeAccount = (account: BudgetSavingsAccount) => {
-    if (isSavingsAccountUsed(props.periods, account.id) || isAccountLinked(account.id)) {
-        $q.notify({
-            type: 'warning',
-            message: 'Счёт используется в периодах или каталоге. Сначала отвяжите его от статей.',
-        })
-        return
-    }
-
-    $q.dialog({
-        title: 'Удалить сберегательный счёт?',
-        message: `«${account.name}» будет удалён.`,
-        cancel: { label: 'Отмена', flat: true },
-        ok: { label: 'Удалить', color: 'negative', flat: true },
-        persistent: true,
-    }).onOk(() => props.removeAccount(account.id))
-}
-
-const isAccountLinked = (accountId: string): boolean => {
-    const inPeriods = props.periods.some(period => listLeaves(period.categories)
-        .some(leaf => leaf.savingsAccountId === accountId))
-    if (inPeriods) return true
-    return listLeaves(props.catalog)
-        .some(leaf => leaf.savingsAccountId === accountId)
 }
 </script>
 
@@ -453,109 +324,6 @@ const isAccountLinked = (accountId: string): boolean => {
     padding-bottom: 4px;
 }
 
-.accounts-section {
-    padding-top: 6px;
-}
-
-.account-row {
-    display: grid;
-    grid-template-columns: minmax(220px, 1fr) 128px 120px 32px;
-    gap: 12px;
-    align-items: center;
-    justify-content: stretch;
-    padding: 5px 0;
-    border-bottom: 1px solid #f1f5f9;
-}
-
-.account-row--head {
-    min-height: 24px;
-    padding-bottom: 2px;
-    color: #9ca3af;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-}
-
-.account-row--head span:nth-child(2),
-.account-row--head span:nth-child(3) {
-    text-align: right;
-}
-
-.account-head-with-help {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-    width: 100%;
-}
-
-.account-help {
-    color: #9ca3af;
-    cursor: help;
-}
-
-.account-name-wrap {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-}
-
-.account-name {
-    flex: 0 0 auto;
-    width: min(240px, 100%);
-    font-size: 13px;
-}
-
-.account-leader {
-    flex: 1 1 auto;
-    min-width: 16px;
-    margin-left: 8px;
-    border-bottom: 1px dotted #d5dbe3;
-}
-
-.account-balance {
-    color: #111827;
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.account-money {
-    width: 100%;
-    max-width: 128px;
-}
-
-.account-money :deep(.q-field__control) {
-    height: 30px;
-    min-height: 30px;
-}
-
-.account-money :deep(.q-field__marginal) {
-    height: 30px;
-}
-
-.account-money :deep(input) {
-    font-size: 12.5px;
-}
-
-.account-field {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-}
-
-.account-label {
-    display: none;
-    color: #9ca3af;
-    font-size: 10px;
-}
-
-.account-delete {
-    color: #b91c1c;
-}
-
 @media (max-width: 767px) {
     .structure-layout {
         flex-direction: column;
@@ -577,47 +345,6 @@ const isAccountLinked = (accountId: string): boolean => {
 
     .structure-nav :deep(.q-item__section--avatar) {
         display: none;
-    }
-
-    .account-row {
-        grid-template-columns: minmax(0, 1fr) 28px;
-        justify-content: stretch;
-        row-gap: 4px;
-    }
-
-    .account-row--head {
-        display: none;
-    }
-
-    .account-name-wrap {
-        grid-column: 1 / 2;
-        grid-row: 1;
-    }
-
-    .account-name {
-        width: 100%;
-        max-width: none;
-    }
-
-    .account-leader {
-        display: none;
-    }
-
-    .account-field {
-        grid-column: 1 / 3;
-    }
-
-    .account-label {
-        display: block;
-    }
-
-    .account-balance {
-        text-align: left;
-    }
-
-    .account-delete {
-        grid-column: 2 / 3;
-        grid-row: 1;
     }
 }
 </style>

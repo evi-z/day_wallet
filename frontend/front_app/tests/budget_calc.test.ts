@@ -9,6 +9,8 @@ import {
     calcSavingsBalance,
     calcSavingsBalanceNow,
     calcSavingsBalanceUpTo,
+    calcSavingsOverview,
+    savingsBalancesByPeriod,
     hasLeafAllocations,
     listActiveSavingsAccountIds,
     listLeaves,
@@ -294,4 +296,46 @@ test('проверка распределений по листу', () => {
     })
     assert.equal(hasLeafAllocations(p, 'cat-life'), true)
     assert.equal(hasLeafAllocations(p, 'cat-debts'), false)
+})
+
+test('сбережения: факт складывается по счёту независимо от ставки и будущих периодов', () => {
+    const current = {
+        ...period({
+            incomes: [{ id: 'i', name: 'Приход', amount: 30000, allocations: { 'sub-pillow': 10000 } }],
+            savingsDeltas: { [account.id]: -15000 },
+        }),
+        _id: 'now', date: '2026-12-15',
+    }
+    const future = { ...current, _id: 'later', date: '2027-01-15' }
+    const [row] = calcSavingsOverview([future, current], [account], [
+        { id: 'a', accountId: account.id, placementId: 'cash', amount: 50000.15 },
+        { id: 'b', accountId: account.id, placementId: 'bank', amount: 140000.12 },
+        { id: 'c', accountId: 'other', placementId: 'bank', amount: 500 },
+    ], '2026-12-21')
+    assert.deepEqual(row, { account, allocated: 10000, balance: 195000, actual: 190000.27, difference: -4999.73 })
+    assert.equal(calcPeriodTotals(current).freeTotal, 20000)
+})
+
+test('сбережения: отсутствие размещений отличается от нулевого остатка', () => {
+    const [empty, zero] = calcSavingsOverview([], [account, { ...account, id: 'zero' }], [
+        { id: 'a', accountId: 'zero', placementId: 'cash', amount: 0 },
+    ], '2026-12-21')
+    assert.equal(empty!.balance, account.initialBalance)
+    assert.equal(empty!.actual, undefined)
+    assert.equal(empty!.difference, undefined)
+    assert.equal(zero!.actual, 0)
+    assert.equal(zero!.difference, -account.initialBalance)
+})
+
+test('график и Сводка: по дате, с переносом остатка, корректировками и отдельными счетами', () => {
+    const other = { ...account, id: 'other', initialBalance: 0 }
+    const start = { ...period({
+        incomes: [{ id: 'i', name: 'Приход', amount: 500, allocations: { 'sub-pillow': 100.15 } }],
+        savingsDeltas: { other: 250 },
+    }), _id: 'start', date: '2026-01-01' }
+    const gap = { ...period(), _id: 'gap', date: '2026-02-01' }
+    const end = { ...period({ savingsDeltas: { [account.id]: -200.13 } }), _id: 'end', date: '2026-03-01' }
+    const balances = savingsBalancesByPeriod([end, start, gap], [account, other])
+    assert.deepEqual([...balances.get(account.id)!], [['start', 200100.15], ['gap', 200100.15], ['end', 199900.02]])
+    assert.deepEqual([...balances.get(other.id)!.values()], [250, 250, 250])
 })
