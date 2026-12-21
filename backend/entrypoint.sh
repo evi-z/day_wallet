@@ -1,13 +1,11 @@
 #!/bin/bash
 
-set -e  # Завершить скрипт с ошибкой в случае неудачи
+set -euo pipefail
 
-mkdir -p /app/data
+DATA_DIR="${BACKEND_DATA_DIR:-/app/data}"
+mkdir -p "$DATA_DIR"
 
-if [ "$MAIN_BACKEND_CONTAINER" = "1" ]; then  # Только в базовом контейнере
-    uv run python manage.py migrate --noinput
-    uv run python manage.py collectstatic --noinput
-fi
+cd /app/backend
+uv run python -m app.migrate
 
-exec "$@"  # CMD из Dockerfile
-
+exec "$@"

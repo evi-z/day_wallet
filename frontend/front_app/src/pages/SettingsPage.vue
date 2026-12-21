@@ -50,6 +50,8 @@
                 </q-card-section>
             </q-card>
         </div>
+
+        <IntegrationsCard v-if="!isLocal" />
     </q-page>
 </template>
 
@@ -59,6 +61,7 @@ import { useQuasar } from 'quasar';
 import app from 'src/services/app';
 import { APP_MODE, SYNC_STATUS } from 'src/services/app/models';
 import { exportUserData, importUserData } from 'src/services/data_transfer';
+import IntegrationsCard from 'src/components/Settings/IntegrationsCard.vue';
 
 const $q = useQuasar();
 const fileInput = ref<HTMLInputElement | null>(null);

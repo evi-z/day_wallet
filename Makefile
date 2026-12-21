@@ -33,15 +33,16 @@ backend-setup:  ## Обновление зависимостей backend
 
 setup: frontend-setup backend-setup ## Обновление зависимостей frontend и backend
 
-makemigrations-backend: ## Создать миграции базы данных
-	@echo "$(GREEN)Создание миграций backend...$(NC)"
-	cd backend && uv run python manage.py makemigrations
-	@echo "$(GREEN)✓ Миграции созданы$(NC)"
-
-migrate-backend: ## Выполнить миграции базы данных
+migrate-backend: ## Выполнить миграцию схемы FastAPI
 	@echo "$(GREEN)Выполнение миграций backend...$(NC)"
-	cd backend && uv run python manage.py migrate --noinput
+	cd backend && uv run python -m app.migrate
 	@echo "$(GREEN)✓ Миграции выполнены$(NC)"
+
+test-backend: ## Тесты backend
+	cd backend && uv run pytest -q
+
+test-frontend: ## Тесты и проверка типов frontend
+	cd frontend/front_app && npm test && npm run typecheck
 
 frontend-run: ## Запуск frontend
 	@echo "$(GREEN)Запуск frontend...$(NC)"
@@ -52,7 +53,7 @@ frontend-run: ## Запуск frontend
 backend-run: ## Запуск backend
 	@echo "$(GREEN)Запуск backend...$(NC)"
 	@kill -9 $$(lsof -t -i:$(BACKEND_DEV_PORT)) 2>/dev/null || true
-	cd backend && uv run python manage.py runserver $(BACKEND_DEV_HOSTNAME):$(BACKEND_DEV_PORT)
+	cd backend && uv run uvicorn app.main:app --host $(BACKEND_DEV_HOSTNAME) --port $(BACKEND_DEV_PORT)
 	@echo "$(GREEN)✓ Backend запущен$(NC)"
 
 docker-up: ## Запустить все сервисы

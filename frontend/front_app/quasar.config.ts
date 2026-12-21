@@ -74,7 +74,7 @@ export default defineConfig((ctx) => {
             // В worktree node_modules — symlink на основной чекаут.
             // Без реального пути Vite блокирует шрифты и часть зависимостей.
             fs: {
-                allow: [process.cwd(), fs.realpathSync(path.resolve(process.cwd(), 'node_modules'))],
+                allow: [process.cwd(), fs.realpathSync(path.resolve(process.cwd(), 'node_modules')), path.resolve(__dirname, '../../packages')],
             },
 
             proxy: {
@@ -93,6 +93,18 @@ export default defineConfig((ctx) => {
                     changeOrigin: true,
                     // Vite proxy использует rewrite, а не webpack-овский pathRewrite.
                     rewrite: path => path.replace(/^\/db/, ''),
+                },
+                '/mcp': {
+                    target: `http://${env.BACKEND_DEV_HOSTNAME}:${env.BACKEND_DEV_PORT}`,
+                    changeOrigin: true,
+                },
+                '/oauth': {
+                    target: `http://${env.BACKEND_DEV_HOSTNAME}:${env.BACKEND_DEV_PORT}`,
+                    changeOrigin: true,
+                },
+                '/.well-known': {
+                    target: `http://${env.BACKEND_DEV_HOSTNAME}:${env.BACKEND_DEV_PORT}`,
+                    changeOrigin: true,
                 },
             }
         },

@@ -23,9 +23,9 @@ const api = axios.create(axiosConfig);
 const onRequest = async (
     req: InternalAxiosRequestConfig,
 ): Promise<InternalAxiosRequestConfig> => {
-    /** Auto-slash */
+    /** Сохраняем совместимость старых auth-путей; новые REST-пути не требуют слэша. */
     const url = req.url!;
-    req.url = url.endsWith("/") ? url : url + "/";
+    if (url.startsWith('auth/')) req.url = url.endsWith("/") ? url : url + "/";
 
     /** Add auth token */
     if (app.user?.auth_token) {

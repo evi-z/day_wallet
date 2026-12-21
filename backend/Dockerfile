@@ -1,18 +1,26 @@
+FROM node:22-slim AS node_runtime
+
 FROM python:3.13.9-slim-trixie
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    BACKEND_DATA_DIR=/app/data
 
-RUN apt-get update -y
+RUN apt-get update -y && \
+    apt-get install -y --no-install-recommends libstdc++6 && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=ghcr.io/astral-sh/uv:0.9.12 /uv /uvx /bin/
 
-WORKDIR /app
+WORKDIR /app/backend
 
-COPY pyproject.toml ./
+COPY backend/pyproject.toml ./
 RUN uv sync --no-dev
 
-COPY . /app
+COPY backend/ /app/backend/
+COPY packages/ /app/packages/
 
-RUN chmod +x /app/entrypoint.sh
-ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["uv", "run", "granian", "--interface", "asgi", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "backend_app.asgi:application"]
+RUN chmod +x /app/backend/entrypoint.sh
+ENTRYPOINT ["/app/backend/entrypoint.sh"]
+CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

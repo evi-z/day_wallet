@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        working-directory: frontend/front_app
+        run: npm install --no-audit --no-fund
+      - name: Core unit tests
+        run: node --test packages/day-wallet-core/tests/*.test.ts
+      - name: Frontend unit tests
+        working-directory: frontend/front_app
+        run: npm test
+      - name: Typecheck
+        working-directory: frontend/front_app
+        run: npm run typecheck
+      - name: Build
+        working-directory: frontend/front_app
+        run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v5
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --all-groups
+      - name: Backend tests (auth, migration, REST, MCP, OAuth, writes)
+        working-directory: backend
+        run: uv run pytest -q

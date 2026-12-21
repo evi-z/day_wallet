@@ -11,24 +11,29 @@ services:
       - COUCHDB_USER=${COUCHDB_ADMIN_USERNAME}
       - COUCHDB_PASSWORD=${COUCHDB_ADMIN_PASSWORD}
     expose:
-      - "${COUCHDB_PORT}"
+      - "${COUCHDB_PORT:-5984}"
     ports:
-      - "127.0.0.1:${COUCHDB_PORT}:${COUCHDB_PORT}"
+      - "127.0.0.1:${COUCHDB_PORT:-5984}:${COUCHDB_PORT:-5984}"
     volumes:
-      - ./data/couchdb:/opt/couchdb/data 
+      - ./data/couchdb:/opt/couchdb/data
     networks:
-        - main
+      - main
 
   dw-backend:
     container_name: dw-backend
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     restart: always
     env_file:
       - .env
     environment:
       - MAIN_BACKEND_CONTAINER=1
+      - BACKEND_DATA_DIR=/app/data
+      # Внутри compose backend обращается к CouchDB по имени сервиса,
+      # даже если в локальном .env указан 127.0.0.1 для запуска без Docker.
+      - COUCHDB_HOST=${COUCHDB_DOCKER_HOST:-dw-couchdb}
+      - BACKEND_PUBLIC_URL=${BACKEND_PUBLIC_URL:-http://localhost:8122}
     depends_on:
       - dw-couchdb
     volumes:
@@ -39,19 +44,16 @@ services:
   dw-frontend:
     container_name: dw-frontend
     build:
-      context: .  # For copy .env file
+      context: .
       dockerfile: ./frontend/Dockerfile
     restart: always
     depends_on:
       - dw-backend
-    volumes:
-      - ./backend/static:/usr/share/nginx/html/site/static
     ports:
       - "8122:80"
     networks:
       - main
-    
-    
+
 networks:
   main:
     name: dw-network-main

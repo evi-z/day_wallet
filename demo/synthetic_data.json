@@ -1,0 +1,289 @@
+{
+  "description": "Синтетические данные Day Wallet. Не являются реальными финансами.",
+  "docs": [
+    {
+      "savingsAccounts": [
+        {
+          "id": "acc-pillow",
+          "name": "Подушка",
+          "initialBalance": 100000,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "acc-car",
+          "name": "Авто",
+          "initialBalance": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "acc-health",
+          "name": "Медицина",
+          "initialBalance": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "savingsBook": {
+        "placements": [
+          {
+            "id": "pl-cash",
+            "name": "Наличные"
+          },
+          {
+            "id": "pl-yandex",
+            "name": "Яндекс Сейв",
+            "rate": 14
+          },
+          {
+            "id": "pl-sber",
+            "name": "Сбер",
+            "rate": 12
+          }
+        ],
+        "holdings": [
+          {
+            "id": "h-pillow-cash",
+            "accountId": "acc-pillow",
+            "placementId": "pl-cash",
+            "amount": 50000
+          },
+          {
+            "id": "h-pillow-yandex",
+            "accountId": "acc-pillow",
+            "placementId": "pl-yandex",
+            "amount": 120000
+          },
+          {
+            "id": "h-pillow-sber",
+            "accountId": "acc-pillow",
+            "placementId": "pl-sber",
+            "amount": 30000
+          },
+          {
+            "id": "h-car-yandex",
+            "accountId": "acc-car",
+            "placementId": "pl-yandex",
+            "amount": 10000
+          },
+          {
+            "id": "h-health-sber",
+            "accountId": "acc-health",
+            "placementId": "pl-sber",
+            "amount": 15000
+          }
+        ]
+      },
+      "showSavingsDifference": true,
+      "_id": "budget_settings",
+      "type": "budget_settings",
+      "created_at": "2026-09-01T00:00:00Z",
+      "updated_at": "2026-09-01T00:00:00Z"
+    },
+    {
+      "categories": [
+        {
+          "id": "tmpl-pillow",
+          "name": "Подушка",
+          "inDefault": true,
+          "children": [],
+          "savingsAccountId": "acc-pillow"
+        },
+        {
+          "id": "tmpl-life",
+          "name": "Жизнь",
+          "inDefault": true,
+          "children": []
+        },
+        {
+          "id": "tmpl-car",
+          "name": "Авто",
+          "inDefault": true,
+          "children": [],
+          "savingsAccountId": "acc-car"
+        },
+        {
+          "id": "tmpl-health",
+          "name": "Медицина",
+          "inDefault": true,
+          "children": [],
+          "savingsAccountId": "acc-health"
+        }
+      ],
+      "_id": "budget_template",
+      "type": "budget_template",
+      "created_at": "2026-09-01T00:00:00Z",
+      "updated_at": "2026-09-01T00:00:00Z"
+    },
+    {
+      "_id": "budget_period:demo-2026-09",
+      "label": "Сентябрь 2026",
+      "date": "2026-09-15",
+      "incomes": [
+        {
+          "id": "inc-sep",
+          "name": "Зарплата",
+          "amount": 150000,
+          "allocations": {
+            "cat-pillow": 50000,
+            "cat-health": 5000
+          }
+        }
+      ],
+      "categories": [
+        {
+          "id": "cat-pillow",
+          "name": "Подушка",
+          "children": [],
+          "savingsAccountId": "acc-pillow"
+        },
+        {
+          "id": "cat-life",
+          "name": "Жизнь",
+          "children": []
+        },
+        {
+          "id": "cat-car",
+          "name": "Авто",
+          "children": [],
+          "savingsAccountId": "acc-car"
+        },
+        {
+          "id": "cat-health",
+          "name": "Медицина",
+          "children": [],
+          "savingsAccountId": "acc-health"
+        }
+      ],
+      "savingsDeltas": {
+        "acc-pillow": 1500
+      },
+      "notes": "Синтетический пример",
+      "type": "budget_period",
+      "created_at": "2026-09-01T00:00:00Z",
+      "updated_at": "2026-09-01T00:00:00Z"
+    },
+    {
+      "_id": "budget_period:demo-2026-10",
+      "label": "Октябрь 2026",
+      "date": "2026-10-15",
+      "incomes": [
+        {
+          "id": "inc-oct",
+          "name": "Зарплата",
+          "amount": 160000,
+          "allocations": {
+            "cat-pillow": 30000,
+            "cat-car": 10000
+          }
+        }
+      ],
+      "categories": [
+        {
+          "id": "cat-pillow",
+          "name": "Подушка",
+          "children": [],
+          "savingsAccountId": "acc-pillow"
+        },
+        {
+          "id": "cat-life",
+          "name": "Жизнь",
+          "children": []
+        },
+        {
+          "id": "cat-car",
+          "name": "Авто",
+          "children": [],
+          "savingsAccountId": "acc-car"
+        },
+        {
+          "id": "cat-health",
+          "name": "Медицина",
+          "children": [],
+          "savingsAccountId": "acc-health"
+        }
+      ],
+      "savingsDeltas": {
+        "acc-pillow": -5000
+      },
+      "notes": "Отрицательная корректировка",
+      "type": "budget_period",
+      "created_at": "2026-09-01T00:00:00Z",
+      "updated_at": "2026-09-01T00:00:00Z"
+    },
+    {
+      "_id": "budget_period:demo-2026-11",
+      "label": "Ноябрь 2026",
+      "date": "2026-11-15",
+      "incomes": [
+        {
+          "id": "inc-nov",
+          "name": "Зарплата",
+          "amount": 160000,
+          "allocations": {
+            "cat-pillow": 25000,
+            "cat-health": 10000
+          }
+        }
+      ],
+      "categories": [
+        {
+          "id": "cat-pillow",
+          "name": "Подушка",
+          "children": [],
+          "savingsAccountId": "acc-pillow"
+        },
+        {
+          "id": "cat-life",
+          "name": "Жизнь",
+          "children": []
+        },
+        {
+          "id": "cat-car",
+          "name": "Авто",
+          "children": [],
+          "savingsAccountId": "acc-car"
+        },
+        {
+          "id": "cat-health",
+          "name": "Медицина",
+          "children": [],
+          "savingsAccountId": "acc-health"
+        }
+      ],
+      "savingsDeltas": {},
+      "notes": "Текущий пример без движения по Авто",
+      "type": "budget_period",
+      "created_at": "2026-09-01T00:00:00Z",
+      "updated_at": "2026-09-01T00:00:00Z"
+    },
+    {
+      "_id": "demo-pulse-2026-11",
+      "name": "Ноябрь 2026",
+      "from_date": "13.11.2026",
+      "to_date": "15.12.2026",
+      "type": "document",
+      "created_at": "2026-11-13T00:00:00Z",
+      "updated_at": "2026-11-13T00:00:00Z"
+    },
+    {
+      "_id": "demo-pulse-main",
+      "type": "document_main_values",
+      "document_id": "demo-pulse-2026-11",
+      "total_budget": 42000,
+      "weekend_plan": 2000
+    },
+    {
+      "_id": "demo-pulse-facts",
+      "type": "document_calendar_fact_values",
+      "document_id": "demo-pulse-2026-11",
+      "13.11.2026": 0,
+      "14.11.2026": 2957.96,
+      "15.11.2026": 2098,
+      "16.11.2026": 250,
+      "17.11.2026": 1366.98,
+      "18.11.2026": 1791.92,
+      "19.11.2026": 1858,
+      "20.11.2026": 1107,
+      "21.11.2026": 1811.01
+    }
+  ]
+}

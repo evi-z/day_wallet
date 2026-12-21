@@ -1,7 +1,7 @@
 import { extendRef, watchIgnorable } from "@vueuse/core"
 import { ref, shallowRef } from "vue"
-import { type InstanceOfDBWithRemoteSync } from "src/services/database/service_cls/mixins"
-import { omitObject, pickObject } from "src/utils/js-utils"
+import type { InstanceOfDBWithRemoteSync } from "../service_cls/mixins.ts"
+import { omitObject, pickObject } from "../../../utils/js-utils.ts"
 
 
 
@@ -45,7 +45,7 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
     const metadata = shallowRef<ObjectMetadataFields<T, A>>({} as ObjectMetadataFields<T, A>)
 
     // Работа с коллбэками слежения за изменениями значений (привязываются снаружи после инициализации)
-    const valuesWatchers = <ValuesWatcherCallback<T, A>[]>([] as ValuesWatcherCallback<T, A>[])
+    const valuesWatchers: ValuesWatcherCallback<T, A>[] = []
     const bindValuesWatcher = (callback: ValuesWatcherCallback<T, A>) => {
         if (valuesWatchers.includes(callback)) return  // Если коллбэк уже привязан, то не привязываем его снова
         valuesWatchers.push(callback)
@@ -89,6 +89,7 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
         })
 
         metadata.value = pickObject(values, ...metadataFields as any) as ObjectMetadataFields<T, A>
+        baseValues = cloneValue(valueRef.value)
     }
 
     const initFromDB = async () => {
@@ -111,12 +112,25 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
      *  двух полей используют одну и ту же _rev и одна из них теряется с 409. */
     let saveChain: Promise<void> = Promise.resolve()
     let lastSaveError: unknown
+    /** Последнее состояние, согласованное с БД: основа для безопасного слияния. */
+    let baseValues: ObjectWithoutMetadataFields<T, A> = {} as ObjectWithoutMetadataFields<T, A>
+
+    const cloneValue = <V>(value: V): V => JSON.parse(JSON.stringify(value ?? null)) as V
+    const sameValue = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+    const changedKeys = (
+        before: Record<string, unknown>,
+        after: Record<string, unknown>,
+    ): string[] => {
+        const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])
+        return [...keys].filter(key => !sameValue(before[key], after[key]))
+    }
 
     const saveOnce = async () => {
-        const response = await options.saveFn(  // Вызываем колбек сохранения значений в БД
+        const response = await options.saveFn(  // Вызываем коллбек сохранения значений в БД
             { ...valueRef.value, ...metadata.value } as T
         )
         metadata.value._rev = response.rev  // Обновляем ревизию в метаданных
+        baseValues = cloneValue(valueRef.value)
         lastSaveError = undefined
     }
 
@@ -127,11 +141,32 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
             } catch (error) {
                 if ((error as { status?: number } | null)?.status !== 409) throw error
 
-                // Конфликт ревизий: перечитываем документ ради актуальной _rev.
-                // Содержимое остаётся локальным (last-write-wins); выбор при
-                // конфликте появится отдельно.
+                // Конфликт ревизий: нельзя молча перезаписывать чужие изменения.
+                // Если локально и на сервере изменены разные поля верхнего уровня,
+                // переносим только локальные изменения на свежую ревизию. Если те же
+                // поля — останавливаемся и сообщаем о конфликте.
                 const fresh = await options.initFn()
-                metadata.value._rev = (fresh as { _rev?: string })._rev as string
+                const freshValues = omitObject(fresh, ...metadataFields as any) as ObjectWithoutMetadataFields<T, A>
+                const serverChanged = changedKeys(baseValues as Record<string, unknown>, freshValues as Record<string, unknown>)
+                const localChanged = changedKeys(baseValues as Record<string, unknown>, valueRef.value as Record<string, unknown>)
+                const overlapping = localChanged.filter(key => serverChanged.includes(key))
+                if (overlapping.length) {
+                    const conflict = {
+                        status: 409,
+                        code: 'conflict',
+                        message: 'Документ изменён другим клиентом. Перезагрузите изменения перед повторным редактированием.',
+                        details: { fields: overlapping },
+                    }
+                    lastSaveError = conflict
+                    console.error('Document save conflict:', metadata.value._id, overlapping)
+                    throw conflict
+                }
+                const merged = { ...freshValues } as Record<string, unknown>
+                for (const key of localChanged) merged[key] = cloneValue((valueRef.value as Record<string, unknown>)[key])
+                ignoreValuesUpdate(() => {
+                    valueRef.value = merged as ObjectWithoutMetadataFields<T, A>
+                })
+                metadata.value = pickObject(fresh, ...metadataFields as any) as ObjectMetadataFields<T, A>
                 await saveOnce()
             }
         }).catch((error) => {

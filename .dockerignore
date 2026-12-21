@@ -1,6 +1,9 @@
 data/
-node_modules/
+backend/data/
+**/.venv/
+**/node_modules/
+frontend/front_app/dist/
+frontend/front_app/.quasar/
+frontend/front_app/tests/
 .git/
-*.md
 *.log
-
