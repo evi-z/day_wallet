@@ -32,13 +32,22 @@
                     <q-toggle v-model="settingsForm.enabled" label="Фоновое копирование" />
                     <q-input v-model.number="settingsForm.schedule_interval_hours" dense outlined type="number"
                         label="Интервал, ч" class="num-input" />
-                    <q-input v-model.number="settingsForm.retention_hourly" dense outlined type="number"
-                        label="Часовых" class="num-input" />
-                    <q-input v-model.number="settingsForm.retention_daily" dense outlined type="number"
-                        label="Дневных" class="num-input" />
-                    <q-input v-model.number="settingsForm.retention_weekly" dense outlined type="number"
-                        label="Недельных" class="num-input" />
+                    <q-toggle v-model="limitByCount" label="Только последние N" />
+                    <q-input v-if="limitByCount" v-model.number="settingsForm.retention_count"
+                        dense outlined type="number" min="1" max="10000" label="Копий" class="num-input" />
+                    <template v-else>
+                        <q-input v-model.number="settingsForm.retention_hourly" dense outlined type="number"
+                            label="Часовых" class="num-input" />
+                        <q-input v-model.number="settingsForm.retention_daily" dense outlined type="number"
+                            label="Дневных" class="num-input" />
+                        <q-input v-model.number="settingsForm.retention_weekly" dense outlined type="number"
+                            label="Недельных" class="num-input" />
+                    </template>
                     <q-btn unelevated no-caps color="primary" label="Сохранить" :loading="savingSettings" @click="saveSettings" />
+                </div>
+                <div class="text-caption text-grey-7">
+                    После следующей успешной копии лишние архивы удалятся отдельно для каждого пользователя и хранилища.
+                    Последняя копия перед восстановлением сохраняется сверх лимита.
                 </div>
             </div>
 
@@ -154,12 +163,14 @@ const destinationDialog = ref(false)
 const creatingDestination = ref(false)
 const testingId = ref<string | null>(null)
 const testResults = reactive<Record<string, { ok: boolean, error?: string }>>({})
+const limitByCount = ref(false)
 const settingsForm = reactive({
     enabled: false,
     schedule_interval_hours: 1,
     retention_hourly: 24,
     retention_daily: 7,
     retention_weekly: 4,
+    retention_count: 24,
 })
 const destinationForm = reactive({
     name: '',
@@ -176,12 +187,14 @@ const load = async () => {
     try {
         const next = await api.backup.fetchAdminBackupStatus()
         status.value = next
+        limitByCount.value = next.settings.retention_count > 0
         Object.assign(settingsForm, {
             enabled: next.settings.enabled,
             schedule_interval_hours: next.settings.schedule_interval_hours,
             retention_hourly: next.settings.retention_hourly,
             retention_daily: next.settings.retention_daily,
             retention_weekly: next.settings.retention_weekly,
+            retention_count: next.settings.retention_count || 24,
         })
     } catch (error) {
         console.error('Не удалось загрузить настройки резервного копирования:', error)
@@ -189,9 +202,14 @@ const load = async () => {
 }
 
 const saveSettings = async () => {
+    const count = limitByCount.value ? settingsForm.retention_count : 0
+    if (limitByCount.value && (!Number.isInteger(count) || count < 1 || count > 10000)) {
+        $q.notify({ type: 'warning', message: 'Укажите целое число копий от 1 до 10 000' })
+        return
+    }
     savingSettings.value = true
     try {
-        await api.backup.updateAdminBackupSettings({ ...settingsForm })
+        await api.backup.updateAdminBackupSettings({ ...settingsForm, retention_count: count })
         $q.notify({ type: 'positive', message: 'Настройки сохранены' })
         await load()
     } catch (error) {

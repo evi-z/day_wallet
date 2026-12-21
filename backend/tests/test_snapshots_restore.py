@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import copy
 
+import pytest
+from app.backup_storage import generate_backup_key
+
 from app import snapshots as snapshots_service
 from app.db import db_session
 from app.errors import ApiError, ConflictError
@@ -18,6 +21,20 @@ def create_token(client, session_token: str, scopes: list[str]) -> str:
     return response.json()["token"]
 
 
+@pytest.fixture
+def storage(client, app, tmp_path, monkeypatch):
+    monkeypatch.setenv("BACKEND_BACKUP_KEY", generate_backup_key())
+    monkeypatch.setenv("BACKEND_BACKUP_ROOT", str(tmp_path))
+    import json
+    with db_session(app.state.db_path) as conn:
+        conn.execute(
+            "INSERT INTO backup_destinations(id,kind,name,config_json,enabled,created_at,updated_at) "
+            "VALUES ('local','local','test',?,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+            (json.dumps({"path": str(tmp_path / "copies")}),),
+        )
+
+
+@pytest.mark.usefixtures("storage")
 def test_snapshot_export_validation_exclusions_and_safe_restore(client, seeded, app):
     session = auth(seeded["auth_token"])
     fake = app.state.fake_couch
@@ -69,6 +86,7 @@ def test_snapshot_export_validation_exclusions_and_safe_restore(client, seeded, 
     assert "local-new-doc" not in preview_body["default_document_ids"]
 
     dry = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "confirm_overwrite": True,
         "snapshot": snapshot, "expected_revisions": {"budget_settings": rev_after}, "dry_run": True,
     })
     assert dry.status_code == 200 and dry.json()["preview"] is True
@@ -76,14 +94,21 @@ def test_snapshot_export_validation_exclusions_and_safe_restore(client, seeded, 
 
     # Missing expected revision stops without writing.
     missing = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "confirm_overwrite": True,
         "snapshot": snapshot, "expected_revisions": {},
     })
     assert missing.status_code == 200 and missing.json()["status"] == "failed"
     assert missing.json()["conflicts"][0]["reason"] == "expected_revision_not_provided"
     assert client.get("/api/v1/savings", headers=session).json()["source_revisions"]["budget_settings"] == rev_after
 
+    assert client.get("/api/v1/backup/artifacts", headers=session).json()["items"] == []
+    unconfirmed = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "snapshot": snapshot, "expected_revisions": {"budget_settings": rev_after},
+    })
+    assert unconfirmed.status_code == 422
     # Apply default selection: restores changed doc, keeps newer local doc.
     applied = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "confirm_overwrite": True,
         "snapshot": snapshot, "expected_revisions": {"budget_settings": rev_after},
     })
     assert applied.status_code == 200, applied.text
@@ -91,6 +116,20 @@ def test_snapshot_export_validation_exclusions_and_safe_restore(client, seeded, 
     assert result["status"] == "succeeded"
     assert [item["document_id"] for item in result["applied"]] == ["budget_settings"]
     assert result["newer_local_kept"] == ["local-new-doc"]
+    copies = client.get("/api/v1/backup/artifacts", headers=session).json()["items"]
+    assert len(copies) == 1 and copies[0]["kind"] == "pre_restore"
+    safety = client.get("/api/v1/backup/artifacts/" + copies[0]["id"], headers=session).json()
+    assert safety["basis"]["revisions"]["budget_settings"] == rev_after
+    assert "local-new-doc" in safety["basis"]["revisions"]
+    from app import backup
+    with db_session(app.state.db_path) as conn:
+        assert backup.get_backup_settings(conn)["retention_count"] == 0
+        conn.execute("UPDATE backup_settings SET retention_count=1")
+        for _ in range(2):
+            job = backup.create_job(conn, user_id=seeded["id"], destination_id="local")
+            assert backup.execute_job(conn, fake, job["id"])["job"]["verified"]
+    items = client.get("/api/v1/backup/artifacts", headers=session).json()["items"]
+    assert len(items) == 2 and any(item["id"] == copies[0]["id"] for item in items)
     savings = client.get("/api/v1/savings", headers=session).json()
     placement = next(item for item in savings["placements"] if item["id"] == "pl-yandex")
     assert placement["rate"] == 14
@@ -115,6 +154,7 @@ def test_snapshot_export_validation_exclusions_and_safe_restore(client, seeded, 
     corrupted["documents"][0]["tampered"] = True
     rev_now = client.get("/api/v1/savings", headers=session).json()["source_revisions"]["budget_settings"]
     bad = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "confirm_overwrite": True,
         "snapshot": corrupted, "expected_revisions": {"budget_settings": rev_now},
     })
     assert bad.status_code == 422
@@ -129,6 +169,7 @@ def test_snapshot_export_validation_exclusions_and_safe_restore(client, seeded, 
     assert invalid_legacy.status_code == 422
 
 
+@pytest.mark.usefixtures("storage")
 def test_snapshot_partial_restore_resume_and_inconsistent_read(client, seeded, app, monkeypatch):
     session = auth(seeded["auth_token"])
     fake = app.state.fake_couch
@@ -146,6 +187,7 @@ def test_snapshot_partial_restore_resume_and_inconsistent_read(client, seeded, a
 
     # First doc applies, second has stale expected revision -> partial with persisted progress.
     partial = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "confirm_overwrite": True,
         "snapshot": snapshot,
         "document_ids": ["budget_settings", "budget_template"],
         "expected_revisions": {
@@ -169,6 +211,7 @@ def test_snapshot_partial_restore_resume_and_inconsistent_read(client, seeded, a
 
     # Resume with fresh revision: settings is unchanged now, template is restored.
     resumed = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+        "confirm_overwrite": True,
         "snapshot": snapshot,
         "document_ids": ["budget_settings", "budget_template"],
         "expected_revisions": {"budget_template": template_rev},
@@ -206,3 +249,23 @@ def test_snapshot_partial_restore_resume_and_inconsistent_read(client, seeded, a
     except ApiError as exc:
         assert exc.code == "snapshot_inconsistent"
     monkeypatch.setattr(fake, "get_all_docs", original)
+
+def test_restore_stops_without_verified_copy(client, seeded, app, storage, monkeypatch):
+    from app.backup_storage import LocalStorage
+    session = auth(seeded["auth_token"])
+    snapshot = client.get("/api/v1/backup/snapshot/export", headers=session).json()
+    couch = app.state.fake_couch
+    doc = couch.get_doc(seeded["db_name"], "budget_settings")
+    doc["note"] = "keep this edit"
+    couch.put_doc(seeded["db_name"], doc, expected_rev=doc["_rev"])
+    before = couch.get_doc(seeded["db_name"], "budget_settings")
+    monkeypatch.setattr(LocalStorage, "read", lambda *args: b"corrupt")
+    for enabled in (1, 0):
+        with db_session(app.state.db_path) as conn:
+            conn.execute("UPDATE backup_destinations SET enabled=?", (enabled,))
+        result = client.post("/api/v1/backup/snapshot/restore", headers=session, json={
+            "confirm_overwrite": True, "snapshot": snapshot, "expected_revisions": {"budget_settings": before["_rev"]},
+        })
+        assert result.status_code == 409
+        assert couch.get_doc(seeded["db_name"], "budget_settings") == before
+    assert client.get("/api/v1/backup/artifacts", headers=session).json()["items"] == []

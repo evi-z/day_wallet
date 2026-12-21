@@ -398,6 +398,15 @@ def test_retention_safe_rotation_and_schedule_without_redis(client, seeded, app,
         for _, name, _ in artifact_ids:
             assert (storage_root / name).exists() == (name in kept)
 
+        assert settings["retention_count"] == 0
+        response = client.put("/api/v1/admin/backup/settings", headers=session, json={"retention_count": 2})
+        assert response.status_code == 200 and response.json()["retention_count"] == 2
+        limited = backup_service.rotate_artifacts(
+            conn, storage, seeded["id"], dest_id, backup_service.get_backup_settings(conn)
+        )
+        assert limited["kept"] == 2
+        assert sorted(f.name for f in storage_root.glob("*.dwbackup")) == ["user-1-08.dwbackup", "user-1-09.dwbackup"]
+
         # Delete error keeps artifact record and last working copy safe.
         storage.put_verified("user-1-protected.dwbackup", b"protected")
         protected_id = str(uuid.uuid4())
@@ -573,3 +582,14 @@ def test_legacy_operator_without_budget_is_not_a_successful_backup(client, seede
 
         couch.get_all_docs = missing
         assert run() == "retrying"
+
+def test_upgrade_existing_retention_settings(tmp_path):
+    from app.db import init_db
+    path = tmp_path / "old.sqlite3"
+    with db_session(path) as conn:
+        conn.execute("CREATE TABLE backup_settings(id INTEGER PRIMARY KEY, enabled, retention_hourly, retention_daily, retention_weekly)")
+        conn.execute("INSERT INTO backup_settings VALUES(1,1,24,7,4)")
+    init_db(path)
+    init_db(path)
+    with db_session(path) as conn:
+        assert tuple(conn.execute("SELECT * FROM backup_settings").fetchone()) == (1, 1, 24, 7, 4, 0)

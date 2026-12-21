@@ -96,6 +96,7 @@ export type AdminBackupStatus = {
         retention_hourly: number
         retention_daily: number
         retention_weekly: number
+        retention_count: number
         updated_at: string
     }
     encryption_key_configured: boolean
@@ -113,7 +114,7 @@ export function fetchBackupStatus() {
     return request<UserBackupStatus>({ url: 'backup/status', method: 'get' })
 }
 
-export type BackupArtifact = { id: string, created_at: string, size: number, verified_at: string }
+export type BackupArtifact = { kind: string, id: string, created_at: string, size: number, verified_at: string }
 
 export function listArtifacts() {
     return request<{ items: BackupArtifact[] }>({ url: 'backup/artifacts', method: 'get' })
@@ -133,11 +134,12 @@ export function previewSnapshot(snapshot: unknown) {
 
 export function restoreSnapshot(data: {
     snapshot: unknown
+    confirm_overwrite: boolean
     expected_revisions: Record<string, string | null>
     document_ids?: string[]
     dry_run?: boolean
 }) {
-    return request<SnapshotRestoreResult>({ url: 'backup/snapshot/restore', method: 'post', data })
+    return request<SnapshotRestoreResult>({ url: 'backup/snapshot/restore', method: 'post', timeout: 120000, data })
 }
 
 export function fetchVersions(limit = 50) {

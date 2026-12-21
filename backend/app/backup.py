@@ -127,17 +127,18 @@ def update_backup_settings(conn, principal: Principal, payload: dict) -> dict:
             raise ValidationError(f"{name} должен быть целым числом от {minimum} до {maximum}")
         return value
     interval = int_field("schedule_interval_hours", 1, 168)
+    count = int_field("retention_count", 0, 10000)
     hourly = int_field("retention_hourly", 1, 720)
     daily = int_field("retention_daily", 1, 365)
     weekly = int_field("retention_weekly", 1, 260)
     conn.execute(
         "UPDATE backup_settings SET enabled = ?, schedule_interval_hours = ?, retention_hourly = ?, "
-        "retention_daily = ?, retention_weekly = ?, updated_at = ? WHERE id = 1",
-        (int(enabled), interval, hourly, daily, weekly, now_iso()),
+        "retention_daily = ?, retention_weekly = ?, retention_count = ?, updated_at = ? WHERE id = 1",
+        (int(enabled), interval, hourly, daily, weekly, count, now_iso()),
     )
     _audit(conn, principal, "backup.settings.update", "backup_settings", {
         "enabled": enabled, "schedule_interval_hours": interval,
-        "retention_hourly": hourly, "retention_daily": daily, "retention_weekly": weekly,
+        "retention_hourly": hourly, "retention_daily": daily, "retention_weekly": weekly, "retention_count": count,
     })
     return get_backup_settings(conn)
 
@@ -474,6 +475,9 @@ def execute_job(
         storage.put_verified(archive_name, blob)
         verified = _verify_remote_archive(storage, archive_name, sha256, key)
         final_job = _finalize_success(conn, job, size=verified["size"], sha256=verified["sha256"])
+        if job["kind"] == "pre_restore":
+            # Do not prune the source archive while a restore is in progress.
+            return {"job": final_job, "revisions": snapshot["basis"]["revisions"]}
         try:
             rotate_artifacts(conn, storage, job["user_id"], job["destination_id"], get_backup_settings(conn), now_dt)
         except BackupError:
@@ -536,17 +540,23 @@ def _retention_keep_ids(artifacts: list[dict], *, hourly: int, daily: int, weekl
 
 def rotate_artifacts(conn, storage, user_id: int, destination_id: str, backup_settings: dict, now_dt: datetime | None = None) -> dict:
     rows = conn.execute(
-        "SELECT * FROM backup_artifacts WHERE user_id = ? AND destination_id = ? AND deleted_at IS NULL "
-        "ORDER BY created_at DESC",
+        "SELECT a.*, j.kind FROM backup_artifacts a LEFT JOIN backup_jobs j ON j.id = a.job_id "
+        "WHERE a.user_id = ? AND a.destination_id = ? AND a.deleted_at IS NULL "
+        "ORDER BY a.created_at DESC, a.rowid DESC",
         (user_id, destination_id),
     ).fetchall()
     artifacts = [dict(row) for row in rows]
-    keep = _retention_keep_ids(
-        artifacts,
+    regular = [item for item in artifacts if item["kind"] != "pre_restore"]
+    count = backup_settings.get("retention_count", 0)
+    keep = {item["id"] for item in regular[:count]} if count else _retention_keep_ids(
+        regular,
         hourly=int(backup_settings["retention_hourly"]),
         daily=int(backup_settings["retention_daily"]),
         weekly=int(backup_settings["retention_weekly"]),
     )
+    safety = next((item for item in artifacts if item["kind"] == "pre_restore"), None)
+    if safety:
+        keep.add(safety["id"])
     deleted = []
     errors = []
     for item in artifacts:
@@ -574,12 +584,18 @@ def rotate_artifacts(conn, storage, user_id: int, destination_id: str, backup_se
 def reconcile_jobs(conn, couch: CouchDBClient, *, startup: bool = False, now: datetime | None = None) -> dict:
     now_dt = now or _now_dt()
     lease = timedelta(seconds=settings.backup_job_lease_seconds)
+    # Synchronous checkpoints must never be executed by a worker later.
+    conn.execute(
+        "UPDATE backup_jobs SET status='failed', finished_at=?, updated_at=?, last_error_class='interrupted' "
+        "WHERE kind='pre_restore' AND status='queued' AND created_at < ?",
+        (_iso(now_dt), _iso(now_dt), _iso(now_dt - lease)),
+    )
     rows = conn.execute("SELECT * FROM backup_jobs WHERE status = 'running'").fetchall()
     resolved = {"completed": 0, "requeued": 0, "failed": 0, "skipped": 0}
     for row in rows:
         job = dict(row)
         started = _parse_iso(job["started_at"]) if job.get("started_at") else now_dt
-        if not startup and now_dt - started < lease:
+        if (not startup or job["kind"] == "pre_restore") and now_dt - started < lease:
             resolved["skipped"] += 1
             continue
         try:
@@ -657,7 +673,7 @@ def enqueue_due_jobs(conn, *, now: datetime | None = None) -> list[dict]:
     now_dt = now or _now_dt()
     stale_enqueue = _iso(now_dt - timedelta(minutes=5))
     due = conn.execute(
-        "SELECT * FROM backup_jobs WHERE (status = 'queued' AND (enqueued_at IS NULL OR enqueued_at <= ?)) OR "
+        "SELECT * FROM backup_jobs WHERE (kind != 'pre_restore' AND status = 'queued' AND (enqueued_at IS NULL OR enqueued_at <= ?)) OR "
         "(status = 'retrying' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) AND "
         "(enqueued_at IS NULL OR enqueued_at <= ?)) ORDER BY created_at",
         (stale_enqueue, _iso(now_dt), stale_enqueue),
@@ -836,10 +852,24 @@ def enqueue_manual_backup(conn, principal: Principal, *, user_id: int | None = N
     return {"jobs": jobs, "count": len(jobs)}
 
 
+def checkpoint_before_restore(conn, couch: CouchDBClient, principal: Principal) -> dict:
+    destination = conn.execute(
+        "SELECT id FROM backup_destinations WHERE enabled = 1 ORDER BY created_at, id LIMIT 1"
+    ).fetchone()
+    if not destination:
+        raise ConflictError("Нет включённого хранилища для страховочной копии. Данные не изменены.")
+    job = create_job(conn, user_id=principal.user_id, destination_id=destination["id"],
+                     kind="pre_restore", max_attempts=1)
+    result = execute_job(conn, couch, job["id"])
+    if not result.get("job", {}).get("verified") or "revisions" not in result:
+        raise ConflictError("Не удалось создать и проверить страховочную копию. Данные не изменены.")
+    return result["revisions"]
+
+
 def list_user_artifacts(conn, principal: Principal) -> dict:
     rows = conn.execute(
-        "SELECT a.id, a.created_at, a.size, a.verified_at "
-        "FROM backup_artifacts a JOIN backup_destinations d ON d.id = a.destination_id "
+        "SELECT a.id, a.created_at, a.size, a.verified_at, j.kind "
+        "FROM backup_artifacts a JOIN backup_jobs j ON j.id = a.job_id JOIN backup_destinations d ON d.id = a.destination_id "
         "WHERE a.user_id = ? AND a.deleted_at IS NULL ORDER BY a.created_at DESC",
         (principal.user_id,),
     ).fetchall()

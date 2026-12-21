@@ -525,6 +525,9 @@ def backup_snapshot_restore(
         from app.errors import ValidationError
         raise ValidationError("Передайте snapshot в теле запроса")
     snapshot = snapshots_service.validate_snapshot(payload["snapshot"])
+    if not payload.get("dry_run") and payload.get("confirm_overwrite") is not True:
+        from app.errors import ValidationError
+        raise ValidationError("Подтвердите замену выбранных документов")
     return snapshots_service.apply_snapshot_restore(
         conn, couch, principal, snapshot,
         expected_revisions=payload.get("expected_revisions") or {},

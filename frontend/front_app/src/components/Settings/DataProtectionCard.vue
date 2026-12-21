@@ -1,8 +1,17 @@
 <template>
     <q-card flat bordered class="protection-card">
-        <q-card-section class="settings-card__title">Защита данных</q-card-section>
+        <q-card-section class="settings-card__title">
+            <span>Защита данных</span>
+            <div class="backup-actions">
+                <q-btn flat dense color="primary" no-caps icon="sym_o_download" label="Скачать снимок"
+                    :loading="exporting" @click="downloadSnapshot" />
+                <q-btn flat dense color="primary" no-caps icon="sym_o_upload" label="Открыть снимок"
+                    :disable="loadingCopy || restoring" @click="fileInput?.click()" />
+                <q-btn flat dense round icon="sym_o_refresh" aria-label="Обновить статус" @click="load" />
+            </div>
+        </q-card-section>
         <q-separator />
-        <q-card-section class="column q-gutter-y-md">
+        <q-card-section class="backup-content">
             <div v-if="status" class="status-grid">
                 <div class="status-item">
                     <span class="status-label">Фоновое копирование</span>
@@ -22,10 +31,9 @@
                     <span class="status-label">Следующая</span>
                     <span class="status-value">{{ status.next_run_at ? formatDate(status.next_run_at) : 'по расписанию' }}</span>
                 </div>
-                <div v-if="status.last_artifact" class="status-item">
-                    <span class="status-label">Размер копии</span>
-                    <span class="status-value">{{ formatSize(status.last_artifact.size) }}</span>
-                </div>
+                <span v-if="status.destinations.length" class="status-label">
+                    {{ status.destinations.map(item => item.kind === 'local' ? 'Локальный том' : 'WebDAV').join(', ') }}
+                </span>
             </div>
             <q-banner v-if="status?.protection_warning" dense rounded class="bg-orange-1 text-orange-9">
                 {{ status.protection_warning }}
@@ -33,22 +41,11 @@
             <div v-if="status?.last_attempt?.error" class="text-caption text-negative">
                 Последняя ошибка: {{ status.last_attempt.error }}
             </div>
-            <div v-if="status?.destinations?.length" class="text-caption text-grey-7">
-                Назначения: {{ status.destinations.map(item => item.kind === 'local' ? 'локальный том' : 'WebDAV').join(', ') }}
-            </div>
-
-            <div class="row q-gutter-sm wrap">
-                <q-btn outline color="primary" no-caps icon="sym_o_download" label="Скачать снимок"
-                    :loading="exporting" @click="downloadSnapshot" />
-                <q-btn outline color="primary" no-caps icon="sym_o_upload" label="Восстановить из снимка"
-                    :disable="loadingCopy || restoring" @click="fileInput?.click()" />
-                <q-btn flat dense round icon="sym_o_refresh" aria-label="Обновить статус" @click="load" />
-            </div>
-            <div v-if="artifacts.length" class="row items-center q-gutter-sm">
+            <div v-if="artifacts.length" class="backup-picker">
                 <q-select v-model="artifactId" outlined dense emit-value map-options
-                    class="col" style="min-width: 190px" label="Резервная копия"
+                    class="backup-select" label="Резервная копия"
                     :disable="loadingCopy || restoring" @update:model-value="clearPreview"
-                    :options="artifacts.map(a => ({ value: a.id, label: formatDate(a.created_at) + ' · ' + formatSize(a.size) }))" />
+                    :options="artifacts.map(a => ({ value: a.id, label: (a.kind === 'pre_restore' ? 'До восстановления · ' : '') + formatDate(a.created_at) + ' · ' + formatSize(a.size) }))" />
                 <q-btn outline color="primary" no-caps label="Сравнить с текущими данными"
                     :loading="loadingCopy" :disable="!artifactId || restoring" @click="openCopy" />
             </div>
@@ -68,7 +65,7 @@
                 <q-list dense separator class="preview-list">
                     <q-item v-for="doc in selectableDocuments" :key="doc.document_id" tag="label" dense>
                         <q-item-section side top>
-                            <q-checkbox v-model="selectedIds" :val="doc.document_id" dense />
+                            <q-checkbox v-model="selectedIds" :disable="restoring" :val="doc.document_id" dense />
                         </q-item-section>
                         <q-item-section>
                             <q-item-label class="doc-id">{{ doc.document_id }}</q-item-label>
@@ -88,8 +85,8 @@
                 </div>
                 <div class="row q-gutter-sm q-mt-sm">
                     <q-btn unelevated color="primary" no-caps label="Восстановить выбранное"
-                        :loading="restoring" :disable="!selectedIds.length" @click="applyRestore" />
-                    <q-btn flat no-caps label="Отмена" @click="clearPreview" />
+                        :loading="restoring" :disable="!selectedIds.length" @click="confirmRestore" />
+                    <q-btn flat no-caps label="Отмена" :disable="restoring" @click="clearPreview" />
                 </div>
                 <div v-if="restoreResult" class="text-caption q-mt-sm">
                     Статус: {{ restoreStatusLabel(restoreResult.status) }}.
@@ -206,6 +203,18 @@ const previewCopy = async (read: () => Promise<unknown>) => {
     }
 }
 
+const confirmRestore = () => {
+    if (!selectedIds.value.length || restoring.value) return
+    $q.dialog({
+        title: 'Заменить выбранные документы?',
+        message: `Выбрано документов: ${selectedIds.value.length}. Они будут заменены целиком. Более поздние правки в них будут потеряны. Сначала сервер сохранит и проверит копию текущего бюджета. Если это не удастся, восстановление не начнётся.`,
+        cancel: { label: 'Отмена', flat: true, noCaps: true },
+        ok: { label: 'Заменить данные', color: 'negative', noCaps: true },
+        focus: 'cancel',
+        persistent: true,
+    }).onOk(() => { void applyRestore() })
+}
+
 const applyRestore = async () => {
     if (!preview.value || !snapshot.value || restoring.value) return
     const expected: Record<string, string | null> = {}
@@ -218,6 +227,7 @@ const applyRestore = async () => {
     try {
         restoreResult.value = await api.backup.restoreSnapshot({
             snapshot: snapshot.value,
+            confirm_overwrite: true,
             expected_revisions: expected,
             document_ids: selectedIds.value,
         })
@@ -236,6 +246,7 @@ const applyRestore = async () => {
         $q.notify({ type: 'negative', message: errorMessage(error, 'Не удалось восстановить снимок') })
     } finally {
         restoring.value = false
+        void load()
     }
 }
 
@@ -265,22 +276,44 @@ onMounted(load)
     margin-top: 12px;
 }
 .protection-card .settings-card__title {
-    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 6px 12px;
     font-size: 13px;
     font-weight: 600;
     color: #374151;
 }
-.status-grid {
+.backup-content {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 8px 16px;
+    gap: 10px;
+    padding: 10px 12px 12px;
+}
+.backup-actions, .backup-picker, .status-grid, .status-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-width: 0;
+}
+.status-grid {
+    gap: 6px 20px;
+    font-size: 13px;
 }
 .status-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 13px;
+    gap: 6px;
+}
+.backup-select {
+    flex: 1 1 230px;
+    min-width: 0;
+}
+@media (max-width: 600px) {
+    .backup-picker > * { width: 100%; }
+    .backup-actions { gap: 2px; }
+    .backup-actions :deep(.q-btn) { font-size: 12px; }
+    .status-grid { justify-content: space-between; }
 }
 .status-label {
     color: #64748b;

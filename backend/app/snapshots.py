@@ -350,6 +350,12 @@ def apply_snapshot_restore(
                 item["document_id"] for item in preview["documents"] if item["status"] == "newer_local"
             ],
         }
+    # The same revisions must be present in both the verified server backup
+    # and the write preconditions. A later change still conflicts on PUT.
+    checkpoint = {}
+    if selected and selected[0] in expected_revisions:
+        from app.backup import checkpoint_before_restore
+        checkpoint = checkpoint_before_restore(conn, couch, principal)
     progress: dict[str, Any] = {
         "selected": selected,
         "applied": [],
@@ -380,7 +386,7 @@ def apply_snapshot_restore(
             stopped = True
             _update_restore(conn, restore_id, "partial" if progress["applied"] else "failed", progress)
             break
-        if expected_rev != current_rev:
+        if expected_rev != current_rev or checkpoint.get(doc_id) != current_rev:
             conflict = {
                 "document_id": doc_id,
                 "reason": "current_revision_changed",

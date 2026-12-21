@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS backup_settings (
     retention_hourly INTEGER NOT NULL DEFAULT 24,
     retention_daily INTEGER NOT NULL DEFAULT 7,
     retention_weekly INTEGER NOT NULL DEFAULT 4,
+    retention_count INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
 );
 
@@ -228,6 +229,11 @@ CREATE TABLE IF NOT EXISTS worker_heartbeats (
 def init_db(path: Path | None = None) -> None:
     with db_session(path) as conn:
         conn.executescript(SCHEMA)
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(backup_settings)")}
+            if "retention_count" not in columns:
+                conn.execute("ALTER TABLE backup_settings ADD COLUMN retention_count INTEGER NOT NULL DEFAULT 0")
 
 
 def row_to_dict(row: sqlite3.Row | None) -> dict | None:
