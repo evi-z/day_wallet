@@ -301,6 +301,7 @@ const jobStatusLabel = (status: string) => ({
     retrying: 'повтор',
     succeeded: 'успешно',
     failed: 'ошибка',
+    skipped: 'пропущено · служебный аккаунт без бюджета',
 }[status] || status)
 const jobStatusColor = (status: string) => ({
     queued: 'grey-6',

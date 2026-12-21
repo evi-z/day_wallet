@@ -444,6 +444,20 @@ def execute_job(
         job["archive_name"] = archive_name
         principal = _user_principal(user)
         try:
+            # A migrated Django operator may share CouchDB's reserved admin
+            # login. Only skip an unprovisioned operator, never a lost budget.
+            if (principal.is_superuser and principal.username == getattr(couch, "admin_user", None)
+                    and not conn.execute("SELECT 1 FROM backup_artifacts WHERE user_id = ? LIMIT 1",
+                                         (principal.user_id,)).fetchone()
+                    and principal.db_name not in couch.list_databases()
+                    and couch.get_couchdb_user(principal.username) is None):
+                conn.execute(
+                    "UPDATE backup_jobs SET status = 'skipped', finished_at = ?, updated_at = ?, "
+                    "worker_token = NULL, archive_name = NULL, next_attempt_at = NULL, "
+                    "last_error = NULL, last_error_class = NULL WHERE id = ?",
+                    (_iso(now_dt), _iso(now_dt), job_id),
+                )
+                return {"skipped": True, "reason": "operator_without_budget", "job_id": job_id}
             snapshot = build_user_snapshot(couch, principal)
         except ApiError as exc:
             if exc.status_code >= 500 or exc.code == "snapshot_inconsistent":

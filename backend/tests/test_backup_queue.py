@@ -540,3 +540,36 @@ def test_destination_boundaries(tmp_path, monkeypatch):
     ):
         with pytest.raises(ValidationError):
             backup_service._validate_destination("webdav", config)
+
+
+def test_legacy_operator_without_budget_is_not_a_successful_backup(client, seeded, app, tmp_path, monkeypatch):
+    make_admin(app, seeded["id"])
+    monkeypatch.setenv("BACKEND_BACKUP_KEY", generate_backup_key())
+    monkeypatch.setenv("BACKEND_BACKUP_ROOT", str(tmp_path))
+    dest = client.post("/api/v1/admin/backup/destinations", headers=auth(seeded["auth_token"]), json={
+        "kind": "local", "name": "Test", "config": {"path": str(tmp_path)},
+    }).json()
+    with db_session(app.state.db_path) as conn:
+        couch = app.state.fake_couch
+        user = conn.execute("SELECT * FROM users WHERE id=?", (seeded["id"],)).fetchone()
+        couch.admin_user = user["username"]
+        couch.list_databases = lambda: []
+        couch.get_couchdb_user = lambda username: None
+
+        def run():
+            job = backup_service.create_job(conn, user_id=user["id"], destination_id=dest["id"])
+            backup_service.execute_job(conn, couch, job["id"])
+            return conn.execute("SELECT status FROM backup_jobs WHERE id=?", (job["id"],)).fetchone()[0]
+
+        assert run() == "skipped"
+        assert not conn.execute("SELECT 1 FROM backup_artifacts").fetchone()
+        couch.list_databases = lambda: [backup_service._user_principal(user).db_name]
+        assert run() == "succeeded"
+        couch.list_databases = lambda: []
+        from app.errors import CouchDBError
+
+        def missing(*args, **kwargs):
+            raise CouchDBError("missing database")
+
+        couch.get_all_docs = missing
+        assert run() == "retrying"
