@@ -1,61 +1,610 @@
 <template>
-    <q-page class="section-page">
-        <div class="section-head">
-            <div class="section-subtitle">Фактические операции и импорт выгрузок</div>
+    <q-page class="spending-page">
+        <InnerLoading :showing="loading" />
+        <div class="spending-inner">
+            <div class="spending-toolbar">
+                <div class="toolbar-row">
+                    <div class="date-range">
+                        <q-input :model-value="fromDate" type="date" dense outlined label="С" class="date-input"
+                            hide-bottom-space @update:model-value="setFromDate" />
+                        <span class="range-dash">—</span>
+                        <q-input :model-value="toDate" type="date" dense outlined label="По" class="date-input"
+                            hide-bottom-space @update:model-value="setToDate" />
+                    </div>
+
+                    <div class="pocket-filter" role="group" aria-label="Карманы">
+                        <button v-for="pocket in pockets" :key="pocket.id" type="button" class="pocket-chip"
+                            :class="{ 'pocket-chip--active': selectedPocketIds.includes(pocket.id), 'pocket-chip--archived': pocket.archived }"
+                            :aria-pressed="selectedPocketIds.includes(pocket.id)"
+                            :title="pocket.archived ? 'Архивный карман — история сохранена' : `Показать карман «${pocket.name}» в сводке`"
+                            @click="togglePocket(pocket.id)">
+                            {{ pocket.name }}
+                            <q-icon v-if="pocket.archived" name="sym_o_archive" size="12px" />
+                        </button>
+                        <q-btn flat round dense size="sm" icon="sym_o_tune" aria-label="Управление карманами"
+                            class="pockets-settings" @click="pocketsOpen = true">
+                            <q-tooltip>Карманы</q-tooltip>
+                        </q-btn>
+                    </div>
+
+                    <div class="toolbar-stats">
+                        <span class="stat-line" title="Итог по выбранным карманам и без счёта за период">
+                            Итого <strong class="money-blur">{{ formatMoney(summary.totals.net) }}</strong>
+                        </span>
+                        <span class="stat-line" :class="{ 'stat-line--warning': summary.unreviewedCount > 0 }"
+                            title="Число операций, которые ждут решения или имеют неразобранный остаток">
+                            К разбору <strong>{{ summary.unreviewedCount }}</strong>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="toolbar-row toolbar-row--controls">
+                    <div v-if="viewMode === 'journal'" class="filters">
+                        <button type="button" class="filter-chip" :class="{ 'filter-chip--active': statusFilter === 'all' }"
+                            :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">Все</button>
+                        <button type="button" class="filter-chip" :class="{ 'filter-chip--active': statusFilter === 'review' }"
+                            :aria-pressed="statusFilter === 'review'" @click="statusFilter = 'review'">К разбору</button>
+                        <q-toggle v-model="hideTechnical" dense label="Скрыть технические" class="tech-toggle">
+                            <q-tooltip max-width="240px">
+                                Автопополнения, проценты и операции до 15 ₽ включительно
+                            </q-tooltip>
+                        </q-toggle>
+                    </div>
+                    <q-space />
+                    <div class="view-actions">
+                        <div class="view-switch" role="tablist" aria-label="Режим просмотра">
+                            <button type="button" role="tab" class="view-tab"
+                                :class="{ 'view-tab--active': viewMode === 'journal' }"
+                                :aria-selected="viewMode === 'journal'" @click="setViewMode('journal')">Журнал</button>
+                            <button type="button" role="tab" class="view-tab"
+                                :class="{ 'view-tab--active': viewMode === 'daily' }"
+                                :aria-selected="viewMode === 'daily'" @click="setViewMode('daily')">По дням</button>
+                        </div>
+                        <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Операция"
+                            class="add-btn" @click="manualOpen = true" />
+                    </div>
+                </div>
+            </div>
+
+            <template v-if="!loading">
+                <SpendingJournal v-if="viewMode === 'journal'" :transactions="journalTransactions"
+                    :pockets="pockets" :primary-pocket-id="primaryPocketId" :empty-text="journalEmptyText"
+                    @quick="handleQuick" @state="handleState" @edit="openEditor" />
+                <SpendingSummary v-else :summary="summary" @edit-transaction="openTransactionById" />
+            </template>
         </div>
 
-        <q-card flat bordered class="empty-card">
-            <q-card-section class="empty-card__body">
-                <q-icon name="sym_o_receipt_long" size="40px" />
-                <div class="empty-card__title">Импорт трат пока не подключён</div>
-                <div class="empty-card__text">
-                    Факты по-прежнему вводятся вручную в Пульсе. Выгрузки ЯПея остаются
-                    в «Финансовом учёте» и не попадают сюда автоматически.
-                </div>
-                <q-btn outline color="primary" no-caps label="Загрузить выгрузку" disable />
-            </q-card-section>
-        </q-card>
+        <SpendingPocketsDialog v-model="pocketsOpen" :pockets="pockets"
+            @add="handleAddPocket" @rename="handleRenamePocket" @archive="handleArchivePocket" />
+
+        <SpendingManualEntryDialog v-model="manualOpen" :default-date="manualDefaultDate"
+            @create="handleCreateManual" />
+
+        <SpendingTransactionEditor v-model="editorOpen" :transaction="editingTransaction"
+            :pockets="pockets" :default-pocket-id="primaryPocketId" :initial-action="editorAction"
+            :ensure-pocket="ensurePocket" @save="handleSaveDecision" @delete="handleDeleteTransaction" />
     </q-page>
 </template>
 
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useQuasar } from 'quasar'
+import InnerLoading from 'src/components/InnerLoading/index.vue'
+import SpendingJournal from 'src/components/Spending/SpendingJournal.vue'
+import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
+import SpendingPocketsDialog from 'src/components/Spending/SpendingPocketsDialog.vue'
+import SpendingManualEntryDialog from 'src/components/Spending/SpendingManualEntryDialog.vue'
+import SpendingTransactionEditor from 'src/components/Spending/SpendingTransactionEditor.vue'
+import { formatMoney } from 'src/domain/budget/format'
+import { todayIso } from 'src/domain/budget/periods'
+import {
+    calcSpendingSummary,
+    isSpendingIsoDate,
+    listSpendingJournal,
+    suggestSpendingAction,
+    transactionMagnitude,
+} from 'src/domain/spending/calc'
+import { createSpendingId } from 'src/domain/spending/defaults'
+import type {
+    SpendingDecision,
+    SpendingPart,
+    SpendingPartAction,
+    SpendingPocket,
+    SpendingTransactionData,
+    SpendingViewMode,
+} from 'src/domain/spending/types'
+import app from 'src/services/app'
+import { useSpendingSettingsRef } from 'src/services/database/wrappers/spending'
+import type { SpendingTransactionDBData } from 'src/models/database'
+
+const $q = useQuasar()
+const loading = ref(true)
+const settingsRef = useSpendingSettingsRef()
+const transactions = ref<SpendingTransactionDBData[]>([])
+
+const today = todayIso()
+const shiftDays = (base: string, days: number): string => {
+    const [year, month, day] = base.split('-').map(Number)
+    const date = new Date(year!, month! - 1, day! + days)
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+const fromDate = ref(shiftDays(today, -30))
+const toDate = ref(today)
+const rangeTouched = ref(false)
+const statusFilter = ref<'all' | 'review'>('all')
+const hideTechnical = ref(false)
+
+const pocketsOpen = ref(false)
+const manualOpen = ref(false)
+const editorOpen = ref(false)
+const editingTransaction = ref<SpendingTransactionData | null>(null)
+const editorAction = ref<SpendingPartAction | 'split' | null>(null)
+
+const pockets = computed<SpendingPocket[]>(() => settingsRef.value.pockets ?? [])
+const selectedPocketIds = computed<string[]>(() => settingsRef.value.selectedPocketIds ?? [])
+const viewMode = computed<SpendingViewMode>(() => settingsRef.value.viewMode === 'daily' ? 'daily' : 'journal')
+const primaryPocketId = computed<string | undefined>(() => {
+    const active = new Set(pockets.value.filter(pocket => !pocket.archived).map(pocket => pocket.id))
+    return selectedPocketIds.value.find(id => active.has(id))
+})
+
+const summary = computed(() => calcSpendingSummary(transactions.value, pockets.value, {
+    from: fromDate.value || undefined,
+    to: toDate.value || undefined,
+    pocketIds: selectedPocketIds.value,
+}))
+
+const journalTransactions = computed(() => listSpendingJournal(transactions.value, {
+    from: fromDate.value || undefined,
+    to: toDate.value || undefined,
+    onlyReview: statusFilter.value === 'review',
+    hideTechnical: hideTechnical.value,
+}))
+
+const journalEmptyText = computed(() => {
+    if (statusFilter.value === 'review') {
+        return hideTechnical.value
+            ? 'Среди видимых операций нет неразобранных'
+            : 'За выбранный период нет операций к разбору'
+    }
+    if (hideTechnical.value && transactions.value.some(tx =>
+        isSpendingIsoDate(tx.date)
+        && (!fromDate.value || tx.date >= fromDate.value)
+        && (!toDate.value || tx.date <= toDate.value))) {
+        return 'Все операции за период скрыты как технические'
+    }
+    return 'За выбранный период операций нет'
+})
+
+const manualDefaultDate = computed(() => isSpendingIsoDate(toDate.value) ? toDate.value : todayIso())
+
+const setFromDate = (value: string | number | null) => {
+    rangeTouched.value = true
+    fromDate.value = String(value ?? '')
+}
+
+const setToDate = (value: string | number | null) => {
+    rangeTouched.value = true
+    toDate.value = String(value ?? '')
+}
+
+const setViewMode = (mode: SpendingViewMode) => {
+    settingsRef.value.viewMode = mode
+}
+
+const togglePocket = (id: string) => {
+    const current = [...selectedPocketIds.value]
+    const index = current.indexOf(id)
+    if (index >= 0) current.splice(index, 1)
+    else current.push(id)
+    settingsRef.value.selectedPocketIds = current
+}
+
+const ensurePocket = (name: string): string => {
+    const trimmed = name.trim()
+    const existing = pockets.value.find(pocket =>
+        pocket.name.trim().toLowerCase() === trimmed.toLowerCase())
+    if (existing) return existing.id
+    const pocket: SpendingPocket = {
+        id: createSpendingId('pocket'),
+        name: trimmed,
+        createdAt: new Date().toISOString(),
+    }
+    settingsRef.value.pockets = [...pockets.value, pocket]
+    settingsRef.value.selectedPocketIds = [...selectedPocketIds.value, pocket.id]
+    return pocket.id
+}
+
+const handleAddPocket = (name: string) => {
+    ensurePocket(name)
+}
+
+const handleRenamePocket = (id: string, name: string) => {
+    settingsRef.value.pockets = pockets.value.map(pocket =>
+        pocket.id === id ? { ...pocket, name } : pocket)
+}
+
+const handleArchivePocket = (pocket: SpendingPocket, archived: boolean) => {
+    settingsRef.value.pockets = pockets.value.map(item => {
+        if (item.id !== pocket.id) return item
+        const copy = { ...item }
+        if (archived) copy.archived = true
+        else delete copy.archived
+        return copy
+    })
+    if (archived) {
+        settingsRef.value.selectedPocketIds = selectedPocketIds.value.filter(id => id !== pocket.id)
+    }
+}
+
+const loadTransactions = async () => {
+    const docs = await app.userDb!.fetchSpendingTransactions()
+    transactions.value = docs
+    if (!rangeTouched.value) {
+        const dates = docs
+            .map(doc => doc.date)
+            .filter(isSpendingIsoDate)
+            .sort()
+        const baseFrom = shiftDays(todayIso(), -30)
+        const baseTo = todayIso()
+        fromDate.value = dates.length && dates[0]! < baseFrom ? dates[0]! : baseFrom
+        toDate.value = dates.length && dates[dates.length - 1]! > baseTo ? dates[dates.length - 1]! : baseTo
+    }
+}
+
+const persistDecision = async (transaction: SpendingTransactionData, decision: SpendingDecision) => {
+    const index = transactions.value.findIndex(item => item.id === transaction.id)
+    if (index < 0) return
+    const doc = transactions.value[index]!
+    const updated: SpendingTransactionDBData = { ...doc, decision }
+    try {
+        const result = await app.userDb!.saveSpendingTransaction(updated)
+        transactions.value[index] = {
+            ...updated,
+            _rev: result.rev,
+            updated_at: new Date().toISOString(),
+        }
+    } catch (error) {
+        console.error('Не удалось сохранить решение по операции:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось сохранить решение' })
+    }
+}
+
+const handleQuick = async (transaction: SpendingTransactionData) => {
+    const action = suggestSpendingAction(transaction.amount)
+    const pocketId = primaryPocketId.value
+    const part: SpendingPart = {
+        id: createSpendingId('part'),
+        action,
+        amount: transactionMagnitude(transaction),
+        accrualDate: transaction.date,
+        ...(pocketId ? { pocketId } : {}),
+    }
+    await persistDecision(transaction, { state: 'resolved', parts: [part] })
+}
+
+const handleState = async (
+    transaction: SpendingTransactionData,
+    state: 'review' | 'transfer' | 'ignore',
+) => {
+    await persistDecision(transaction, { state })
+}
+
+const openEditor = (transaction: SpendingTransactionData, action?: SpendingPartAction | 'split') => {
+    editingTransaction.value = transaction
+    editorAction.value = action ?? null
+    editorOpen.value = true
+}
+
+const openTransactionById = (transactionId: string) => {
+    const transaction = transactions.value.find(item => item.id === transactionId)
+    if (transaction) openEditor(transaction)
+}
+
+const handleSaveDecision = async (decision: SpendingDecision) => {
+    if (!editingTransaction.value) return
+    await persistDecision(editingTransaction.value, decision)
+    editorOpen.value = false
+}
+
+const handleDeleteTransaction = async (transactionId: string) => {
+    const index = transactions.value.findIndex(item => item.id === transactionId)
+    if (index < 0) return
+    const doc = transactions.value[index]!
+    try {
+        await app.userDb!.removeSpendingTransaction(doc._id)
+        transactions.value.splice(index, 1)
+        editorOpen.value = false
+    } catch (error) {
+        console.error('Не удалось удалить операцию:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось удалить операцию' })
+    }
+}
+
+const handleCreateManual = async (data: Omit<SpendingTransactionData, 'id'>) => {
+    try {
+        await app.userDb!.createSpendingTransaction({ id: createSpendingId('tx'), ...data })
+        await loadTransactions()
+        manualOpen.value = false
+    } catch (error) {
+        console.error('Не удалось добавить операцию:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось добавить операцию' })
+    }
+}
+
+const flushSettings = () => {
+    void settingsRef.flush().catch(() => { /* ошибка уже залогирована в слое БД */ })
+}
+
+const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') flushSettings()
+}
+
+onMounted(async () => {
+    window.addEventListener('pagehide', flushSettings)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    try {
+        await settingsRef.initFromDB()
+    } catch (error) {
+        console.error('Не удалось загрузить настройки «Трат»:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось загрузить настройки «Трат»' })
+    }
+    try {
+        await loadTransactions()
+    } catch (error) {
+        console.error('Не удалось загрузить операции:', error)
+        $q.notify({ type: 'negative', message: 'Не удалось загрузить операции' })
+    }
+    loading.value = false
+})
+
+onBeforeUnmount(() => {
+    flushSettings()
+    window.removeEventListener('pagehide', flushSettings)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+})
+</script>
+
 <style lang="scss" scoped>
-.section-page {
-    padding: 10px 16px 16px;
-    max-width: 1100px;
-}
-
-.section-head {
-    margin-bottom: 10px;
-}
-
-.section-subtitle {
-    font-size: 12px;
-    color: #6b7280;
-}
-
-.empty-card {
-    border-radius: 10px;
-}
-
-.empty-card__body {
+.spending-page {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    min-height: 100%;
+    padding: 6px 16px 20px;
+}
+
+.spending-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 1160px;
+}
+
+.spending-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.toolbar-row {
+    display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 36px 20px;
-    text-align: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+.toolbar-row--controls {
+    min-height: 32px;
+}
+
+.date-range {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.date-input {
+    width: 132px;
+}
+
+.date-input :deep(.q-field__control) {
+    height: 32px;
+    min-height: 32px;
+}
+
+.date-input :deep(.q-field__marginal) {
+    height: 32px;
+    min-height: 32px;
+}
+
+.date-input :deep(input) {
+    font-size: 12px;
+    padding: 0 4px;
+}
+
+.range-dash {
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.pocket-filter {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pocket-chip,
+.filter-chip,
+.view-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 26px;
+    padding: 2px 9px;
+    border: 1px solid #dbe4e6;
+    border-radius: 999px;
+    background: #fff;
+    color: #4b5563;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.pocket-chip:hover,
+.filter-chip:hover,
+.view-tab:hover {
+    border-color: #b7d2ca;
+    color: #065f46;
+}
+
+.pocket-chip--active {
+    border-color: #9cc7bb;
+    background: #e9f5f1;
+    color: #065f46;
+    font-weight: 500;
+}
+
+.pocket-chip--archived {
+    border-style: dashed;
+    color: #94a3b8;
+}
+
+.pocket-chip--archived.pocket-chip--active {
+    color: #64748b;
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.pockets-settings {
     color: #64748b;
 }
 
-.empty-card__title {
-    font-size: 16px;
-    font-weight: 600;
-    color: #111827;
+.toolbar-stats {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-left: auto;
+    color: #64748b;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
-.empty-card__text {
-    max-width: 560px;
-    font-size: 13px;
-    line-height: 1.45;
+.stat-line strong {
+    color: #111827;
+    font-weight: 600;
+}
+
+.stat-line--warning strong {
+    color: #b45309;
+}
+
+.filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.filter-chip--active {
+    border-color: #065f46;
+    background: #065f46;
+    color: #fff;
+}
+
+.filter-chip--active:hover {
+    color: #fff;
+}
+
+.tech-toggle {
+    font-size: 12px;
+    color: #4b5563;
+}
+
+.view-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.view-switch {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: #f1f5f5;
+}
+
+.view-tab {
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    min-height: 26px;
+    padding: 2px 10px;
+}
+
+.view-tab--active {
+    background: #fff;
+    color: #065f46;
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.add-btn {
+    min-height: 30px;
+    font-size: 12px;
+}
+
+@media (max-width: 599px) {
+    .spending-page {
+        padding: 4px 8px 14px;
+    }
+
+    .spending-toolbar {
+        padding: 6px 8px;
+    }
+
+    .toolbar-row {
+        align-items: flex-start;
+    }
+
+    .date-input {
+        width: 124px;
+    }
+
+    .toolbar-stats {
+        width: 100%;
+        justify-content: space-between;
+        margin-left: 0;
+        order: 5;
+    }
+
+    .pocket-filter {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 1px;
+    }
+
+    .view-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .add-btn {
+        min-height: 32px;
+    }
 }
 </style>

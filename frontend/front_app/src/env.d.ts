@@ -10,6 +10,8 @@ export interface EnvVariables {
   readonly BACKEND_DEV_PORT: string;
   // Frontend
   readonly FRONTEND_DEV_PORT: string;
+  // Локальный прокси CouchDB (для изолированного стенда)
+  readonly COUCHDB_DEV_PORT: string;
 }
 
 declare namespace NodeJS {

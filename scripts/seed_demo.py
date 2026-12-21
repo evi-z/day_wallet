@@ -27,6 +27,8 @@ def main() -> None:
     parser.add_argument("--email", default="demo@example.com")
     parser.add_argument("--password", default="demo1234")
     parser.add_argument("--name", default="Demo User")
+    parser.add_argument("--spending-only", action="store_true",
+                        help="Загрузить только синтетические документы раздела «Траты»")
     args = parser.parse_args()
 
     init_db()
@@ -43,15 +45,20 @@ def main() -> None:
             db_password_to_use = db_password
         else:
             db_password_to_use = user["db_password"]
-        couch.ensure_couchdb_user(args.email, db_password_to_use)
+        if couch.get_couchdb_user(args.email) is None:
+            couch.ensure_couchdb_user(args.email, db_password_to_use)
+        couch.wait_for_user_db(args.email, db_password_to_use)
         db_name = couchdb_db_name(args.email)
         payload = json.loads((ROOT / "demo" / "synthetic_data.json").read_text(encoding="utf-8"))
-        for doc in payload["docs"]:
+        docs = payload["docs"]
+        if args.spending_only:
+            docs = [doc for doc in docs if str(doc.get("type", "")).startswith("spending_")]
+        for doc in docs:
             existing = couch.get_doc(db_name, doc["_id"])
             if existing:
                 doc = {**doc, "_rev": existing["_rev"]}
             couch.put_doc(db_name, doc)
-    print(f"Демо-данные загружены: {len(payload['docs'])} документов в {args.email} ({db_name})")
+    print(f"Демо-данные загружены: {len(docs)} документов в {args.email} ({db_name})")
 
 
 if __name__ == "__main__":

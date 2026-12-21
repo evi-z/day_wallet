@@ -17,4 +17,5 @@ export const config: IConfig = {
     BACKEND_DEV_HOSTNAME: process.env.BACKEND_DEV_HOSTNAME!,
     BACKEND_DEV_PORT: process.env.BACKEND_DEV_PORT!,
     FRONTEND_DEV_PORT: process.env.FRONTEND_DEV_PORT!,
+    COUCHDB_DEV_PORT: process.env.COUCHDB_DEV_PORT!,
 } as const;

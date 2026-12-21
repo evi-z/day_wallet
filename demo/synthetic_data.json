@@ -284,6 +284,2651 @@
       "19.11.2026": 1858,
       "20.11.2026": 1107,
       "21.11.2026": 1811.01
+    },
+    {
+      "_id": "spending_tx:demo-nov-food",
+      "type": "spending_transaction",
+      "id": "demo-nov-food",
+      "date": "2026-11-28",
+      "title": "Пятёрочка",
+      "amount": -1200,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-001",
+            "action": "expense",
+            "amount": 1200,
+            "accrualDate": "2026-11-28",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-11-28T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-01-coffee",
+      "type": "spending_transaction",
+      "id": "demo-dec-01-coffee",
+      "date": "2026-12-01",
+      "title": "Кофейня",
+      "amount": -650,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-002",
+            "action": "expense",
+            "amount": 650,
+            "accrualDate": "2026-12-01",
+            "pocketId": "pocket-life",
+            "comment": "Завтрак с коллегами"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-01T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-01-cashback",
+      "type": "spending_transaction",
+      "id": "demo-dec-01-cashback",
+      "date": "2026-12-01",
+      "title": "Кэшбэк",
+      "amount": 5000,
+      "currency": "RUB",
+      "kind": "income",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-003",
+            "action": "income",
+            "amount": 5000,
+            "accrualDate": "2026-12-01"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-01T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-02-food",
+      "type": "spending_transaction",
+      "id": "demo-dec-02-food",
+      "date": "2026-12-02",
+      "title": "Магнит",
+      "amount": -890,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-004",
+            "action": "expense",
+            "amount": 890,
+            "accrualDate": "2026-12-02",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-02T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-02-refund",
+      "type": "spending_transaction",
+      "id": "demo-dec-02-refund",
+      "date": "2026-12-02",
+      "title": "Возврат: Магнит",
+      "amount": 150,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-005",
+            "action": "compensation",
+            "amount": 150,
+            "accrualDate": "2026-12-02",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-02T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-03-split",
+      "type": "spending_transaction",
+      "id": "demo-dec-03-split",
+      "date": "2026-12-03",
+      "title": "Электроинструмент",
+      "amount": -4200,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-006",
+            "action": "expense",
+            "amount": 3200,
+            "accrualDate": "2026-12-03",
+            "pocketId": "pocket-ops",
+            "comment": "Набор для дома"
+          },
+          {
+            "id": "demo-part-007",
+            "action": "expense",
+            "amount": 1000,
+            "accrualDate": "2026-12-03",
+            "pocketId": "pocket-life",
+            "comment": "Личная покупка"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-03T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-03-topup",
+      "type": "spending_transaction",
+      "id": "demo-dec-03-topup",
+      "date": "2026-12-03",
+      "title": "Автопополнение карты",
+      "amount": 5000,
+      "currency": "RUB",
+      "kind": "card_top_up",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-03T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-04-metro-review",
+      "type": "spending_transaction",
+      "id": "demo-dec-04-metro-review",
+      "date": "2026-12-04",
+      "title": "Метро",
+      "amount": -250,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-04T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-04-fee",
+      "type": "spending_transaction",
+      "id": "demo-dec-04-fee",
+      "date": "2026-12-04",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-04T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-05-split",
+      "type": "spending_transaction",
+      "id": "demo-dec-05-split",
+      "date": "2026-12-05",
+      "title": "Дом и шмот",
+      "amount": -1800,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-008",
+            "action": "expense",
+            "amount": 1000,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-ops"
+          },
+          {
+            "id": "demo-part-009",
+            "action": "expense",
+            "amount": 800,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-05T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-05-refund",
+      "type": "spending_transaction",
+      "id": "demo-dec-05-refund",
+      "date": "2026-12-05",
+      "title": "Возврат: Дом и шмот",
+      "amount": 1200,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-010",
+            "action": "compensation",
+            "amount": 1200,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-05T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-06-lunch",
+      "type": "spending_transaction",
+      "id": "demo-dec-06-lunch",
+      "date": "2026-12-06",
+      "title": "Обед",
+      "amount": -540,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-011",
+            "action": "expense",
+            "amount": 540,
+            "accrualDate": "2026-12-06",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-06T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-06-transfer-in",
+      "type": "spending_transaction",
+      "id": "demo-dec-06-transfer-in",
+      "date": "2026-12-06",
+      "title": "ПейСейв → Карта",
+      "amount": 1000,
+      "currency": "RUB",
+      "kind": "external_transfer",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-012",
+            "action": "expense",
+            "amount": 1000,
+            "accrualDate": "2026-12-06",
+            "pocketId": "pocket-life",
+            "comment": "Входящая сторона перевода зачтена как расход Жизни"
+          }
+        ]
+      },
+      "route": "ПейСейв → Карта",
+      "created_at": "2026-12-06T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-07-transfer-out",
+      "type": "spending_transaction",
+      "id": "demo-dec-07-transfer-out",
+      "date": "2026-12-07",
+      "title": "ПейСейв → Карта",
+      "amount": -1000,
+      "currency": "RUB",
+      "kind": "external_transfer",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "ПейСейв → Карта",
+      "created_at": "2026-12-07T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-07-taxi",
+      "type": "spending_transaction",
+      "id": "demo-dec-07-taxi",
+      "date": "2026-12-07",
+      "title": "Такси",
+      "amount": -320,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-013",
+            "action": "expense",
+            "amount": 320,
+            "accrualDate": "2026-12-07",
+            "pocketId": "pocket-life",
+            "comment": "Поездка вечером после долгой встречи; чек сохранён в почте, проверить при сверке месяца"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-07T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-08-pharmacy",
+      "type": "spending_transaction",
+      "id": "demo-dec-08-pharmacy",
+      "date": "2026-12-08",
+      "title": "Аптека",
+      "amount": -700,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-014",
+            "action": "expense",
+            "amount": 700,
+            "accrualDate": "2026-12-08",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-08T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-08-refund",
+      "type": "spending_transaction",
+      "id": "demo-dec-08-refund",
+      "date": "2026-12-08",
+      "title": "Возврат: Аптека",
+      "amount": 350,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-015",
+            "action": "compensation",
+            "amount": 350,
+            "accrualDate": "2026-12-08",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-08T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-09-marketplace",
+      "type": "spending_transaction",
+      "id": "demo-dec-09-marketplace",
+      "date": "2026-12-09",
+      "title": "Маркетплейс",
+      "amount": -1500,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "partial",
+        "parts": [
+          {
+            "id": "demo-part-016",
+            "action": "expense",
+            "amount": 900,
+            "accrualDate": "2026-12-09",
+            "pocketId": "pocket-life",
+            "comment": "Часть заказа уже подтверждена"
+          }
+        ],
+        "remainder": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-09T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-09-refund-moved",
+      "type": "spending_transaction",
+      "id": "demo-dec-09-refund-moved",
+      "date": "2026-12-09",
+      "title": "Возврат: Ozon",
+      "amount": 200,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-017",
+            "action": "compensation",
+            "amount": 200,
+            "accrualDate": "2026-12-08",
+            "pocketId": "pocket-life",
+            "comment": "Зачтено днём покупки"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-09T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-10-topup",
+      "type": "spending_transaction",
+      "id": "demo-dec-10-topup",
+      "date": "2026-12-10",
+      "title": "Автопополнение карты",
+      "amount": 5000,
+      "currency": "RUB",
+      "kind": "card_top_up",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-10T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-10-food",
+      "type": "spending_transaction",
+      "id": "demo-dec-10-food",
+      "date": "2026-12-10",
+      "title": "Пятёрочка",
+      "amount": -800,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-018",
+            "action": "expense",
+            "amount": 800,
+            "accrualDate": "2026-12-10",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-10T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-11-split",
+      "type": "spending_transaction",
+      "id": "demo-dec-11-split",
+      "date": "2026-12-11",
+      "title": "Аптека и хозтовары",
+      "amount": -2400,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-019",
+            "action": "expense",
+            "amount": 1600,
+            "accrualDate": "2026-12-11",
+            "pocketId": "pocket-life",
+            "comment": "Лекарства"
+          },
+          {
+            "id": "demo-part-020",
+            "action": "expense",
+            "amount": 800,
+            "accrualDate": "2026-12-11",
+            "pocketId": "pocket-ops",
+            "comment": "Бытовая химия"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-11T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-11-interest",
+      "type": "spending_transaction",
+      "id": "demo-dec-11-interest",
+      "date": "2026-12-11",
+      "title": "Проценты по Сейву",
+      "amount": 500,
+      "currency": "RUB",
+      "kind": "interest",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-021",
+            "action": "income",
+            "amount": 500,
+            "accrualDate": "2026-12-11"
+          }
+        ]
+      },
+      "route": "Сейв",
+      "created_at": "2026-12-11T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-12-cinema",
+      "type": "spending_transaction",
+      "id": "demo-dec-12-cinema",
+      "date": "2026-12-12",
+      "title": "Кино",
+      "amount": -120,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-022",
+            "action": "expense",
+            "amount": 120,
+            "accrualDate": "2026-12-12"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-12-review",
+      "type": "spending_transaction",
+      "id": "demo-dec-12-review",
+      "date": "2026-12-12",
+      "title": "Неизвестный платёж",
+      "amount": -150,
+      "currency": "RUB",
+      "kind": "debit",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-13-review-credit",
+      "type": "spending_transaction",
+      "id": "demo-dec-13-review-credit",
+      "date": "2026-12-13",
+      "title": "Поступление от коллеги",
+      "amount": 2000,
+      "currency": "RUB",
+      "kind": "income",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-13T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-14-gift",
+      "type": "spending_transaction",
+      "id": "demo-dec-14-gift",
+      "date": "2026-12-14",
+      "title": "Подарок",
+      "amount": -900,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-023",
+            "action": "expense",
+            "amount": 900,
+            "accrualDate": "2026-12-14"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-14T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-14-food",
+      "type": "spending_transaction",
+      "id": "demo-dec-14-food",
+      "date": "2026-12-14",
+      "title": "Продукты",
+      "amount": -450,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-024",
+            "action": "expense",
+            "amount": 450,
+            "accrualDate": "2026-12-14",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-14T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-15-income",
+      "type": "spending_transaction",
+      "id": "demo-dec-15-income",
+      "date": "2026-12-15",
+      "title": "Поступление",
+      "amount": 2000,
+      "currency": "RUB",
+      "kind": "income",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-025",
+            "action": "income",
+            "amount": 2000,
+            "accrualDate": "2026-12-15"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-15T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-15-split",
+      "type": "spending_transaction",
+      "id": "demo-dec-15-split",
+      "date": "2026-12-15",
+      "title": "Большая покупка",
+      "amount": -1500,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-026",
+            "action": "expense",
+            "amount": 1000,
+            "accrualDate": "2026-12-15",
+            "pocketId": "pocket-life"
+          },
+          {
+            "id": "demo-part-027",
+            "action": "expense",
+            "amount": 500,
+            "accrualDate": "2026-12-15",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-15T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-16-cafe",
+      "type": "spending_transaction",
+      "id": "demo-dec-16-cafe",
+      "date": "2026-12-16",
+      "title": "Кафе",
+      "amount": -780,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-028",
+            "action": "expense",
+            "amount": 780,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-16T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-16-ops",
+      "type": "spending_transaction",
+      "id": "demo-dec-16-ops",
+      "date": "2026-12-16",
+      "title": "Аксессуар для ноутбука",
+      "amount": -3000,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-029",
+            "action": "expense",
+            "amount": 2000,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-ops"
+          },
+          {
+            "id": "demo-part-030",
+            "action": "expense",
+            "amount": 1000,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-16T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-17-ozon-review",
+      "type": "spending_transaction",
+      "id": "demo-dec-17-ozon-review",
+      "date": "2026-12-17",
+      "title": "Ozon",
+      "amount": -420,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-17T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-17-refund-received",
+      "type": "spending_transaction",
+      "id": "demo-dec-17-refund-received",
+      "date": "2026-12-17",
+      "title": "Возврат: Ozon",
+      "amount": 350,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-031",
+            "action": "compensation",
+            "amount": 350,
+            "accrualDate": "2026-12-17",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-17T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-18-supermarket",
+      "type": "spending_transaction",
+      "id": "demo-dec-18-supermarket",
+      "date": "2026-12-18",
+      "title": "Супермаркет",
+      "amount": -650,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-032",
+            "action": "expense",
+            "amount": 650,
+            "accrualDate": "2026-12-18",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-18T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-19-coffee",
+      "type": "spending_transaction",
+      "id": "demo-dec-19-coffee",
+      "date": "2026-12-19",
+      "title": "Кофе",
+      "amount": -200,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-033",
+            "action": "expense",
+            "amount": 200,
+            "accrualDate": "2026-12-19",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-19T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-19-transfer-ignore",
+      "type": "spending_transaction",
+      "id": "demo-dec-19-transfer-ignore",
+      "date": "2026-12-19",
+      "title": "Перевод между своими",
+      "amount": -100,
+      "currency": "RUB",
+      "kind": "between_own",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-19T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-20-fuel",
+      "type": "spending_transaction",
+      "id": "demo-dec-20-fuel",
+      "date": "2026-12-20",
+      "title": "Заправка",
+      "amount": -1200,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-034",
+            "action": "expense",
+            "amount": 1200,
+            "accrualDate": "2026-12-20",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-20T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-20-topup",
+      "type": "spending_transaction",
+      "id": "demo-dec-20-topup",
+      "date": "2026-12-20",
+      "title": "Автопополнение карты",
+      "amount": 5000,
+      "currency": "RUB",
+      "kind": "card_top_up",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-20T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-dec-21-breakfast",
+      "type": "spending_transaction",
+      "id": "demo-dec-21-breakfast",
+      "date": "2026-12-21",
+      "title": "Завтрак",
+      "amount": -350,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-21T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-001",
+      "type": "spending_transaction",
+      "id": "demo-fill-001",
+      "date": "2026-12-01",
+      "title": "Такси",
+      "amount": -217,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-035",
+            "action": "expense",
+            "amount": 217,
+            "accrualDate": "2026-12-01",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-01T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-002",
+      "type": "spending_transaction",
+      "id": "demo-fill-002",
+      "date": "2026-12-01",
+      "title": "Электроника",
+      "amount": -254,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-036",
+            "action": "expense",
+            "amount": 254,
+            "accrualDate": "2026-12-01",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-01T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-003",
+      "type": "spending_transaction",
+      "id": "demo-fill-003",
+      "date": "2026-12-01",
+      "title": "Интернет",
+      "amount": -291,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-037",
+            "action": "expense",
+            "amount": 146,
+            "accrualDate": "2026-12-01",
+            "pocketId": "pocket-life"
+          },
+          {
+            "id": "demo-part-038",
+            "action": "expense",
+            "amount": 145,
+            "accrualDate": "2026-12-01",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-01T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-004",
+      "type": "spending_transaction",
+      "id": "demo-fill-004",
+      "date": "2026-12-02",
+      "title": "Мойка",
+      "amount": -328,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-039",
+            "action": "expense",
+            "amount": 328,
+            "accrualDate": "2026-12-02",
+            "pocketId": "pocket-life",
+            "comment": "Короткая заметка"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-02T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-005",
+      "type": "spending_transaction",
+      "id": "demo-fill-005",
+      "date": "2026-12-02",
+      "title": "Столовая",
+      "amount": -365,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-02T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-006",
+      "type": "spending_transaction",
+      "id": "demo-fill-006",
+      "date": "2026-12-02",
+      "title": "Хозтовары",
+      "amount": -402,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-040",
+            "action": "expense",
+            "amount": 402,
+            "accrualDate": "2026-12-02",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-02T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-007",
+      "type": "spending_transaction",
+      "id": "demo-fill-007",
+      "date": "2026-12-03",
+      "title": "Возврат: Пекарня",
+      "amount": 211,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-041",
+            "action": "compensation",
+            "amount": 211,
+            "accrualDate": "2026-12-03",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-03T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-008",
+      "type": "spending_transaction",
+      "id": "demo-fill-008",
+      "date": "2026-12-03",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-03T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-009",
+      "type": "spending_transaction",
+      "id": "demo-fill-009",
+      "date": "2026-12-03",
+      "title": "Кофейня",
+      "amount": -513,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-042",
+            "action": "expense",
+            "amount": 513,
+            "accrualDate": "2026-12-03",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-03T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-010",
+      "type": "spending_transaction",
+      "id": "demo-fill-010",
+      "date": "2026-12-04",
+      "title": "Метро",
+      "amount": -550,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-043",
+            "action": "expense",
+            "amount": 550,
+            "accrualDate": "2026-12-04",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-04T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-011",
+      "type": "spending_transaction",
+      "id": "demo-fill-011",
+      "date": "2026-12-04",
+      "title": "Перевод между своими",
+      "amount": -587,
+      "currency": "RUB",
+      "kind": "between_own",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-04T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-012",
+      "type": "spending_transaction",
+      "id": "demo-fill-012",
+      "date": "2026-12-04",
+      "title": "Связь",
+      "amount": -624,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-044",
+            "action": "expense",
+            "amount": 624,
+            "accrualDate": "2026-12-04",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-04T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-013",
+      "type": "spending_transaction",
+      "id": "demo-fill-013",
+      "date": "2026-12-05",
+      "title": "Метро",
+      "amount": -661,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-045",
+            "action": "expense",
+            "amount": 661,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-05T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-014",
+      "type": "spending_transaction",
+      "id": "demo-fill-014",
+      "date": "2026-12-05",
+      "title": "Такси",
+      "amount": -698,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-046",
+            "action": "expense",
+            "amount": 349,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          },
+          {
+            "id": "demo-part-047",
+            "action": "expense",
+            "amount": 349,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-05T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-015",
+      "type": "spending_transaction",
+      "id": "demo-fill-015",
+      "date": "2026-12-05",
+      "title": "Электроника",
+      "amount": -735,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-048",
+            "action": "expense",
+            "amount": 735,
+            "accrualDate": "2026-12-05",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-05T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-016",
+      "type": "spending_transaction",
+      "id": "demo-fill-016",
+      "date": "2026-12-06",
+      "title": "Фрукты",
+      "amount": -772,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-06T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-017",
+      "type": "spending_transaction",
+      "id": "demo-fill-017",
+      "date": "2026-12-06",
+      "title": "Мойка",
+      "amount": -809,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-049",
+            "action": "expense",
+            "amount": 809,
+            "accrualDate": "2026-12-06",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-06T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-018",
+      "type": "spending_transaction",
+      "id": "demo-fill-018",
+      "date": "2026-12-06",
+      "title": "Возврат: Столовая",
+      "amount": 354,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-050",
+            "action": "compensation",
+            "amount": 354,
+            "accrualDate": "2026-12-06",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-06T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-019",
+      "type": "spending_transaction",
+      "id": "demo-fill-019",
+      "date": "2026-12-07",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-07T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-020",
+      "type": "spending_transaction",
+      "id": "demo-fill-020",
+      "date": "2026-12-07",
+      "title": "Пекарня",
+      "amount": -920,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-051",
+            "action": "expense",
+            "amount": 920,
+            "accrualDate": "2026-12-07",
+            "pocketId": "pocket-life",
+            "comment": "Короткая заметка"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-07T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-021",
+      "type": "spending_transaction",
+      "id": "demo-fill-021",
+      "date": "2026-12-07",
+      "title": "Коммуналка",
+      "amount": -957,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-052",
+            "action": "expense",
+            "amount": 957,
+            "accrualDate": "2026-12-07",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-07T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-022",
+      "type": "spending_transaction",
+      "id": "demo-fill-022",
+      "date": "2026-12-08",
+      "title": "Перевод между своими",
+      "amount": -994,
+      "currency": "RUB",
+      "kind": "between_own",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-08T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-023",
+      "type": "spending_transaction",
+      "id": "demo-fill-023",
+      "date": "2026-12-08",
+      "title": "Метро",
+      "amount": -1031,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-053",
+            "action": "expense",
+            "amount": 1031,
+            "accrualDate": "2026-12-08",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-08T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-024",
+      "type": "spending_transaction",
+      "id": "demo-fill-024",
+      "date": "2026-12-08",
+      "title": "Одежда",
+      "amount": -1068,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-054",
+            "action": "expense",
+            "amount": 1068,
+            "accrualDate": "2026-12-08",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-08T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-025",
+      "type": "spending_transaction",
+      "id": "demo-fill-025",
+      "date": "2026-12-09",
+      "title": "Зоомагазин",
+      "amount": -1105,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-055",
+            "action": "expense",
+            "amount": 553,
+            "accrualDate": "2026-12-09",
+            "pocketId": "pocket-life"
+          },
+          {
+            "id": "demo-part-056",
+            "action": "expense",
+            "amount": 552,
+            "accrualDate": "2026-12-09",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-09T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-026",
+      "type": "spending_transaction",
+      "id": "demo-fill-026",
+      "date": "2026-12-09",
+      "title": "Метро",
+      "amount": -1142,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-057",
+            "action": "expense",
+            "amount": 1142,
+            "accrualDate": "2026-12-09",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-09T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-027",
+      "type": "spending_transaction",
+      "id": "demo-fill-027",
+      "date": "2026-12-09",
+      "title": "Такси",
+      "amount": -1179,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-09T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-028",
+      "type": "spending_transaction",
+      "id": "demo-fill-028",
+      "date": "2026-12-10",
+      "title": "Спортзал",
+      "amount": -1216,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-058",
+            "action": "expense",
+            "amount": 1216,
+            "accrualDate": "2026-12-10",
+            "pocketId": "pocket-life",
+            "comment": "Короткая заметка"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-10T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-029",
+      "type": "spending_transaction",
+      "id": "demo-fill-029",
+      "date": "2026-12-10",
+      "title": "Возврат: Фрукты",
+      "amount": 497,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-059",
+            "action": "compensation",
+            "amount": 497,
+            "accrualDate": "2026-12-10",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-10T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-030",
+      "type": "spending_transaction",
+      "id": "demo-fill-030",
+      "date": "2026-12-10",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-10T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-031",
+      "type": "spending_transaction",
+      "id": "demo-fill-031",
+      "date": "2026-12-11",
+      "title": "ВкусВилл",
+      "amount": -1327,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-060",
+            "action": "expense",
+            "amount": 1327,
+            "accrualDate": "2026-12-11",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-11T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-032",
+      "type": "spending_transaction",
+      "id": "demo-fill-032",
+      "date": "2026-12-11",
+      "title": "Аптека",
+      "amount": -1364,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-061",
+            "action": "expense",
+            "amount": 1364,
+            "accrualDate": "2026-12-11",
+            "pocketId": "pocket-life",
+            "comment": "Короткая заметка"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-11T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-033",
+      "type": "spending_transaction",
+      "id": "demo-fill-033",
+      "date": "2026-12-11",
+      "title": "Перевод между своими",
+      "amount": -1401,
+      "currency": "RUB",
+      "kind": "between_own",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-11T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-034",
+      "type": "spending_transaction",
+      "id": "demo-fill-034",
+      "date": "2026-12-12",
+      "title": "Канцелярия",
+      "amount": -1438,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-062",
+            "action": "expense",
+            "amount": 1438,
+            "accrualDate": "2026-12-12",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-035",
+      "type": "spending_transaction",
+      "id": "demo-fill-035",
+      "date": "2026-12-12",
+      "title": "Пятёрочка",
+      "amount": -1475,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-063",
+            "action": "expense",
+            "amount": 1475,
+            "accrualDate": "2026-12-12",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-036",
+      "type": "spending_transaction",
+      "id": "demo-fill-036",
+      "date": "2026-12-12",
+      "title": "Метро",
+      "amount": -1512,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-064",
+            "action": "expense",
+            "amount": 756,
+            "accrualDate": "2026-12-12",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          },
+          {
+            "id": "demo-part-065",
+            "action": "expense",
+            "amount": 756,
+            "accrualDate": "2026-12-12",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-037",
+      "type": "spending_transaction",
+      "id": "demo-fill-037",
+      "date": "2026-12-13",
+      "title": "Книги",
+      "amount": -1549,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-066",
+            "action": "expense",
+            "amount": 1549,
+            "accrualDate": "2026-12-13",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-13T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-038",
+      "type": "spending_transaction",
+      "id": "demo-fill-038",
+      "date": "2026-12-13",
+      "title": "Зоомагазин",
+      "amount": -1586,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-13T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-039",
+      "type": "spending_transaction",
+      "id": "demo-fill-039",
+      "date": "2026-12-13",
+      "title": "Метро",
+      "amount": -1623,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-067",
+            "action": "expense",
+            "amount": 1623,
+            "accrualDate": "2026-12-13",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-13T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-040",
+      "type": "spending_transaction",
+      "id": "demo-fill-040",
+      "date": "2026-12-14",
+      "title": "Возврат: Магнит",
+      "amount": 240,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-068",
+            "action": "compensation",
+            "amount": 240,
+            "accrualDate": "2026-12-14",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-14T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-041",
+      "type": "spending_transaction",
+      "id": "demo-fill-041",
+      "date": "2026-12-14",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-14T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-042",
+      "type": "spending_transaction",
+      "id": "demo-fill-042",
+      "date": "2026-12-14",
+      "title": "Фрукты",
+      "amount": -1734,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-069",
+            "action": "expense",
+            "amount": 1734,
+            "accrualDate": "2026-12-14",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-14T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-043",
+      "type": "spending_transaction",
+      "id": "demo-fill-043",
+      "date": "2026-12-15",
+      "title": "Интернет",
+      "amount": -1771,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-070",
+            "action": "expense",
+            "amount": 1771,
+            "accrualDate": "2026-12-15",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-15T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-044",
+      "type": "spending_transaction",
+      "id": "demo-fill-044",
+      "date": "2026-12-15",
+      "title": "Перевод между своими",
+      "amount": -1808,
+      "currency": "RUB",
+      "kind": "between_own",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-15T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-045",
+      "type": "spending_transaction",
+      "id": "demo-fill-045",
+      "date": "2026-12-15",
+      "title": "Аптека",
+      "amount": -1845,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-071",
+            "action": "expense",
+            "amount": 1845,
+            "accrualDate": "2026-12-15",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-15T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-046",
+      "type": "spending_transaction",
+      "id": "demo-fill-046",
+      "date": "2026-12-16",
+      "title": "Хозтовары",
+      "amount": -1882,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-072",
+            "action": "expense",
+            "amount": 1882,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-16T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-047",
+      "type": "spending_transaction",
+      "id": "demo-fill-047",
+      "date": "2026-12-16",
+      "title": "Канцелярия",
+      "amount": -1919,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-073",
+            "action": "expense",
+            "amount": 960,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-life"
+          },
+          {
+            "id": "demo-part-074",
+            "action": "expense",
+            "amount": 959,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-16T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-048",
+      "type": "spending_transaction",
+      "id": "demo-fill-048",
+      "date": "2026-12-16",
+      "title": "Пятёрочка",
+      "amount": -1956,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-075",
+            "action": "expense",
+            "amount": 1956,
+            "accrualDate": "2026-12-16",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-16T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-049",
+      "type": "spending_transaction",
+      "id": "demo-fill-049",
+      "date": "2026-12-17",
+      "title": "Кофейня",
+      "amount": -1993,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-17T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-050",
+      "type": "spending_transaction",
+      "id": "demo-fill-050",
+      "date": "2026-12-17",
+      "title": "Книги",
+      "amount": -2030,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-076",
+            "action": "expense",
+            "amount": 2030,
+            "accrualDate": "2026-12-17",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-17T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-051",
+      "type": "spending_transaction",
+      "id": "demo-fill-051",
+      "date": "2026-12-17",
+      "title": "Возврат: Зоомагазин",
+      "amount": 383,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-077",
+            "action": "compensation",
+            "amount": 383,
+            "accrualDate": "2026-12-17",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-17T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-052",
+      "type": "spending_transaction",
+      "id": "demo-fill-052",
+      "date": "2026-12-18",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-18T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-053",
+      "type": "spending_transaction",
+      "id": "demo-fill-053",
+      "date": "2026-12-18",
+      "title": "Магнит",
+      "amount": -2141,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-078",
+            "action": "expense",
+            "amount": 2141,
+            "accrualDate": "2026-12-18",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-18T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-054",
+      "type": "spending_transaction",
+      "id": "demo-fill-054",
+      "date": "2026-12-18",
+      "title": "Спортзал",
+      "amount": -2178,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-079",
+            "action": "expense",
+            "amount": 2178,
+            "accrualDate": "2026-12-18",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-18T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-055",
+      "type": "spending_transaction",
+      "id": "demo-fill-055",
+      "date": "2026-12-19",
+      "title": "Перевод между своими",
+      "amount": -2215,
+      "currency": "RUB",
+      "kind": "between_own",
+      "source": "Демо",
+      "decision": {
+        "state": "transfer"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-19T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-056",
+      "type": "spending_transaction",
+      "id": "demo-fill-056",
+      "date": "2026-12-19",
+      "title": "Интернет",
+      "amount": -2252,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-080",
+            "action": "expense",
+            "amount": 2252,
+            "accrualDate": "2026-12-19",
+            "pocketId": "pocket-life",
+            "comment": "Короткая заметка"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-19T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-057",
+      "type": "spending_transaction",
+      "id": "demo-fill-057",
+      "date": "2026-12-19",
+      "title": "ВкусВилл",
+      "amount": -2289,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-081",
+            "action": "expense",
+            "amount": 2289,
+            "accrualDate": "2026-12-19",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-19T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-058",
+      "type": "spending_transaction",
+      "id": "demo-fill-058",
+      "date": "2026-12-20",
+      "title": "Столовая",
+      "amount": -2326,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-082",
+            "action": "expense",
+            "amount": 1163,
+            "accrualDate": "2026-12-20",
+            "pocketId": "pocket-life",
+            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+          },
+          {
+            "id": "demo-part-083",
+            "action": "expense",
+            "amount": 1163,
+            "accrualDate": "2026-12-20",
+            "pocketId": "pocket-ops"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-20T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-059",
+      "type": "spending_transaction",
+      "id": "demo-fill-059",
+      "date": "2026-12-20",
+      "title": "Хозтовары",
+      "amount": -2363,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-084",
+            "action": "expense",
+            "amount": 2363,
+            "accrualDate": "2026-12-20",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-20T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-060",
+      "type": "spending_transaction",
+      "id": "demo-fill-060",
+      "date": "2026-12-20",
+      "title": "Канцелярия",
+      "amount": -200,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "review"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-20T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-061",
+      "type": "spending_transaction",
+      "id": "demo-fill-061",
+      "date": "2026-12-21",
+      "title": "Коммуналка",
+      "amount": -237,
+      "currency": "RUB",
+      "kind": "purchase",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-085",
+            "action": "expense",
+            "amount": 237,
+            "accrualDate": "2026-12-21",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Карта",
+      "created_at": "2026-12-21T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-062",
+      "type": "spending_transaction",
+      "id": "demo-fill-062",
+      "date": "2026-12-21",
+      "title": "Возврат: Кофейня",
+      "amount": 126,
+      "currency": "RUB",
+      "kind": "refund",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-086",
+            "action": "compensation",
+            "amount": 126,
+            "accrualDate": "2026-12-21",
+            "pocketId": "pocket-life"
+          }
+        ]
+      },
+      "route": "Наличные",
+      "created_at": "2026-12-21T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-fill-063",
+      "type": "spending_transaction",
+      "id": "demo-fill-063",
+      "date": "2026-12-21",
+      "title": "Комиссия",
+      "amount": -10,
+      "currency": "RUB",
+      "kind": "fee",
+      "source": "Демо",
+      "decision": {
+        "state": "ignore"
+      },
+      "route": "Карта",
+      "created_at": "2026-12-21T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-interest-1",
+      "type": "spending_transaction",
+      "id": "demo-interest-1",
+      "date": "2026-12-02",
+      "title": "Проценты по Сейву",
+      "amount": 45,
+      "currency": "RUB",
+      "kind": "interest",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-087",
+            "action": "income",
+            "amount": 45,
+            "accrualDate": "2026-12-02"
+          }
+        ]
+      },
+      "route": "Сейв",
+      "created_at": "2026-12-02T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-interest-2",
+      "type": "spending_transaction",
+      "id": "demo-interest-2",
+      "date": "2026-12-06",
+      "title": "Проценты по Сейву",
+      "amount": 50,
+      "currency": "RUB",
+      "kind": "interest",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-088",
+            "action": "income",
+            "amount": 50,
+            "accrualDate": "2026-12-06"
+          }
+        ]
+      },
+      "route": "Сейв",
+      "created_at": "2026-12-06T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-interest-3",
+      "type": "spending_transaction",
+      "id": "demo-interest-3",
+      "date": "2026-12-13",
+      "title": "Проценты по Сейву",
+      "amount": 55,
+      "currency": "RUB",
+      "kind": "interest",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-089",
+            "action": "income",
+            "amount": 55,
+            "accrualDate": "2026-12-13"
+          }
+        ]
+      },
+      "route": "Сейв",
+      "created_at": "2026-12-13T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_tx:demo-interest-4",
+      "type": "spending_transaction",
+      "id": "demo-interest-4",
+      "date": "2026-12-18",
+      "title": "Проценты по Сейву",
+      "amount": 60,
+      "currency": "RUB",
+      "kind": "interest",
+      "source": "Демо",
+      "decision": {
+        "state": "resolved",
+        "parts": [
+          {
+            "id": "demo-part-090",
+            "action": "income",
+            "amount": 60,
+            "accrualDate": "2026-12-18"
+          }
+        ]
+      },
+      "route": "Сейв",
+      "created_at": "2026-12-18T10:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_settings",
+      "type": "spending_settings",
+      "pockets": [
+        {
+          "id": "pocket-life",
+          "name": "Жизнь",
+          "createdAt": "2026-12-01T00:00:00.000Z"
+        },
+        {
+          "id": "pocket-ops",
+          "name": "Операционка",
+          "createdAt": "2026-12-01T00:00:00.000Z"
+        }
+      ],
+      "selectedPocketIds": [
+        "pocket-life",
+        "pocket-ops"
+      ],
+      "viewMode": "journal",
+      "created_at": "2026-12-01T00:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
     }
   ]
 }

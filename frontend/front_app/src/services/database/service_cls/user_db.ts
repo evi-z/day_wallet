@@ -1,7 +1,9 @@
-import { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, UserDBDataType } from 'src/models/database'
+import { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
+import type { SpendingSettingsData, SpendingTransactionData } from 'src/domain/spending/types'
 import { sortBudgetPeriods } from 'src/domain/budget/periods'
 import { createBudgetId } from 'src/domain/budget/defaults'
+import { createSpendingTransactionDocId } from 'src/domain/spending/defaults'
 import { BaseTypeDatabaseService } from './base'
 import { DBWithRemoteSync } from './mixins'
 
@@ -177,5 +179,71 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
             created_at: now,
             updated_at: now,
         })
+    }
+
+    /** Получает настройки раздела «Траты» */
+    async fetchSpendingSettings() {
+        return this.getByIdOrNull<SpendingSettingsDBData>('spending_settings')
+    }
+
+    /** Сохраняет настройки раздела «Траты» */
+    async saveSpendingSettings(doc: SpendingSettingsDBData) {
+        return this.db.put({
+            ...doc,
+            updated_at: new Date().toISOString(),
+        })
+    }
+
+    /** Создаёт настройки раздела «Траты» */
+    async createSpendingSettings(data: SpendingSettingsData) {
+        const now = new Date().toISOString()
+        return this.db.put({
+            _id: 'spending_settings',
+            type: UserDBDataType.spending_settings,
+            ...data,
+            created_at: now,
+            updated_at: now,
+        })
+    }
+
+    /** Получает все операции раздела «Траты» */
+    async fetchSpendingTransactions() {
+        // allDocs, а не find: pouchdb-find по умолчанию ограничивает выборку 25 документами.
+        const result = await this.db.allDocs({
+            include_docs: true,
+            startkey: 'spending_tx:',
+            endkey: 'spending_tx:\uffff',
+        })
+        return result.rows
+            .map(row => row.doc)
+            .filter((doc): doc is SpendingTransactionDBData =>
+                !!doc
+                && !(doc as { _deleted?: boolean })._deleted
+                && (doc as { type?: string }).type === UserDBDataType.spending_transaction)
+    }
+
+    /** Создаёт операцию раздела «Траты» */
+    async createSpendingTransaction(data: SpendingTransactionData) {
+        const now = new Date().toISOString()
+        return this.db.put({
+            _id: createSpendingTransactionDocId(data.id),
+            type: UserDBDataType.spending_transaction,
+            ...data,
+            created_at: now,
+            updated_at: now,
+        })
+    }
+
+    /** Сохраняет решение или исходные данные существующей операции */
+    async saveSpendingTransaction(doc: SpendingTransactionDBData) {
+        return this.db.put({
+            ...doc,
+            updated_at: new Date().toISOString(),
+        })
+    }
+
+    /** Удаляет операцию раздела «Траты» */
+    async removeSpendingTransaction(documentId: string) {
+        return this.removeDocumentById(documentId)
     }
 }

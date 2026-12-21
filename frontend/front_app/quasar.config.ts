@@ -89,7 +89,7 @@ export default defineConfig((ctx) => {
                     }
                 },
                 '/db': {
-                    target: 'http://127.0.0.1:5984',
+                    target: `http://127.0.0.1:${env.COUCHDB_DEV_PORT || '5984'}`,
                     changeOrigin: true,
                     // Vite proxy использует rewrite, а не webpack-овский pathRewrite.
                     rewrite: path => path.replace(/^\/db/, ''),

@@ -9,6 +9,7 @@ export const envDefaults: EnvVariables = {
     BACKEND_DEV_HOSTNAME: '127.0.0.1',
     BACKEND_DEV_PORT: '8000',
     FRONTEND_DEV_PORT: '9876',
+    COUCHDB_DEV_PORT: '5984',
 } as const;
 
 /**

@@ -1,5 +1,6 @@
 import { PeriodDocInitDataFieldsMap } from "./period_doc"
 import type { BudgetPeriodData, BudgetSettingsData, BudgetTemplateData } from "src/domain/budget/types"
+import type { SpendingSettingsData, SpendingTransactionData } from "src/domain/spending/types"
 
 export type DatabaseTypeDocumentBaseData<T extends string = string, D extends object = object> = D & PouchDB.Core.ExistingDocument<{
     /** Базовый тип документа с типом */
@@ -21,6 +22,8 @@ export const UserDBDataType = {  /** Типы данных для БД поль�
     budget_period: 'budget_period',  // Финансовый период бюджетирования
     budget_settings: 'budget_settings',  // Настройки бюджетирования (сберегательные счета)
     budget_template: 'budget_template',  // Шаблон статей для новых периодов
+    spending_settings: 'spending_settings',  // Настройки раздела «Траты» (карманы, выбор пользователя)
+    spending_transaction: 'spending_transaction',  // Банковское движение и решение в «Тратах»
 } as const
 
 export type UserDBDataType = typeof UserDBDataType[keyof typeof UserDBDataType]
@@ -65,3 +68,9 @@ export type BudgetSettingsDBData = UserDBAuditData<BudgetSettingsData>
 
 /** Шаблон статей — один документ на пользователя */
 export type BudgetTemplateDBData = UserDBAuditData<BudgetTemplateData>
+
+/** Настройки раздела «Траты» — один документ на пользователя */
+export type SpendingSettingsDBData = UserDBAuditData<SpendingSettingsData>
+
+/** Операция раздела «Траты»: банковское движение и решение */
+export type SpendingTransactionDBData = UserDBAuditData<SpendingTransactionData>

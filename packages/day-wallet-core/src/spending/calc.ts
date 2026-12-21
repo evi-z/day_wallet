@@ -1,0 +1,377 @@
+import type {
+    SpendingPart,
+    SpendingPartAction,
+    SpendingPocket,
+    SpendingTransactionData,
+} from './types.ts'
+
+export const roundSpendingMoney = (value: number): number => Math.round(value * 100) / 100
+
+const toNumber = (value: unknown): number => {
+    const num = typeof value === 'number' ? value : Number(value)
+    return Number.isFinite(num) ? num : 0
+}
+
+export const isSpendingIsoDate = (value?: string): value is string => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+    const [year, month, day] = value.split('-').map(Number)
+    const date = new Date(year!, month! - 1, day!)
+    return date.getFullYear() === year && date.getMonth() === month! - 1 && date.getDate() === day
+}
+
+/** Технический шум: автопополнения, проценты и операции до 15 ₽ включительно. */
+export const isTechnicalTransaction = (
+    transaction: Pick<SpendingTransactionData, 'kind' | 'amount'>,
+): boolean => {
+    if (transaction.kind === 'card_top_up' || transaction.kind === 'interest') return true
+    const magnitude = Math.abs(roundSpendingMoney(toNumber(transaction.amount)))
+    return magnitude > 0 && magnitude <= 15
+}
+
+export const transactionMagnitude = (
+    transaction: Pick<SpendingTransactionData, 'amount'>,
+): number => roundSpendingMoney(Math.abs(toNumber(transaction.amount)))
+
+export const sumSpendingParts = (parts: SpendingPart[] | undefined | null): number =>
+    roundSpendingMoney((parts ?? []).reduce((sum, part) => sum + Math.max(0, toNumber(part.amount)), 0))
+
+/** Остаток банковской суммы, который ещё не покрыт частями решения. */
+export const transactionRemainder = (
+    transaction: Pick<SpendingTransactionData, 'amount' | 'decision'>,
+): number => {
+    const remainder = transactionMagnitude(transaction) - sumSpendingParts(transaction.decision?.parts)
+    return roundSpendingMoney(Math.max(0, remainder))
+}
+
+export const isUnreviewedTransaction = (
+    transaction: Pick<SpendingTransactionData, 'amount' | 'decision'>,
+): boolean => {
+    const state = transaction.decision?.state ?? 'review'
+    if (state === 'review') return transactionMagnitude(transaction) > 0
+    if (state === 'partial') return transactionRemainder(transaction) > 0.004
+    return false
+}
+
+export const unreviewedAmount = (
+    transaction: Pick<SpendingTransactionData, 'amount' | 'decision'>,
+): number => {
+    if (!isUnreviewedTransaction(transaction)) return 0
+    const state = transaction.decision?.state ?? 'review'
+    if (state === 'review') return transactionMagnitude(transaction)
+    return transactionRemainder(transaction)
+}
+
+/**
+ * Знак решения не совпадает с банковским знаком. Это не запрет: так,
+ * входящая сторона перевода может быть расходом, но пользователю нужно
+ * показать обе величины и предупредить о возможном повторе.
+ */
+export const hasSpendingSignMismatch = (
+    transaction: Pick<SpendingTransactionData, 'amount'>,
+    part: Pick<SpendingPart, 'action'>,
+): boolean => {
+    const bank = roundSpendingMoney(toNumber(transaction.amount))
+    if (bank === 0) return false
+    if (part.action === 'expense') return bank > 0
+    return bank < 0
+}
+
+export const transactionHasSignMismatch = (
+    transaction: Pick<SpendingTransactionData, 'amount' | 'decision'>,
+): boolean => (transaction.decision?.parts ?? [])
+    .some(part => hasSpendingSignMismatch(transaction, part))
+
+export const suggestSpendingAction = (
+    amount: number,
+): Extract<SpendingPartAction, 'expense' | 'compensation'> =>
+    roundSpendingMoney(toNumber(amount)) < 0 ? 'expense' : 'compensation'
+
+export type SpendingSummaryPart = {
+    transactionId: string
+    transactionTitle: string
+    transactionDate: string
+    bankAmount: number
+    kind: SpendingTransactionData['kind']
+    part: SpendingPart
+    signMismatch: boolean
+}
+
+export type SpendingSummaryUnreviewedItem = {
+    transactionId: string
+    transactionTitle: string
+    transactionDate: string
+    bankAmount: number
+    unreviewedAmount: number
+    kind: SpendingTransactionData['kind']
+    partial: boolean
+}
+
+export type SpendingSummaryBucket = {
+    expenses: number
+    compensations: number
+    net: number
+    parts: SpendingSummaryPart[]
+}
+
+export type SpendingSummaryDay = {
+    date: string
+    pockets: Record<string, SpendingSummaryBucket>
+    withoutPocket: SpendingSummaryBucket
+    income: number
+    incomeParts: SpendingSummaryPart[]
+    unreviewedDebits: number
+    unreviewedCredits: number
+    unreviewedItems: SpendingSummaryUnreviewedItem[]
+}
+
+export type SpendingSummaryTotals = {
+    expenses: number
+    compensations: number
+    net: number
+    income: number
+    unreviewedDebits: number
+    unreviewedCredits: number
+    unreviewedCount: number
+}
+
+export type SpendingSummary = {
+    pocketIds: string[]
+    pockets: Array<{
+        id: string
+        name: string
+        archived?: boolean
+        bucket: SpendingSummaryBucket
+    }>
+    withoutPocket: SpendingSummaryBucket
+    income: number
+    incomeParts: SpendingSummaryPart[]
+    unreviewedDebits: number
+    unreviewedCredits: number
+    unreviewedCount: number
+    unreviewedItems: SpendingSummaryUnreviewedItem[]
+    days: SpendingSummaryDay[]
+    totals: SpendingSummaryTotals
+}
+
+export const emptySpendingBucket = (): SpendingSummaryBucket => ({
+    expenses: 0,
+    compensations: 0,
+    net: 0,
+    parts: [],
+})
+
+const applyPartToBucket = (bucket: SpendingSummaryBucket, part: SpendingPart): void => {
+    const amount = roundSpendingMoney(Math.max(0, toNumber(part.amount)))
+    if (!amount) return
+    if (part.action === 'expense') bucket.expenses = roundSpendingMoney(bucket.expenses + amount)
+    else if (part.action === 'compensation') bucket.compensations = roundSpendingMoney(bucket.compensations + amount)
+    else return
+    bucket.net = roundSpendingMoney(bucket.expenses - bucket.compensations)
+}
+
+const inRange = (date: string, from?: string, to?: string): boolean => {
+    if (from && date < from) return false
+    if (to && date > to) return false
+    return true
+}
+
+export type SpendingSummaryOptions = {
+    from?: string
+    to?: string
+    /**
+     * Карманы, которые попадут в сводку, в нужном порядке.
+     * Без списка берутся все активные карманы.
+     */
+    pocketIds?: string[]
+}
+
+const createSummaryDay = (date: string, pocketIds: string[]): SpendingSummaryDay => ({
+    date,
+    pockets: Object.fromEntries(pocketIds.map(id => [id, emptySpendingBucket()])),
+    withoutPocket: emptySpendingBucket(),
+    income: 0,
+    incomeParts: [],
+    unreviewedDebits: 0,
+    unreviewedCredits: 0,
+    unreviewedItems: [],
+})
+
+/**
+ * Сводка по дням зачёта. Расходы и компенсации считаются по частям решения;
+ * родительская операция при делении не учитывается. Обычные поступления и
+ * проценты показываются отдельно и не уменьшают расходы. Неразобранное
+ * считается по исходной дате операции и показывается отдельными суммами
+ * списаний и поступлений.
+ */
+export const calcSpendingSummary = (
+    transactions: SpendingTransactionData[],
+    pockets: SpendingPocket[],
+    options: SpendingSummaryOptions = {},
+): SpendingSummary => {
+    const pocketById = new Map(pockets.map(pocket => [pocket.id, pocket]))
+    const selectedIds = options.pocketIds
+        ? [...new Set(options.pocketIds)].filter(id => pocketById.has(id))
+        : pockets.filter(pocket => pocket.archived !== true).map(pocket => pocket.id)
+    const selectedSet = new Set(selectedIds)
+
+    const daysMap = new Map<string, SpendingSummaryDay>()
+    const getDay = (date: string) => {
+        let day = daysMap.get(date)
+        if (!day) {
+            day = createSummaryDay(date, selectedIds)
+            daysMap.set(date, day)
+        }
+        return day
+    }
+
+    const incomePartsAll: SpendingSummaryPart[] = []
+    let incomeTotal = 0
+    const unreviewedItemsAll: SpendingSummaryUnreviewedItem[] = []
+
+    const sorted = [...transactions].sort((left, right) =>
+        left.date.localeCompare(right.date) || left.id.localeCompare(right.id))
+
+    for (const transaction of sorted) {
+        const decision = transaction.decision ?? { state: 'review' }
+        const parts = decision.parts ?? []
+        for (const part of parts) {
+            const amount = roundSpendingMoney(Math.max(0, toNumber(part.amount)))
+            if (!amount) continue
+            if (!isSpendingIsoDate(part.accrualDate) || !inRange(part.accrualDate, options.from, options.to)) continue
+            const summaryPart: SpendingSummaryPart = {
+                transactionId: transaction.id,
+                transactionTitle: transaction.title,
+                transactionDate: transaction.date,
+                bankAmount: roundSpendingMoney(toNumber(transaction.amount)),
+                kind: transaction.kind,
+                part,
+                signMismatch: hasSpendingSignMismatch(transaction, part),
+            }
+            if (part.action === 'income') {
+                const day = getDay(part.accrualDate)
+                day.income = roundSpendingMoney(day.income + amount)
+                day.incomeParts.push(summaryPart)
+                incomeTotal = roundSpendingMoney(incomeTotal + amount)
+                incomePartsAll.push(summaryPart)
+                continue
+            }
+            const pocketKey = part.pocketId ?? ''
+            if (pocketKey && !selectedSet.has(pocketKey)) continue
+            const day = getDay(part.accrualDate)
+            const bucket = pocketKey ? day.pockets[pocketKey]! : day.withoutPocket
+            applyPartToBucket(bucket, part)
+            bucket.parts.push(summaryPart)
+        }
+
+        const unreviewed = unreviewedAmount(transaction)
+        if (unreviewed > 0 && inRange(transaction.date, options.from, options.to)) {
+            const day = getDay(transaction.date)
+            const bank = roundSpendingMoney(toNumber(transaction.amount))
+            if (bank < 0) day.unreviewedDebits = roundSpendingMoney(day.unreviewedDebits + unreviewed)
+            else if (bank > 0) day.unreviewedCredits = roundSpendingMoney(day.unreviewedCredits + unreviewed)
+            const item: SpendingSummaryUnreviewedItem = {
+                transactionId: transaction.id,
+                transactionTitle: transaction.title,
+                transactionDate: transaction.date,
+                bankAmount: bank,
+                unreviewedAmount: unreviewed,
+                kind: transaction.kind,
+                partial: decision.state === 'partial',
+            }
+            day.unreviewedItems.push(item)
+            unreviewedItemsAll.push(item)
+        }
+    }
+
+    const days = [...daysMap.values()].sort((left, right) => right.date.localeCompare(left.date))
+    const pocketBuckets = new Map<string, SpendingSummaryBucket>()
+    for (const id of selectedIds) pocketBuckets.set(id, emptySpendingBucket())
+    const withoutPocket = emptySpendingBucket()
+    const incomeParts: SpendingSummaryPart[] = []
+
+    let expenses = 0
+    let compensations = 0
+    let income = 0
+    let unreviewedDebits = 0
+    let unreviewedCredits = 0
+
+    for (const day of days) {
+        for (const id of selectedIds) {
+            const target = pocketBuckets.get(id)!
+            const source = day.pockets[id] ?? emptySpendingBucket()
+            target.expenses = roundSpendingMoney(target.expenses + source.expenses)
+            target.compensations = roundSpendingMoney(target.compensations + source.compensations)
+            target.net = roundSpendingMoney(target.expenses - target.compensations)
+            target.parts.push(...source.parts)
+            expenses = roundSpendingMoney(expenses + source.expenses)
+            compensations = roundSpendingMoney(compensations + source.compensations)
+        }
+        withoutPocket.expenses = roundSpendingMoney(withoutPocket.expenses + day.withoutPocket.expenses)
+        withoutPocket.compensations = roundSpendingMoney(withoutPocket.compensations + day.withoutPocket.compensations)
+        withoutPocket.net = roundSpendingMoney(withoutPocket.expenses - withoutPocket.compensations)
+        withoutPocket.parts.push(...day.withoutPocket.parts)
+        expenses = roundSpendingMoney(expenses + day.withoutPocket.expenses)
+        compensations = roundSpendingMoney(compensations + day.withoutPocket.compensations)
+        income = roundSpendingMoney(income + day.income)
+        incomeParts.push(...day.incomeParts)
+        unreviewedDebits = roundSpendingMoney(unreviewedDebits + day.unreviewedDebits)
+        unreviewedCredits = roundSpendingMoney(unreviewedCredits + day.unreviewedCredits)
+    }
+
+    const pocketEntries = selectedIds
+        .map(id => {
+            const pocket = pocketById.get(id)!
+            return {
+                id,
+                name: pocket.name,
+                ...(pocket.archived ? { archived: true } : {}),
+                bucket: pocketBuckets.get(id)!,
+            }
+        })
+
+    return {
+        pocketIds: selectedIds,
+        pockets: pocketEntries,
+        withoutPocket,
+        income,
+        incomeParts,
+        unreviewedDebits,
+        unreviewedCredits,
+        unreviewedCount: unreviewedItemsAll.length,
+        unreviewedItems: unreviewedItemsAll,
+        days,
+        totals: {
+            expenses,
+            compensations,
+            net: roundSpendingMoney(expenses - compensations),
+            income,
+            unreviewedDebits,
+            unreviewedCredits,
+            unreviewedCount: unreviewedItemsAll.length,
+        },
+    }
+}
+
+export type SpendingJournalOptions = {
+    from?: string
+    to?: string
+    onlyReview?: boolean
+    hideTechnical?: boolean
+}
+
+/** Список журнала: фильтр по исходной дате банковской операции, новые сверху. */
+export const listSpendingJournal = (
+    transactions: SpendingTransactionData[],
+    options: SpendingJournalOptions = {},
+): SpendingTransactionData[] => [...transactions]
+    .filter(transaction => {
+        if (!inRange(transaction.date, options.from, options.to)) return false
+        if (options.onlyReview && !isUnreviewedTransaction(transaction)) return false
+        if (options.hideTechnical && isTechnicalTransaction(transaction)) return false
+        return true
+    })
+    .sort((left, right) => right.date.localeCompare(left.date) || left.id.localeCompare(right.id))
+
+export const countUnreviewedTransactions = (
+    transactions: SpendingTransactionData[],
+): number => transactions.filter(isUnreviewedTransaction).length
