@@ -23,6 +23,7 @@ from app.security import (
     verify_password,
 )
 from app.settings import settings
+from app.versions import write_doc_with_version
 
 
 SOURCE_INFO = {
@@ -261,6 +262,7 @@ def get_capabilities(principal: Principal, worker: CoreWorker) -> dict:
             "pulse_write": principal.can("pulse:write"),
             "simulations": True,
             "deletion": False,
+            "admin_backup": principal.is_admin_session,
         },
     }
 
@@ -696,8 +698,17 @@ def update_placement(
     if dry_run:
         return response
     write_doc = {**_without_legacy(settings_doc), "_id": "budget_settings", "_rev": expected_rev}
-    result = couch.put_doc(principal.db_name, write_doc, expected_rev=expected_rev)
+    result, version_id = write_doc_with_version(
+        conn, couch, principal,
+        doc_id="budget_settings",
+        operation="savings.placement.update",
+        target=f"budget_settings/placement/{placement_id}",
+        before_doc=bundle["settings"],
+        after_doc=write_doc,
+        expected_rev=expected_rev,
+    )
     response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
     _audit(conn, principal, "savings.placement.update", f"budget_settings/placement/{placement_id}", {
         "before": before_placement, "after": placement, "new_rev": result["rev"],
     })
@@ -760,8 +771,17 @@ def set_holding(
     if dry_run:
         return response
     write_doc = {**_without_legacy(settings_doc), "_id": "budget_settings", "_rev": expected_rev}
-    result = couch.put_doc(principal.db_name, write_doc, expected_rev=expected_rev)
+    result, version_id = write_doc_with_version(
+        conn, couch, principal,
+        doc_id="budget_settings",
+        operation="savings.holding.set",
+        target=f"budget_settings/holding/{holding_id}",
+        before_doc=bundle["settings"],
+        after_doc=write_doc,
+        expected_rev=expected_rev,
+    )
     response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
     _audit(conn, principal, "savings.holding.set", f"budget_settings/holding/{holding_id}", {
         "before": before, "after": existing, "new_rev": result["rev"],
     })
@@ -819,8 +839,17 @@ def adjust_savings(
     if dry_run:
         return response
     write_doc = {**proposed, "_id": period_id, "_rev": expected_rev}
-    result = couch.put_doc(principal.db_name, write_doc, expected_rev=expected_rev)
+    result, version_id = write_doc_with_version(
+        conn, couch, principal,
+        doc_id=period_id,
+        operation="savings.adjustment.set",
+        target=f"{period_id}/savingsDelta/{account_id}",
+        before_doc=period,
+        after_doc=write_doc,
+        expected_rev=expected_rev,
+    )
     response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
     _audit(conn, principal, "savings.adjustment.set", f"{period_id}/savingsDelta/{account_id}", {
         "before": (before_period.get("savingsDeltas") or {}).get(account_id, 0),
         "after": amount,
@@ -920,7 +949,15 @@ def create_budget_period(
         "template": bundle["template"],
         "today": today_iso(),
     })
-    result = couch.create_doc(principal.db_name, doc)
+    result, version_id = write_doc_with_version(
+        conn, couch, principal,
+        doc_id=period_id,
+        operation="budget.period.create",
+        target=period_id,
+        before_doc=None,
+        after_doc=doc,
+        create=True,
+    )
     _audit(conn, principal, "budget.period.create", period_id, {
         "label": label, "date": parsed_date.isoformat(), "from_period_id": from_period_id, "new_rev": result["rev"],
     })
@@ -929,6 +966,7 @@ def create_budget_period(
         "created": True,
         "document_id": period_id,
         "new_rev": result["rev"],
+        "version_id": version_id,
         "read_at": now_iso(),
         "source": SOURCE_INFO,
         **view,
@@ -1000,8 +1038,17 @@ def set_allocations(
         return response
     proposed["updated_at"] = now_iso()
     write_doc = {**proposed, "_id": period_id, "_rev": expected_rev}
-    result = couch.put_doc(principal.db_name, write_doc, expected_rev=expected_rev)
+    result, version_id = write_doc_with_version(
+        conn, couch, principal,
+        doc_id=period_id,
+        operation="budget.allocations.set",
+        target=f"{period_id}/income/{income_id}",
+        before_doc=period,
+        after_doc=write_doc,
+        expected_rev=expected_rev,
+    )
     response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
     _audit(conn, principal, "budget.allocations.set", f"{period_id}/income/{income_id}", {
         "mode": mode, "allocations": normalized, "new_rev": result["rev"],
     })
@@ -1072,7 +1119,15 @@ def set_daily_expense(
             "document_id": pulse_id,
             **after_facts,
         }
-        result = couch.create_doc(principal.db_name, new_doc)
+        result, version_id = write_doc_with_version(
+            conn, couch, principal,
+            doc_id=new_doc["_id"],
+            operation="pulse.daily_fact.set",
+            target=f"{pulse_id}/day/{iso_date}",
+            before_doc=None,
+            after_doc=new_doc,
+            create=True,
+        )
     else:
         new_doc = {
             "_id": facts_doc["_id"],
@@ -1081,9 +1136,18 @@ def set_daily_expense(
             "document_id": pulse_id,
             **after_facts,
         }
-        result = couch.put_doc(principal.db_name, new_doc, expected_rev=expected_rev)
+        result, version_id = write_doc_with_version(
+            conn, couch, principal,
+            doc_id=new_doc["_id"],
+            operation="pulse.daily_fact.set",
+            target=f"{pulse_id}/day/{iso_date}",
+            before_doc=facts_doc,
+            after_doc=new_doc,
+            expected_rev=expected_rev,
+        )
     response["document_id"] = new_doc["_id"]
     response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
     _audit(conn, principal, "pulse.daily_fact.set", f"{pulse_id}/day/{iso_date}", {
         "before": before_facts.get(friendly), "after": amount, "new_rev": result["rev"],
     })

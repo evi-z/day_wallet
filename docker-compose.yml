@@ -38,6 +38,31 @@ services:
       - dw-couchdb
     volumes:
       - ./data/backend:/app/data
+      - ./data/backups:/app/backups
+    networks:
+      - main
+
+  dw-worker:
+    container_name: dw-worker
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: always
+    env_file:
+      - .env
+    environment:
+      - MAIN_BACKEND_CONTAINER=1
+      - BACKEND_DATA_DIR=/app/data
+      - COUCHDB_HOST=${COUCHDB_DOCKER_HOST:-dw-couchdb}
+      - BACKEND_PUBLIC_URL=${BACKEND_PUBLIC_URL:-http://localhost:8122}
+    depends_on:
+      - dw-couchdb
+    volumes:
+      - ./data/backend:/app/data
+      - ./data/backups:/app/backups
+    command: ["/app/backend/.venv/bin/python", "-m", "app.worker"]
+    stop_signal: SIGINT
+    stop_grace_period: 30s
     networks:
       - main
 

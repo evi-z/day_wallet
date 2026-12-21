@@ -39,6 +39,9 @@ class Settings:
     superuser_username: str
     superuser_password: str
     oauth_redirect_uri: str = ""
+    huey_db_path: Path = Path("/tmp/day-wallet-huey.sqlite3")
+    backup_heartbeat_timeout_seconds: int = 120
+    backup_job_lease_seconds: int = 1800
 
     @property
     def couchdb_url(self) -> str:
@@ -75,6 +78,9 @@ def load_settings() -> Settings:
         superuser_username=os.getenv("BACKEND_SUPERUSER_USERNAME", ""),
         oauth_redirect_uri=os.getenv("BACKEND_OAUTH_REDIRECT_URI", "").strip(),
         superuser_password=os.getenv("BACKEND_SUPERUSER_PASSWORD", ""),
+        huey_db_path=Path(os.getenv("BACKEND_HUEY_DB_PATH", str(data_dir / "huey.sqlite3"))),
+        backup_heartbeat_timeout_seconds=int(os.getenv("BACKEND_BACKUP_HEARTBEAT_TIMEOUT", "120")),
+        backup_job_lease_seconds=int(os.getenv("BACKEND_BACKUP_JOB_LEASE_SECONDS", "1800")),
     )
 
 

@@ -112,6 +112,11 @@ class Principal:
             return list(ALL_SCOPES)
         return [scope for scope in ALL_SCOPES if scope in self.scopes]
 
+    @property
+    def is_admin_session(self) -> bool:
+        """Administrative operations require an active browser session, not a token/OAuth."""
+        return self.is_active and self.is_superuser and self.actor_type == "session"
+
 
 def couchdb_db_name(username: str) -> str:
     return "userdb-" + username.encode("utf-8").hex()

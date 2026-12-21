@@ -116,6 +116,112 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_audit_user_created ON audit_log(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_integration_tokens_user ON integration_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS document_versions (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    doc_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    actor_type TEXT NOT NULL,
+    actor_id TEXT,
+    actor_label TEXT,
+    before_doc_json TEXT,
+    before_rev TEXT,
+    after_doc_json TEXT,
+    after_rev TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    error TEXT,
+    idempotency_key TEXT,
+    created_at TEXT NOT NULL,
+    committed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_versions_user_created ON document_versions(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(user_id, doc_id);
+
+CREATE TABLE IF NOT EXISTS restore_operations (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    source_checksum TEXT,
+    status TEXT NOT NULL,
+    progress_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS backup_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    schedule_interval_hours INTEGER NOT NULL DEFAULT 1,
+    retention_hourly INTEGER NOT NULL DEFAULT 24,
+    retention_daily INTEGER NOT NULL DEFAULT 7,
+    retention_weekly INTEGER NOT NULL DEFAULT 4,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS backup_destinations (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    secret_encrypted TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS backup_jobs (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER,
+    destination_id TEXT,
+    kind TEXT NOT NULL DEFAULT 'user_snapshot',
+    interval_key TEXT,
+    status TEXT NOT NULL DEFAULT 'queued',
+    attempt INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    scheduled_for TEXT NOT NULL,
+    next_attempt_at TEXT,
+    started_at TEXT,
+    finished_at TEXT,
+    worker_token TEXT,
+    enqueued_at TEXT,
+    last_error TEXT,
+    last_error_class TEXT,
+    archive_name TEXT,
+    checksum TEXT,
+    size INTEGER,
+    verified INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, destination_id, interval_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_backup_jobs_status ON backup_jobs(status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_backup_jobs_user ON backup_jobs(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS backup_artifacts (
+    id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    destination_id TEXT NOT NULL,
+    remote_name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    verified_at TEXT NOT NULL,
+    deleted_at TEXT,
+    delete_error TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_backup_artifacts_owner ON backup_artifacts(user_id, destination_id, created_at);
+
+CREATE TABLE IF NOT EXISTS worker_heartbeats (
+    name TEXT PRIMARY KEY,
+    last_seen_at TEXT NOT NULL,
+    details_json TEXT NOT NULL DEFAULT '{}'
+);
 """
 
 

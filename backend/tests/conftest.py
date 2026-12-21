@@ -34,7 +34,7 @@ class FakeCouch:
     def wait_for_user_db(self, username, password):
         assert self.users[username]["password"] == password
 
-    def get_all_docs(self, db_name: str):
+    def get_all_docs(self, db_name: str, **kwargs):
         return [copy.deepcopy(doc) for doc in self.dbs.get(db_name, {}).values() if not doc.get("_deleted")]
 
     def get_doc(self, db_name: str, doc_id: str):
@@ -68,6 +68,43 @@ class FakeCouch:
             stored = copy.deepcopy(doc)
             stored["_rev"] = self._next_rev(stored.get("_rev"))
             self.dbs.setdefault(db_name, {})[stored["_id"]] = stored
+
+    def list_databases(self):
+        names = set(self.dbs.keys())
+        if self.users:
+            names.add("_users")
+        return sorted(names)
+
+    def dump_database(self, db_name: str):
+        if db_name == "_users":
+            return [
+                {"_id": f"org.couchdb.user:{user['name']}", "type": "user", "name": user["name"],
+                 "password": user.get("password"), "roles": user.get("roles", ["user"])}
+                for user in self.users.values()
+            ]
+        return [copy.deepcopy(doc) for doc in self.dbs.get(db_name, {}).values()]
+
+    def ensure_database(self, db_name: str):
+        if db_name == "_users":
+            return
+        self.dbs.setdefault(db_name, {})
+
+    def restore_database(self, db_name: str, docs: list[dict]):
+        if db_name == "_users":
+            for doc in docs:
+                name = doc.get("name") or doc.get("_id", "").split(":", 1)[-1]
+                if name:
+                    self.users[name] = {
+                        "name": name, "password": doc.get("password"),
+                        "roles": doc.get("roles", ["user"]), "type": "user",
+                    }
+            return len(docs)
+        db = self.dbs.setdefault(db_name, {})
+        for doc in docs:
+            stored = copy.deepcopy(doc)
+            stored.setdefault("_rev", self._next_rev(None))
+            db[stored["_id"]] = stored
+        return len(docs)
 
 
 @pytest.fixture

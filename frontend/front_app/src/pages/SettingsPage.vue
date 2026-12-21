@@ -51,22 +51,43 @@
             </q-card>
         </div>
 
+        <template v-if="!isLocal">
+            <DataProtectionCard />
+            <ChangeHistoryCard />
+            <AdminBackupCard v-if="isAdmin" />
+        </template>
+
         <IntegrationsCard v-if="!isLocal" />
     </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import app from 'src/services/app';
 import { APP_MODE, SYNC_STATUS } from 'src/services/app/models';
 import { exportUserData, importUserData } from 'src/services/data_transfer';
+import api from 'src/api';
 import IntegrationsCard from 'src/components/Settings/IntegrationsCard.vue';
+import DataProtectionCard from 'src/components/Settings/DataProtectionCard.vue';
+import ChangeHistoryCard from 'src/components/Settings/ChangeHistoryCard.vue';
+import AdminBackupCard from 'src/components/Settings/AdminBackupCard.vue';
 
 const $q = useQuasar();
 const fileInput = ref<HTMLInputElement | null>(null);
+const isAdmin = ref(false);
 
 const isLocal = computed(() => app.state.mode === APP_MODE.local);
+
+onMounted(async () => {
+    if (isLocal.value) return;
+    try {
+        const result = await api.backup.fetchCapabilities();
+        isAdmin.value = Boolean(result.capabilities?.admin_backup);
+    } catch (error) {
+        console.error('Не удалось получить возможности:', error);
+    }
+});
 
 const syncIcon = computed(() => {
     if (isLocal.value) return 'sym_o_offline_bolt';

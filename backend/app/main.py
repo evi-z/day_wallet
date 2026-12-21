@@ -22,6 +22,7 @@ from app.errors import ApiError, AuthError
 from app.migrate import ensure_superuser, migrate_django
 from app.security import find_user_by_token, parse_authorization
 from app.settings import settings
+from app.versions import reconcile_pending_versions
 
 
 def _error_response(status_code: int, code: str, message: str, details: dict | None = None, headers: dict | None = None) -> JSONResponse:
@@ -40,6 +41,7 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
             migrate_django(conn)
             if init_superuser:
                 ensure_superuser(conn, app.state.couch)
+            reconcile_pending_versions(conn, app.state.couch)
         if hasattr(app.state.worker, "start"):
             app.state.worker.start()
         try:

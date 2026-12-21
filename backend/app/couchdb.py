@@ -64,8 +64,13 @@ class CouchDBClient:
         raise CouchDBError("База пользователя ещё недоступна. Повторите вход позже.", status_code=503)
 
     # User data DB
-    def get_all_docs(self, db_name: str) -> list[dict]:
-        response = self._request("GET", f"/{db_name}/_all_docs", params={"include_docs": "true"})
+    def get_all_docs(self, db_name: str, *, include_conflicts: bool = False, attachments: bool = False) -> list[dict]:
+        params = {"include_docs": "true"}
+        if include_conflicts:
+            params["conflicts"] = "true"
+        if attachments:
+            params["attachments"] = "true"
+        response = self._request("GET", f"/{db_name}/_all_docs", params=params)
         if response.status_code == 404:
             return []
         if response.status_code != 200:
@@ -77,6 +82,61 @@ class CouchDBClient:
                 continue
             docs.append(doc)
         return docs
+
+    def get_doc_revision(self, db_name: str, doc_id: str, rev: str) -> dict | None:
+        response = self._request("GET", f"/{db_name}/{quote(doc_id, safe='')}", params={"rev": rev})
+        if response.status_code == 404:
+            return None
+        if response.status_code != 200:
+            raise CouchDBError(f"Ошибка чтения ревизии CouchDB: HTTP {response.status_code}")
+        return response.json()
+
+    # Logical dump/restore for whole-instance backup
+    def list_databases(self) -> list[str]:
+        response = self._request("GET", "/_all_dbs")
+        if response.status_code != 200:
+            raise CouchDBError(f"Ошибка чтения списка баз CouchDB: HTTP {response.status_code}")
+        return sorted(response.json())
+
+    def dump_database(self, db_name: str) -> list[dict]:
+        response = self._request(
+            "GET", f"/{quote(db_name, safe='')}/_all_docs",
+            params={"include_docs": "true", "attachments": "true"},
+        )
+        if response.status_code == 404:
+            return []
+        if response.status_code != 200:
+            raise CouchDBError(f"Ошибка выгрузки базы CouchDB {db_name}: HTTP {response.status_code}")
+        docs: list[dict] = []
+        for row in response.json().get("rows", []):
+            doc = row.get("doc")
+            if doc is None:
+                continue
+            docs.append(doc)
+        return docs
+
+    def ensure_database(self, db_name: str) -> None:
+        response = self._request("PUT", f"/{quote(db_name, safe='')}")
+        if response.status_code not in (201, 202, 412):
+            raise CouchDBError(f"Не удалось создать базу CouchDB {db_name}: HTTP {response.status_code}")
+
+    def restore_database(self, db_name: str, docs: list[dict]) -> int:
+        self.ensure_database(db_name)
+        if not docs:
+            return 0
+        response = self._request(
+            "POST", f"/{quote(db_name, safe='')}/_bulk_docs",
+            json={"docs": docs, "new_edits": False},
+        )
+        if response.status_code not in (200, 201):
+            raise CouchDBError(f"Ошибка восстановления базы CouchDB {db_name}: HTTP {response.status_code}")
+        results = response.json()
+        failed = [item for item in results if isinstance(item, dict) and item.get("error")]
+        if failed:
+            raise CouchDBError(
+                f"Не удалось восстановить часть документов CouchDB {db_name}: {failed[0].get('error')}",
+            )
+        return len(docs)
 
     def get_doc(self, db_name: str, doc_id: str) -> dict | None:
         response = self._request("GET", f"/{db_name}/{quote(doc_id, safe='')}")

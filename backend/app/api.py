@@ -4,7 +4,11 @@ import json
 import sqlite3
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 
+from app import backup as backup_service
+from app import versions as versions_service
+from app import snapshots as snapshots_service
 from app.couchdb import CouchDBClient
 from app.core_worker import CoreWorker
 from app.dependencies import get_conn, get_couch, get_principal, get_worker
@@ -410,6 +414,196 @@ def audit_list(
             item["details"] = {}
         items.append(item)
     return {"items": items}
+
+
+# --- Change history and safe rollback (browser session only) ---
+
+@router.get("/versions")
+def versions_list(
+    limit: int = Query(default=50, ge=1, le=200),
+    doc_id: str | None = Query(default=None),
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_session(principal)
+    return versions_service.list_versions(conn, principal, limit=limit, doc_id=doc_id)
+
+
+@router.post("/versions/{version_id}/rollback")
+def version_rollback(
+    version_id: str, request: Request, payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+    couch: CouchDBClient = Depends(get_couch),
+):
+    _require_session(principal)
+    key = _idempotency_key(request, payload)
+    expected_rev = payload.get("expected_rev")
+    dry_run = bool(payload.get("dry_run", False))
+
+    def action():
+        if dry_run:
+            preview = versions_service.preview_rollback(conn, couch, principal, version_id)
+            return {**preview, "new_rev": None, "preview": True}
+        return versions_service.apply_rollback(
+            conn, couch, principal, version_id,
+            expected_rev=expected_rev,
+            dry_run=False,
+            idempotency_key=key,
+        )
+
+    if dry_run:
+        return action()
+    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action, scope="budget:write")
+
+
+# --- User data protection: snapshots, restore and status ---
+
+@router.get("/backup/status")
+def backup_user_status(
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_session(principal)
+    return backup_service.get_user_backup_status(conn, principal)
+
+
+@router.get("/backup/artifacts")
+def backup_user_artifacts(
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_session(principal)
+    return backup_service.list_user_artifacts(conn, principal)
+
+
+@router.get("/backup/snapshot/export")
+def backup_snapshot_export(
+    principal: Principal = Depends(get_principal),
+    couch: CouchDBClient = Depends(get_couch),
+):
+    _require_session(principal)
+    snapshot = snapshots_service.build_user_snapshot(couch, principal)
+    return JSONResponse(
+        snapshot,
+        headers={"Content-Disposition": 'attachment; filename="day_wallet_snapshot.json"'},
+    )
+
+
+@router.post("/backup/snapshot/preview")
+def backup_snapshot_preview(
+    payload: dict,
+    principal: Principal = Depends(get_principal),
+    couch: CouchDBClient = Depends(get_couch),
+):
+    _require_session(principal)
+    snapshot_data = payload.get("snapshot") if isinstance(payload, dict) and "snapshot" in payload else payload
+    snapshot = snapshots_service.validate_snapshot(snapshot_data)
+    return snapshots_service.preview_snapshot_restore(couch, principal, snapshot)
+
+
+@router.post("/backup/snapshot/restore")
+def backup_snapshot_restore(
+    payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+    couch: CouchDBClient = Depends(get_couch),
+):
+    _require_session(principal)
+    if not isinstance(payload, dict) or "snapshot" not in payload:
+        from app.errors import ValidationError
+        raise ValidationError("Передайте snapshot в теле запроса")
+    snapshot = snapshots_service.validate_snapshot(payload["snapshot"])
+    return snapshots_service.apply_snapshot_restore(
+        conn, couch, principal, snapshot,
+        expected_revisions=payload.get("expected_revisions") or {},
+        document_ids=payload.get("document_ids"),
+        dry_run=bool(payload.get("dry_run", False)),
+    )
+
+
+# --- Administrator backup management (active browser session with admin role) ---
+
+def _require_admin(principal: Principal) -> None:
+    backup_service.require_admin(principal)
+
+
+@router.get("/admin/backup/status")
+def admin_backup_status(
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.get_admin_backup_status(conn)
+
+
+@router.put("/admin/backup/settings")
+def admin_backup_settings_update(
+    payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.update_backup_settings(conn, principal, payload)
+
+
+@router.get("/admin/backup/destinations")
+def admin_backup_destinations(
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return {"items": backup_service.list_destinations(conn)}
+
+
+@router.post("/admin/backup/destinations")
+def admin_backup_destination_create(
+    payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.create_destination(conn, principal, payload)
+
+
+@router.patch("/admin/backup/destinations/{destination_id}")
+def admin_backup_destination_update(
+    destination_id: str, payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.update_destination(conn, principal, destination_id, payload)
+
+
+@router.delete("/admin/backup/destinations/{destination_id}")
+def admin_backup_destination_delete(
+    destination_id: str,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.delete_destination(conn, principal, destination_id)
+
+
+@router.post("/admin/backup/destinations/{destination_id}/test")
+def admin_backup_destination_test(
+    destination_id: str,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.test_destination(conn, principal, destination_id)
+
+
+@router.post("/admin/backup/run")
+def admin_backup_run(
+    payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    _require_admin(principal)
+    return backup_service.enqueue_manual_backup(conn, principal, user_id=payload.get("user_id"))
 
 
 @router.get("/health")
