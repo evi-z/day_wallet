@@ -237,7 +237,7 @@ def _issue_token_pair(conn,*, user_id: int, client_id: str, scopes: list[str], p
     refresh_expires_at = _expires_in(30 * 24 * 3600)
     if previous_token_id:
         conn.execute(
-            "UPDATE integration_tokens SET token_hash = ?, token_prefix = ?, refresh_hash = ?, expires_at = ?, refresh_expires_at = ?, revoked_at = NULL, last_used_at = NULL WHERE id = ?",
+            "UPDATE integration_tokens SET token_hash = ?, token_prefix = ?, refresh_hash = ?, expires_at = ?, refresh_expires_at = ?, last_used_at = NULL WHERE id = ? AND revoked_at IS NULL",
             (hash_token(access_raw), access_raw[:10], hash_token(refresh_raw), expires_at, refresh_expires_at, previous_token_id),
         )
     else:
@@ -258,6 +258,13 @@ def _issue_token_pair(conn,*, user_id: int, client_id: str, scopes: list[str], p
 
 
 def exchange_token(conn, form: dict) -> dict:
+    # Consume an authorization code or rotate a refresh token exactly once.
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        return _exchange_token(conn, form)
+
+
+def _exchange_token(conn, form: dict) -> dict:
     grant_type = str(form.get("grant_type") or "")
     client_id = str(form.get("client_id") or "")
     client = _client(conn, client_id)

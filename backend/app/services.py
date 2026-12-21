@@ -149,27 +149,34 @@ def run_idempotent(
     path: str,
     request_obj: Any,
     fn: Callable[[], dict],
+    *, scope: str,
 ) -> dict:
+    principal.require(scope)
+    if not isinstance(request_obj.get("dry_run", False), bool):
+        raise ValidationError("dry_run должен быть логическим значением")
     if not key:
         return fn()
-    digest = _request_hash(request_obj)
-    row = conn.execute(
-        "SELECT * FROM idempotency_keys WHERE user_id = ? AND key = ? AND method = ? AND path = ?",
-        (principal.user_id, key, method, path),
-    ).fetchone()
-    if row:
-        if row["request_hash"] != digest:
-            raise ConflictError(
-                "Ключ идемпотентности уже использован с другим телом запроса",
-                {"idempotency_key": key},
-            )
-        return json.loads(row["response_json"])
-    result = fn()
-    conn.execute(
-        "INSERT OR IGNORE INTO idempotency_keys(user_id, key, method, path, request_hash, status_code, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (principal.user_id, key, method, path, digest, 200, json.dumps(result, ensure_ascii=False), now_iso()),
-    )
-    return result
+    # Serialize keyed writes even across separate API connections.
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        digest = _request_hash(request_obj)
+        row = conn.execute(
+            "SELECT * FROM idempotency_keys WHERE user_id = ? AND key = ? AND method = ? AND path = ?",
+            (principal.user_id, key, method, path),
+        ).fetchone()
+        if row:
+            if row["request_hash"] != digest:
+                raise ConflictError(
+                    "Ключ идемпотентности уже использован с другим телом запроса",
+                    {"idempotency_key": key},
+                )
+            return json.loads(row["response_json"])
+        result = fn()
+        conn.execute(
+            "INSERT INTO idempotency_keys(user_id, key, method, path, request_hash, status_code, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (principal.user_id, key, method, path, digest, 200, json.dumps(result, ensure_ascii=False), now_iso()),
+        )
+        return result
 
 
 # --- Authentication ---
@@ -220,6 +227,7 @@ def login_user(conn, couch: CouchDBClient, *, email: str, password: str) -> tupl
     # Keep old behaviour: CouchDB user must exist; account/database binding is explicit.
     if couch.get_couchdb_user(row["username"]) is None:
         raise ApiError(503, "couchdb_user_missing", "Пользователь CouchDB не найден; обратитесь к администратору")
+    couch.wait_for_user_db(row["username"], row["db_password"])
     raw_token = secrets.token_hex(20)
     conn.execute(
         "INSERT INTO auth_tokens(token_hash, user_id, created_at) VALUES (?, ?, ?)",
@@ -280,9 +288,13 @@ def get_savings(conn, couch: CouchDBClient, worker: CoreWorker, principal: Princ
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
     docs = couch.get_all_docs(principal.db_name)
     bundle = _budget_docs(docs)
+    settings_doc = bundle["settings"]
+    if today != today_iso():
+        # Holdings and rates are a current snapshot, never a historical ledger.
+        settings_doc = {**settings_doc, "savingsBook": {"placements": [], "holdings": []}, "savingsPlacements": []}
     result = worker.call("savings.overview", {
         "periods": bundle["periods"],
-        "settings": bundle["settings"],
+        "settings": settings_doc,
         "today": today,
     })
     return _savings_envelope(result, bundle)
@@ -601,7 +613,6 @@ def _normalized_settings_for_write(settings_doc: dict) -> dict:
     return {
         **copy.deepcopy(settings_doc),
         "savingsBook": copy.deepcopy(book),
-        **{k: v for k, v in {"savingsPlacements": None}.items() if False},
     }
 
 
@@ -821,9 +832,11 @@ def adjust_savings(
 def create_budget_period(
     conn, couch: CouchDBClient, worker: CoreWorker, principal: Principal,
     *, label: str, date_iso: str, from_period_id: str | None = None,
-    income_name: str = "Зарплата", income_amount: float = 0,
+    income_name: str = "Зарплата", income_amount: float = 0, dry_run: bool = False,
 ) -> dict:
     principal.require("budget:write")
+    if dry_run:
+        raise ValidationError("Создание периода не поддерживает dry_run")
     label = (label or "").strip()
     if not label:
         raise ValidationError("Укажите название периода")
@@ -901,17 +914,17 @@ def create_budget_period(
         "created_at": now,
         "updated_at": now,
     }
-    result = couch.create_doc(principal.db_name, doc)
-    _audit(conn, principal, "budget.period.create", period_id, {
-        "label": label, "date": parsed_date.isoformat(), "from_period_id": from_period_id, "new_rev": result["rev"],
-    })
-    period_doc = {**doc, "_rev": result["rev"]}
     view = worker.call("budget.period", {
-        "period": period_doc,
+        "period": doc,
         "settings": bundle["settings"],
         "template": bundle["template"],
         "today": today_iso(),
     })
+    result = couch.create_doc(principal.db_name, doc)
+    _audit(conn, principal, "budget.period.create", period_id, {
+        "label": label, "date": parsed_date.isoformat(), "from_period_id": from_period_id, "new_rev": result["rev"],
+    })
+    view["period"]["rev"] = result["rev"]
     return {
         "created": True,
         "document_id": period_id,

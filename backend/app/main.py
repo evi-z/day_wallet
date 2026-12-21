@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -38,9 +39,7 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
         with db_session(db_path) as conn:
             migrate_django(conn)
             if init_superuser:
-                ensure_superuser(conn)
-        app.state.couch = couch or CouchDBClient()
-        app.state.worker = worker or default_worker
+                ensure_superuser(conn, app.state.couch)
         if hasattr(app.state.worker, "start"):
             app.state.worker.start()
         try:
@@ -100,7 +99,7 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
             payload = await request.json()
         except Exception as exc:
             raise ApiError(400, "invalid_client_metadata", "Ожидался JSON") from exc
-        return oauth.register_client(conn, payload)
+        return await run_in_threadpool(oauth.register_client, conn, payload)
 
     @app.get("/oauth/authorize")
     def oauth_authorize_get(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
@@ -112,7 +111,7 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
         raw = (await request.body()).decode("utf-8")
         parsed = {key: values[-1] for key, values in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
         try:
-            redirect_url = oauth.approve_authorization(conn, parsed)
+            redirect_url = await run_in_threadpool(oauth.approve_authorization, conn, parsed)
             return RedirectResponse(redirect_url, status_code=302)
         except ApiError as exc:
             return HTMLResponse(oauth.authorization_page_html(conn, parsed, error=exc.message), status_code=exc.status_code)
@@ -126,7 +125,7 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
                 parsed = await request.json()
             except Exception:
                 pass
-        return oauth.exchange_token(conn, parsed)
+        return await run_in_threadpool(oauth.exchange_token, conn, parsed)
 
     # --- MCP Streamable HTTP (stateless JSON-RPC) ---
     def _mcp_principal(request: Request, conn: sqlite3.Connection):
@@ -140,7 +139,7 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
 
     @app.post("/mcp")
     async def mcp_endpoint(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
-        principal = _mcp_principal(request, conn)
+        principal = await run_in_threadpool(_mcp_principal, request, conn)
         if not principal:
             return _error_response(
                 401, "unauthorized", "Требуется токен или OAuth-доступ",
@@ -155,14 +154,15 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
         if isinstance(body, list):
             responses = []
             for item in body:
-                response = mcp.process_message(item, conn, couch, worker, principal)
+                response = await run_in_threadpool(mcp.process_message, item, conn, couch, worker, principal)
                 if response is not None:
                     responses.append(response)
             return JSONResponse(responses) if responses else Response(status_code=202)
-        response = mcp.process_message(body, conn, couch, worker, principal)
+        response = await run_in_threadpool(mcp.process_message, body, conn, couch, worker, principal)
         if response is None:
             return Response(status_code=202)
-        return JSONResponse(response, headers={"MCP-Protocol-Version": body.get("params", {}).get("protocolVersion", mcp.DEFAULT_PROTOCOL_VERSION) if isinstance(body, dict) else mcp.DEFAULT_PROTOCOL_VERSION})
+        version = response.get("result", {}).get("protocolVersion", mcp.DEFAULT_PROTOCOL_VERSION)
+        return JSONResponse(response, headers={"MCP-Protocol-Version": version})
 
     @app.get("/mcp")
     def mcp_get():

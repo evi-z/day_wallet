@@ -1,11 +1,11 @@
 # Этап 1: Сборка приложения
-FROM node:22.17.0 as builder
+FROM node:22.17.0 AS builder
 
 # Устанавливаем pnpm
 RUN npm install -g pnpm@9.15.9
 
 # Устанавливаем рабочую директорию в контейнере
-WORKDIR /app
+WORKDIR /app/frontend/front_app
 
 # Копируем .env файл
 COPY .env ./
@@ -19,7 +19,8 @@ COPY frontend/front_app/.npmrc ./
 RUN pnpm install --frozen-lockfile
 
 # Копируем остальные исходные файлы приложения
-COPY frontend/front_app/ /app/
+COPY frontend/front_app/ ./
+COPY packages/day-wallet-core/ /app/packages/day-wallet-core/
 
 # Собираем приложение для production
 RUN pnpm run build
@@ -39,7 +40,7 @@ COPY frontend/nginx/nginx.conf /etc/nginx/conf.d/default.conf
 RUN rm -rf /usr/share/nginx/html/*
 
 # Копируем собранное приложение
-COPY --from=builder /app/dist/spa /usr/share/nginx/html
+COPY --from=builder /app/frontend/front_app/dist/spa /usr/share/nginx/html
 
 # Запускаем Nginx
 CMD ["nginx", "-g", "daemon off;"]

@@ -50,7 +50,7 @@ curl http://localhost:8122/api/v1/health
 
 ## Локальная разработка
 
-Требуются Node 22+, Python 3.13 + uv, Docker (для CouchDB).
+Требуются Node 22.18+ (ветка 22 LTS), pnpm 9.15.9, Python 3.13 + uv, Docker (для CouchDB).
 
 ```bash
 # CouchDB и backend (пример; данные CouchDB — ваша локальная копия)
@@ -58,7 +58,7 @@ docker compose up -d dw-couchdb
 cd backend && uv sync --all-groups && uv run uvicorn app.main:app --host 127.0.0.1 --port 8010
 
 # frontend (в отдельном терминале)
-cd frontend/front_app && npm install && npm run dev
+cd frontend/front_app && pnpm install --frozen-lockfile && pnpm run dev
 ```
 
 Vite проксирует `/api`, `/mcp`, `/oauth`, `/.well-known` в backend (`BACKEND_DEV_HOSTNAME:BACKEND_DEV_PORT`) и `/db` в CouchDB `127.0.0.1:5984`. Локальный стенд: `http://localhost:9876/`.
@@ -70,7 +70,7 @@ Vite проксирует `/api`, `/mcp`, `/oauth`, `/.well-known` в backend (`
 node --test packages/day-wallet-core/tests/*.test.ts
 
 # Frontend
-cd frontend/front_app && npm test && npm run typecheck && npm run build
+(cd frontend/front_app && pnpm install --frozen-lockfile && pnpm exec quasar prepare && pnpm test && pnpm run typecheck && pnpm run build)
 
 # Backend
 cd backend && uv run pytest -q
@@ -88,7 +88,7 @@ cd backend && uv run python ../scripts/seed_demo.py --email demo@example.com --p
 
 ## Обновление со старой версии (Django/DRF)
 
-Перед обновлением сделайте резервную копию `data/`, `.env` и docker-compose. Новая версия при старте выполняет `python -m app.migrate`: пользователи, PBKDF2-хеши паролей, привязка к CouchDB и старые DRF-токены переносятся в новую схему SQLite без изменения старых таблиц. Это позволяет откатиться на предыдущий образ. Старые маршруты `/api/v1/auth/register/`, `/auth/login/`, `/auth/user-info/` сохранены для совместимости; Cookie/сессии Django не используются.
+Перед обновлением сделайте резервную копию `data/`, `.env` и docker-compose. Проверьте разные логины администраторов приложения и CouchDB по [инструкции обновления](docs/OPERATIONS.md). При старте FastAPI однократно запускает миграцию: пользователи, PBKDF2-хеши паролей, привязка к CouchDB и старые DRF-токены переносятся в новую схему SQLite без изменения старых таблиц. При откате учтите, что старые таблицы не получают последующих изменений доступа. Старые маршруты `/api/v1/auth/register/`, `/auth/login/`, `/auth/user-info/` сохранены для совместимости; Cookie/сессии Django не используются.
 
 ## Резервное копирование и восстановление
 

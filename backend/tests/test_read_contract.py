@@ -90,6 +90,10 @@ def test_budget_reads_and_pulse_reads(client, seeded):
     assert data["budget"]["current_period_id"] == "budget_period:demo-2026-11"
     assert data["savings"]["accounts"][0]["id"] == "acc-pillow"
     assert data["daily_budget"]["available"] is True
+    assert data["savings"]["totals"]["actual"] is None
+    assert all(not account["actualKnown"] for account in data["savings"]["accounts"])
+    placements = client.get("/api/v1/savings/placements", params={"as_of": "2026-11-15"}, headers=headers)
+    assert placements.json()["holdings"] == placements.json()["placements"] == []
 
 
 def test_mcp_auth_tools_resources_and_read_scope(client, seeded):
@@ -154,3 +158,15 @@ def test_openapi_and_health(client):
     paths = schema.json()["paths"]
     assert "/api/v1/savings" in paths
     assert "/api/v1/savings/placements/{placement_id}" in paths
+
+
+def test_integration_cannot_read_sync_credentials_and_disabled_user_loses_access(client, seeded):
+    from app.db import db_session
+    session = auth(seeded["auth_token"])
+    agent = auth(create_token(client, seeded["auth_token"], ["savings:read"]), "Bearer")
+    assert client.get("/api/v1/auth/user-info/", headers=agent).status_code == 403
+    with db_session(client.app.state.db_path) as conn:
+        conn.execute("UPDATE users SET is_active = 0")
+    for headers in (session, agent):
+        assert client.get("/api/v1/capabilities", headers=headers).status_code == 401
+        assert client.post("/mcp", headers=headers, json={}).status_code == 401

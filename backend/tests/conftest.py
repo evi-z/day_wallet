@@ -31,6 +31,9 @@ class FakeCouch:
     def ensure_couchdb_user(self, username: str, password: str):
         self.users[username] = {"name": username, "password": password, "roles": ["user"], "type": "user"}
 
+    def wait_for_user_db(self, username, password):
+        assert self.users[username]["password"] == password
+
     def get_all_docs(self, db_name: str):
         return [copy.deepcopy(doc) for doc in self.dbs.get(db_name, {}).values() if not doc.get("_deleted")]
 
@@ -164,7 +167,8 @@ def seed_synthetic(client: TestClient, db_name: str):
 
 
 @pytest.fixture
-def seeded(client):
+def seeded(client, monkeypatch):
+    monkeypatch.setattr("app.services.today_iso", lambda: "2026-12-21")
     user = register_and_login(client)
     seed_synthetic(client, user["db_name"])
     return user

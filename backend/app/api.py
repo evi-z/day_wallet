@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
-from app import oauth
 from app.couchdb import CouchDBClient
 from app.core_worker import CoreWorker
 from app.dependencies import get_conn, get_couch, get_principal, get_worker
 from app.db import now_iso
-from app.errors import ApiError, ConflictError, ForbiddenError, ValidationError
+from app.errors import ForbiddenError
 from app.security import Principal
 from app.services import (
     adjust_savings,
@@ -48,16 +46,6 @@ from app.settings import settings
 router = APIRouter(prefix=settings.api_path)
 
 
-async def _json_body(request: Request) -> dict:
-    try:
-        data = await request.json()
-    except Exception as exc:
-        raise ApiError(400, "bad_request", "Ожидался JSON") from exc
-    if not isinstance(data, dict):
-        raise ApiError(400, "bad_request", "Ожидался JSON-объект")
-    return data
-
-
 def _idempotency_key(request: Request, payload: dict) -> str | None:
     key = request.headers.get("Idempotency-Key") or payload.get("idempotency_key")
     return str(key) if key else None
@@ -66,21 +54,20 @@ def _idempotency_key(request: Request, payload: dict) -> str | None:
 # --- Auth (paths kept compatible with the old client) ---
 
 @router.post("/auth/register/")
-async def auth_register_async(request: Request, conn: sqlite3.Connection = Depends(get_conn), couch: CouchDBClient = Depends(get_couch)):
-    payload = await _json_body(request)
+def auth_register(payload: dict, conn: sqlite3.Connection = Depends(get_conn), couch: CouchDBClient = Depends(get_couch)):
     register_user(conn, couch, email=payload.get("email", ""), password=payload.get("password", ""), name=payload.get("name", ""))
     return {}
 
 
 @router.post("/auth/login/")
-async def auth_login(request: Request, conn: sqlite3.Connection = Depends(get_conn), couch: CouchDBClient = Depends(get_couch)):
-    payload = await _json_body(request)
+def auth_login(payload: dict, conn: sqlite3.Connection = Depends(get_conn), couch: CouchDBClient = Depends(get_couch)):
     data, _ = login_user(conn, couch, email=payload.get("email", ""), password=payload.get("password", ""))
     return data
 
 
 @router.get("/auth/user-info/")
 def auth_user_info(principal: Principal = Depends(get_principal)):
+    _require_session(principal)
     return user_info(principal)
 
 
@@ -210,13 +197,12 @@ def pulse_period(
 # --- Simulations ---
 
 @router.post("/simulate/budget")
-async def simulate_budget_route(
-    request: Request,
+def simulate_budget_route(
+    request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     return simulate_budget_service(
         couch, worker, principal,
         period_id=payload.get("periodId") or payload.get("period_id", ""),
@@ -227,13 +213,12 @@ async def simulate_budget_route(
 
 
 @router.post("/simulate/expense")
-async def simulate_expense_route(
-    request: Request,
+def simulate_expense_route(
+    request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     return simulate_expense_service(
         couch, worker, principal,
         pulse_id=payload.get("pulseId") or payload.get("pulse_id", ""),
@@ -245,14 +230,13 @@ async def simulate_expense_route(
 # --- Controlled writes ---
 
 @router.patch("/savings/placements/{placement_id}")
-async def patch_placement(
-    placement_id: str, request: Request,
+def patch_placement(
+    placement_id: str, request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     key = _idempotency_key(request, payload)
     def action():
         return update_placement(
@@ -262,33 +246,31 @@ async def patch_placement(
             expected_rev=payload.get("expected_rev"),
             dry_run=bool(payload.get("dry_run", False)),
         )
-    return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action)
+    return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action, scope="savings:write")
 
 
 @router.put("/savings/holdings/{holding_id}")
-async def put_holding(
-    holding_id: str, request: Request,
+def put_holding(
+    holding_id: str, request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     key = _idempotency_key(request, payload)
     def action():
         return set_holding(conn, couch, worker, principal, holding_id, payload=payload, expected_rev=payload.get("expected_rev"), dry_run=bool(payload.get("dry_run", False)))
-    return run_idempotent(conn, principal, key, "PUT", request.url.path, payload, action)
+    return run_idempotent(conn, principal, key, "PUT", request.url.path, payload, action, scope="savings:write")
 
 
 @router.post("/savings/accounts/{account_id}/adjustments")
-async def post_adjustment(
-    account_id: str, request: Request,
+def post_adjustment(
+    account_id: str, request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     key = _idempotency_key(request, payload)
     def action():
         return adjust_savings(
@@ -298,18 +280,17 @@ async def post_adjustment(
             expected_rev=payload.get("expected_rev"),
             dry_run=bool(payload.get("dry_run", False)),
         )
-    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action)
+    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action, scope="savings:write")
 
 
 @router.post("/budget/periods")
-async def post_period(
-    request: Request,
+def post_period(
+    request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     key = _idempotency_key(request, payload)
     def action():
         return create_budget_period(
@@ -317,21 +298,21 @@ async def post_period(
             label=payload.get("label", ""),
             date_iso=payload.get("date", ""),
             from_period_id=payload.get("fromPeriodId") or payload.get("from_period_id"),
+            dry_run=payload.get("dry_run", False),
             income_name=payload.get("incomeName") or payload.get("income_name") or "Зарплата",
             income_amount=payload.get("incomeAmount", payload.get("income_amount", 0)),
         )
-    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action)
+    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action, scope="budget:write")
 
 
 @router.patch("/budget/periods/{period_id:path}/allocations")
-async def patch_allocations(
-    period_id: str, request: Request,
+def patch_allocations(
+    period_id: str, request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     key = _idempotency_key(request, payload)
     def action():
         return set_allocations(
@@ -342,18 +323,17 @@ async def patch_allocations(
             mode=payload.get("mode", "merge"),
             dry_run=bool(payload.get("dry_run", False)),
         )
-    return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action)
+    return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action, scope="budget:write")
 
 
 @router.patch("/pulse/{pulse_id}/days/{date_value}")
-async def patch_daily_fact(
-    pulse_id: str, date_value: str, request: Request,
+def patch_daily_fact(
+    pulse_id: str, date_value: str, request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    payload = await _json_body(request)
     key = _idempotency_key(request, payload)
     def action():
         return set_daily_expense(
@@ -363,7 +343,7 @@ async def patch_daily_fact(
             expected_rev=payload.get("expected_rev"),
             dry_run=bool(payload.get("dry_run", False)),
         )
-    return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action)
+    return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action, scope="pulse:write")
 
 
 # --- Integrations (browser session only) ---
@@ -386,13 +366,12 @@ def integrations_tokens(principal: Principal = Depends(get_principal), conn: sql
 
 
 @router.post("/integrations/tokens")
-async def integrations_token_create(
-    request: Request,
+def integrations_token_create(
+    request: Request, payload: dict,
     principal: Principal = Depends(get_principal),
     conn: sqlite3.Connection = Depends(get_conn),
 ):
     _require_session(principal)
-    payload = await _json_body(request)
     return create_integration_token_service(
         conn, principal,
         name=payload.get("name", ""),

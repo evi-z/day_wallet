@@ -18,9 +18,11 @@ WORKDIR /app/backend
 COPY backend/pyproject.toml ./
 RUN uv sync --no-dev
 
-COPY backend/ /app/backend/
-COPY packages/ /app/packages/
+COPY backend/app/ ./app/
+COPY backend/server/ ./server/
+COPY backend/entrypoint.sh ./
+COPY packages/day-wallet-core/ /app/packages/day-wallet-core/
 
 RUN chmod +x /app/backend/entrypoint.sh
 ENTRYPOINT ["/app/backend/entrypoint.sh"]
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["/app/backend/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

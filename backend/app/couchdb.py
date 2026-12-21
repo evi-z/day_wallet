@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import time
+from urllib.parse import quote
+
 import httpx
 
 from app.errors import ConflictError, CouchDBError
@@ -22,7 +25,7 @@ class CouchDBClient:
 
     # _users and CouchDB account lifecycle
     def get_couchdb_user(self, username: str) -> dict | None:
-        response = self._request("GET", f"/_users/org.couchdb.user:{username}")
+        response = self._request("GET", f"/_users/org.couchdb.user:{quote(username, safe='')}")
         if response.status_code == 404:
             return None
         if response.status_code != 200:
@@ -30,28 +33,35 @@ class CouchDBClient:
         return response.json()
 
     def ensure_couchdb_user(self, username: str, password: str) -> None:
-        existing = self.get_couchdb_user(username)
+        if username == self.admin_user or self.get_couchdb_user(username) is not None:
+            raise ConflictError("Логин уже занят в CouchDB")
         doc = {
             "name": username,
             "password": password,
             "roles": ["user"],
             "type": "user",
         }
-        if existing:
-            doc["_rev"] = existing["_rev"]
-        response = self._request("PUT", f"/_users/org.couchdb.user:{username}", json=doc)
+        response = self._request("PUT", f"/_users/org.couchdb.user:{quote(username, safe='')}", json=doc)
         if response.status_code not in (200, 201):
             raise CouchDBError(f"Ошибка создания/обновления пользователя CouchDB: HTTP {response.status_code}")
-        # couch_peruser creates the user DB asynchronously; ensure it exists explicitly when possible.
-        self._ensure_user_db(username)
 
-    def _ensure_user_db(self, username: str) -> None:
+    def wait_for_user_db(self, username: str, password: str) -> None:
+        # couch_peruser creates the database and grants membership asynchronously.
+        # Check the same access as PouchDB before issuing a browser session.
         db_name = "userdb-" + username.encode("utf-8").hex()
-        head = self._request("HEAD", f"/{db_name}")
-        if head.status_code == 404:
-            response = self._request("PUT", f"/{db_name}")
-            if response.status_code not in (201, 202, 412):
-                raise CouchDBError(f"Ошибка создания БД пользователя CouchDB: HTTP {response.status_code}")
+        try:
+            with httpx.Client(auth=(username, password), timeout=3) as client:
+                for delay in (0, 0.1, 0.2, 0.4, 0.8, 1.6):
+                    if delay:
+                        time.sleep(delay)
+                    response = client.get(f"{self.base_url}/{db_name}")
+                    if response.status_code == 200:
+                        return
+                    if response.status_code not in (401, 403, 404):
+                        break
+        except httpx.HTTPError as exc:
+            raise CouchDBError("Не удалось проверить доступ к базе пользователя") from exc
+        raise CouchDBError("База пользователя ещё недоступна. Повторите вход позже.", status_code=503)
 
     # User data DB
     def get_all_docs(self, db_name: str) -> list[dict]:
@@ -69,7 +79,7 @@ class CouchDBClient:
         return docs
 
     def get_doc(self, db_name: str, doc_id: str) -> dict | None:
-        response = self._request("GET", f"/{db_name}/{httpx.URL(doc_id).raw_path.decode()}")
+        response = self._request("GET", f"/{db_name}/{quote(doc_id, safe='')}")
         if response.status_code == 404:
             return None
         if response.status_code != 200:
@@ -84,7 +94,7 @@ class CouchDBClient:
                 raise ConflictError("Переданы разные expected_rev и _rev", {"current_rev": payload.get("_rev")})
             payload["_rev"] = expected_rev
         doc_id = payload["_id"]
-        path = f"/{db_name}/{doc_id}"
+        path = f"/{db_name}/{quote(doc_id, safe='')}"
         response = self._request("PUT", path, json=payload)
         if response.status_code == 409:
             current = self.get_doc(db_name, doc_id)

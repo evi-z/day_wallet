@@ -7,3 +7,10 @@ frontend/front_app/.quasar/
 frontend/front_app/tests/
 .git/
 *.log
+**/__pycache__/
+**/*.sqlite3*
+**/.pytest_cache/
+data.backup-*/
+couchdb/
+backend/.env*
+frontend/front_app/.env*

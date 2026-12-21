@@ -55,6 +55,12 @@ def test_savings_writes_preview_conflict_idempotency_and_audit(client, seeded):
     assert replay.json()["new_rev"] == applied_body["new_rev"]
     assert client.get("/api/v1/savings", headers=headers).json()["source_revisions"]["budget_settings"] == applied_body["new_rev"]
 
+    reader = create_token(client, seeded["auth_token"], ["savings:read"])
+    forbidden = client.patch("/api/v1/savings/placements/pl-yandex", headers={
+        **auth(reader), "Idempotency-Key": "rate-change-1",
+    }, json={"rate": 13, "expected_rev": settings_rev})
+    assert forbidden.status_code == 403
+
     # same key with different body is rejected
     reused = client.patch("/api/v1/savings/placements/pl-yandex", headers={
         **headers, "Idempotency-Key": "rate-change-1",
@@ -133,6 +139,10 @@ def test_budget_and_pulse_writes_and_simulations(client, seeded):
     })
     assert bad_alloc.status_code == 422
 
+    unsupported = client.post("/api/v1/budget/periods", headers=headers, json={
+        "label": "Проверка", "date": "2026-12-15", "dry_run": True,
+    })
+    assert unsupported.status_code == 422
     created = client.post("/api/v1/budget/periods", headers=headers, json={
         "label": "Декабрь 2026", "date": "2026-12-15", "fromPeriodId": nov["id"], "incomeAmount": 170000,
     })

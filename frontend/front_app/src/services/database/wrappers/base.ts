@@ -100,7 +100,8 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
         if (options.bindToRemote) {
             /** Привязываем коллбэк на изменение документа в удалённой БД (pull) */
             options.bindToRemote.addRemoteDBChangeListener(metadata.value._id, async (doc) => {
-                console.log('Remote DB change for document:', metadata.value._id, doc)
+                // Несохранённые правки пройдут через проверку ревизии при записи.
+                if (saving || changedKeys(baseValues, valueRef.value).length) return
                 updateFromDocValues(doc as T)  // Обновляем значения для ref-ов (в БД уже сохранены новые значения)
                 // Вызываем коллбэк на изменение значений (если привязан)
                 await callValuesWatchers()
@@ -110,13 +111,14 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
 
     /** Сохранения одного документа идут строго по очереди: иначе быстрые правки
      *  двух полей используют одну и ту же _rev и одна из них теряется с 409. */
+    let saving = false
     let saveChain: Promise<void> = Promise.resolve()
     let lastSaveError: unknown
     /** Последнее состояние, согласованное с БД: основа для безопасного слияния. */
     let baseValues: ObjectWithoutMetadataFields<T, A> = {} as ObjectWithoutMetadataFields<T, A>
 
     const cloneValue = <V>(value: V): V => JSON.parse(JSON.stringify(value ?? null)) as V
-    const sameValue = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+    const sameValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
     const changedKeys = (
         before: Record<string, unknown>,
         after: Record<string, unknown>,
@@ -126,12 +128,16 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
     }
 
     const saveOnce = async () => {
-        const response = await options.saveFn(  // Вызываем коллбек сохранения значений в БД
-            { ...valueRef.value, ...metadata.value } as T
-        )
-        metadata.value._rev = response.rev  // Обновляем ревизию в метаданных
-        baseValues = cloneValue(valueRef.value)
-        lastSaveError = undefined
+        const snapshot = cloneValue(valueRef.value)
+        saving = true
+        try {
+            const response = await options.saveFn({ ...snapshot, ...metadata.value } as T)
+            metadata.value._rev = response.rev
+            baseValues = snapshot
+            lastSaveError = undefined
+        } finally {
+            saving = false
+        }
     }
 
     const saveNow = () => {
@@ -162,7 +168,12 @@ export const useDatabaseDocumentRef = <T extends object, A extends readonly stri
                     throw conflict
                 }
                 const merged = { ...freshValues } as Record<string, unknown>
-                for (const key of localChanged) merged[key] = cloneValue((valueRef.value as Record<string, unknown>)[key])
+                for (const key of localChanged) {
+                    const value = (valueRef.value as Record<string, unknown>)[key]
+                    if (value === undefined) delete merged[key]
+                    else merged[key] = cloneValue(value)
+                }
+                baseValues = cloneValue(freshValues)
                 ignoreValuesUpdate(() => {
                     valueRef.value = merged as ObjectWithoutMetadataFields<T, A>
                 })

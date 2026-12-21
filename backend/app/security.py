@@ -126,7 +126,7 @@ def user_from_row(row: sqlite3.Row) -> dict:
 def find_user_by_token(conn: sqlite3.Connection, raw_token: str) -> Principal | None:
     token_hash = hash_token(raw_token)
     session = conn.execute(
-        "SELECT t.token_hash, u.* FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?",
+        "SELECT t.token_hash, u.* FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.is_active = 1",
         (token_hash,),
     ).fetchone()
     if session:
@@ -147,7 +147,7 @@ def find_user_by_token(conn: sqlite3.Connection, raw_token: str) -> Principal | 
     token = dict(row)
     if token["expires_at"] and token["expires_at"] <= now_iso():
         return None
-    user = conn.execute("SELECT * FROM users WHERE id = ?", (token["user_id"],)).fetchone()
+    user = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (token["user_id"],)).fetchone()
     if not user:
         return None
     data = user_from_row(user)

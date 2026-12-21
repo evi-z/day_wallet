@@ -298,7 +298,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 expected_rev=args.get("expected_rev"),
                 dry_run=bool(args.get("dry_run", False)),
             )
-        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action)
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
     if name == "set_holding":
         key = args.get("idempotency_key")
         def action():
@@ -307,7 +307,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 payload=args, expected_rev=args.get("expected_rev"),
                 dry_run=bool(args.get("dry_run", False)),
             )
-        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action)
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
     if name == "adjust_savings":
         key = args.get("idempotency_key")
         def action():
@@ -318,7 +318,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 expected_rev=args.get("expected_rev"),
                 dry_run=bool(args.get("dry_run", False)),
             )
-        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action)
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
     if name == "create_budget_period":
         key = args.get("idempotency_key")
         def action():
@@ -326,10 +326,11 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 conn, couch, worker, principal,
                 label=args.get("label", ""), date_iso=args.get("date", ""),
                 from_period_id=args.get("from_period_id"),
+                dry_run=args.get("dry_run", False),
                 income_name=args.get("income_name", "Зарплата"),
                 income_amount=args.get("income_amount", 0),
             )
-        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action)
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
     if name == "set_allocations":
         key = args.get("idempotency_key")
         def action():
@@ -341,7 +342,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 mode=args.get("mode", "merge"),
                 dry_run=bool(args.get("dry_run", False)),
             )
-        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action)
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
     if name == "set_daily_expense":
         key = args.get("idempotency_key")
         def action():
@@ -351,7 +352,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 expected_rev=args.get("expected_rev"),
                 dry_run=bool(args.get("dry_run", False)),
             )
-        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action)
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
     raise ApiError(404, "unknown_tool", f"Неизвестный инструмент: {name}")
 
 
@@ -367,12 +368,14 @@ def process_message(message: dict, conn, couch, worker, principal: Principal) ->
         return _jsonrpc_error(message.get("id") if isinstance(message, dict) else None, -32600, "Invalid Request")
     request_id = message.get("id")
     method = message.get("method")
-    params = message.get("params") or {}
+    params = message.get("params", {})
+    if not isinstance(params, dict):
+        return _jsonrpc_error(request_id, -32602, "Invalid params")
     if request_id is None and isinstance(method, str) and method.startswith("notifications/"):
         return None
     if method == "initialize":
         requested = params.get("protocolVersion")
-        protocol = requested if requested in {"2025-06-18", "2025-03-26", "2024-11-05"} else DEFAULT_PROTOCOL_VERSION
+        protocol = requested if isinstance(requested, str) and requested in {"2025-06-18", "2025-03-26", "2024-11-05"} else DEFAULT_PROTOCOL_VERSION
         return {
             "jsonrpc": "2.0", "id": request_id,
             "result": {
@@ -416,8 +419,8 @@ def process_message(message: dict, conn, couch, worker, principal: Principal) ->
                     "isError": True,
                 },
             }
-        except Exception as exc:
-            return _jsonrpc_error(request_id, -32603, f"Internal error: {exc}")
+        except Exception:
+            return _jsonrpc_error(request_id, -32603, "Internal error")
     if method == "resources/list":
         return {
             "jsonrpc": "2.0", "id": request_id,

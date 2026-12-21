@@ -7,7 +7,8 @@ import sqlite3
 from pathlib import Path
 
 from app.db import db_session, init_db, now_iso
-from app.security import couchdb_db_name, hash_password, hash_token
+from app.couchdb import CouchDBClient
+from app.security import hash_password, hash_token
 from app.settings import settings
 
 
@@ -24,14 +25,28 @@ def migrate_django(conn: sqlite3.Connection) -> dict:
     result = {"users_migrated": 0, "tokens_migrated": 0, "skipped_users": 0}
     if "day_wallet_appuser" not in tables:
         return result
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)")
+        if conn.execute("SELECT 1 FROM schema_migrations WHERE name = 'django_auth'").fetchone():
+            return result
+        _copy_django_auth(conn, tables, result)
+        conn.execute("INSERT INTO schema_migrations VALUES ('django_auth')")
+    return result
+
+
+def _copy_django_auth(conn, tables, result):
     id_map: dict[int, int] = {}
     rows = conn.execute("SELECT * FROM day_wallet_appuser").fetchall()
     for row in rows:
         data = dict(row)
         email = data["email"]
-        existing = conn.execute("SELECT id FROM users WHERE email = ? OR username = ?", (email, data["username"])).fetchone()
+        existing = conn.execute("SELECT id, email, username, db_password FROM users WHERE lower(email) = lower(?) OR username = ?", (email, data["username"])).fetchone()
         if existing:
-            id_map[data["id"]] = existing["id"]
+            if (existing["email"], existing["username"], existing["db_password"]) != (email, data["username"], data["db_password"]):
+                raise ValueError("Неоднозначное соответствие аккаунтов при миграции Django")
+            # A previous installation already handled this account and its tokens.
+
             result["skipped_users"] += 1
             continue
         cursor = conn.execute(
@@ -62,19 +77,25 @@ def migrate_django(conn: sqlite3.Connection) -> dict:
                 (token_hash, mapped, token["created"] or now_iso()),
             )
             result["tokens_migrated"] += 1
-    return result
 
 
-def ensure_superuser(conn: sqlite3.Connection) -> dict | None:
+def ensure_superuser(conn: sqlite3.Connection, couch=None) -> dict | None:
     username = settings.superuser_username.strip()
     password = settings.superuser_password
     if not username or not password:
         return None
     existing = conn.execute("SELECT * FROM users WHERE email = ? OR username = ?", (username, username)).fetchone()
+    couch = couch or CouchDBClient()
+    if username == settings.couchdb_admin_user:
+        raise ValueError("Используйте разные логины для администратора Day Wallet и администратора CouchDB")
     if existing:
+        if not existing["is_superuser"] or existing["username"] != username:
+            raise ValueError("Логин администратора Day Wallet уже занят")
+        if couch.get_couchdb_user(username) is None:
+            couch.ensure_couchdb_user(username, existing["db_password"])
         return {"id": existing["id"], "created": False}
-    # Old initial.py also had no CouchDB user creation; create both for a clean install.
-    from app.couchdb import CouchDBClient
+    if couch.get_couchdb_user(username) is not None:
+        raise ValueError("Логин администратора уже занят в CouchDB")
     db_password = secrets.token_urlsafe(24)
     name = "Администратор" if username == "admin" else username
     cursor = conn.execute(
@@ -82,11 +103,8 @@ def ensure_superuser(conn: sqlite3.Connection) -> dict | None:
         (username, username, name, hash_password(password), db_password, now_iso()),
     )
     user_id = cursor.lastrowid
-    try:
-        CouchDBClient().ensure_couchdb_user(username, db_password)
-    except Exception:
-        # Relational bootstrap can still succeed if CouchDB starts slightly later; login checks it explicitly.
-        pass
+    # Keep the binding so the next startup can retry with the same password.
+    couch.ensure_couchdb_user(username, db_password)
     return {"id": user_id, "created": True}
 
 

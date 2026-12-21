@@ -56,3 +56,25 @@ test('409 с изменением того же поля не перезапис
             && (error as { code?: string }).code === 'conflict'
     })
 })
+
+test('правка во время записи сохраняется после конфликта со следующим изменением сервера', async () => {
+    let server: Doc = { _id: 'doc', _rev: '1', notes: 'old', label: 'Old' }
+    const ref = useDatabaseDocumentRef<Doc>({
+        autoSaveToDB: false,
+        initFn: async () => ({ ...server }),
+        saveFn: async doc => {
+            if (doc._rev !== server._rev) throw { status: 409 }
+            if (doc._rev === '1') ref.value.notes = 'new local note'
+            server = { ...doc, _rev: 'saved' }
+            return { ok: true, id: doc._id, rev: 'saved' }
+        },
+    })
+    await ref.initFromDB()
+    ref.value.label = 'First edit'
+    await ref.saveToDB()
+    server = { ...server, _rev: 'remote', label: 'Remote label' }
+    await ref.saveToDB()
+    await ref.flush()
+    assert.equal(server.notes, 'new local note')
+    assert.equal(server.label, 'Remote label')
+})

@@ -310,30 +310,21 @@ const defaultExpandedPeriodId = computed(() => findDefaultExpandedPeriodId(perio
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
 let dateTimer: ReturnType<typeof setInterval> | undefined
 
-const savePeriodWithRetry = async (doc: BudgetPeriodDBData) => {
-    let current = doc
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-        try {
-            await app.userDb!.saveBudgetPeriod(current)
-            return
-        } catch (error) {
-            if ((error as { status?: number } | null)?.status !== 409) throw error
-            const fresh = await app.userDb!.getByIdOrNull<BudgetPeriodDBData>(doc._id)
-            if (!fresh) return
-            current = { ...current, _rev: fresh._rev }
-        }
-    }
-}
-
 let periodsLoaded = false
 const loadPeriods = async () => {
     const fetched = await app.userDb!.fetchBudgetPeriods()
     const { periods: normalized, changed } = assignPeriodDates(fetched)
     if (changed.length) {
         try {
-            await Promise.all(changed.map(savePeriodWithRetry))
+            await Promise.all(changed.map(async doc => {
+                const saved = await app.userDb!.saveBudgetPeriod(doc)
+                doc._rev = saved.rev
+            }))
         } catch (error) {
             console.error('Не удалось сохранить даты периодов:', error)
+            periods.value = sortBudgetPeriods(await app.userDb!.fetchBudgetPeriods())
+            periodsLoaded = true
+            return
         }
     }
     periods.value = sortBudgetPeriods(normalized)
@@ -566,7 +557,7 @@ const handleMigrateAccount = async (account: BudgetSavingsAccount) => {
         // Сначала каталог, затем периоды: статья периода не должна ссылаться
         // на ещё не сохранённое определение.
         await templateRef.flush()
-        for (const doc of changed) await savePeriodWithRetry(doc)
+        for (const doc of changed) await app.userDb!.saveBudgetPeriod(doc)
         $q.notify({
             type: 'positive',
             message: 'Счёт превращён в статью. Страница обновится.',
