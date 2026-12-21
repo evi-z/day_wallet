@@ -38,6 +38,7 @@ class Settings:
     core_contract_version: str
     superuser_username: str
     superuser_password: str
+    oauth_redirect_uri: str = ""
 
     @property
     def couchdb_url(self) -> str:
@@ -72,6 +73,7 @@ def load_settings() -> Settings:
         ),
         core_contract_version="2026-12-21.1",
         superuser_username=os.getenv("BACKEND_SUPERUSER_USERNAME", ""),
+        oauth_redirect_uri=os.getenv("BACKEND_OAUTH_REDIRECT_URI", "").strip(),
         superuser_password=os.getenv("BACKEND_SUPERUSER_PASSWORD", ""),
     )
 

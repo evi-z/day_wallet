@@ -292,6 +292,8 @@ def test_oauth_pkce_flow_chatgpt_style(client, seeded):
     assert again.status_code == 400
     # MCP works with OAuth access token, but write scope was not approved
     headers = auth(token_data["access_token"], "Bearer")
+    tools = client.post("/mcp", headers=headers, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert all(t["annotations"]["readOnlyHint"] for t in tools.json()["result"]["tools"])
     call = client.post("/mcp", headers=headers, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": "get_savings", "arguments": {}},
@@ -317,3 +319,50 @@ def test_oauth_pkce_flow_chatgpt_style(client, seeded):
     protected = client.get("/.well-known/oauth-protected-resource")
     assert protected.status_code == 200
     assert "savings:write" in protected.json()["scopes_supported"]
+
+
+def test_chatgpt_pinned_callback_and_mcp_write(client, seeded, monkeypatch):
+    from dataclasses import replace
+    from app import oauth
+
+    callback = "https://chatgpt.com/connector_platform_oauth_redirect"
+    monkeypatch.setattr(oauth, "settings", replace(oauth.settings, oauth_redirect_uri=callback))
+    metadata = client.get("/.well-known/oauth-authorization-server").json()
+    assert metadata["authorization_response_iss_parameter_supported"]
+    resource = client.get("/.well-known/oauth-protected-resource/mcp").json()["resource"]
+    assert client.post("/oauth/register", json={"redirect_uris": ["https://example.org/callback"]}).status_code == 422
+    reg = client.post("/oauth/register", json={
+        "redirect_uris": [callback], "token_endpoint_auth_method": "client_secret_basic",
+    }).json()
+    verifier, challenge = _pkce()
+    params = dict(client_id=reg["client_id"], redirect_uri=callback, response_type="code",
+                  state="demo", resource=resource, code_challenge=challenge, code_challenge_method="S256")
+    page = client.get("/oauth/authorize", params=params)
+    assert "Разрешить чтение и запись" in page.text and "Разрешить только чтение" in page.text
+    redirect = client.post("/oauth/authorize", data={
+        **params, "email": "user@example.com", "password": "secret123", "decision": "all",
+    }, follow_redirects=False)
+    query = parse_qs(urlparse(redirect.headers["location"]).query)
+    assert query["iss"] == [metadata["issuer"]]
+    body = dict(grant_type="authorization_code", code=query["code"][0], redirect_uri=callback,
+                resource=resource, code_verifier=verifier)
+    basic = (reg["client_id"], reg["client_secret"])
+    assert client.post("/oauth/token", data={**body, "resource": "https://example.org/"}, auth=basic).status_code == 400
+    token = client.post("/oauth/token", data=body, auth=basic).json()
+    headers = auth(token["access_token"], "Bearer")
+
+    def rpc(method, **kwargs):
+        return client.post("/mcp", headers=headers, json={
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": kwargs,
+        })
+
+    tools = rpc("tools/list").json()["result"]["tools"]
+    assert sum(t["annotations"]["readOnlyHint"] for t in tools) == 13
+    assert len(tools) == 19
+    savings = rpc("tools/call", name="get_savings", arguments={}).json()["result"]["structuredContent"]
+    args = dict(placement_id="pl-yandex", rate=13, expected_rev=savings["source_revisions"]["budget_settings"],
+                idempotency_key="chatgpt-test")
+    written = rpc("tools/call", name="update_placement", arguments=args).json()["result"]
+    assert not written["isError"] and written["structuredContent"]["new_rev"]
+    client.delete("/api/v1/integrations/tokens/" + token["token_id"], headers=auth(seeded["auth_token"]))
+    assert rpc("tools/list").status_code == 401

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import html
 import json
+import re
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -47,13 +48,14 @@ def oauth_authorization_server_metadata() -> dict:
     base = issuer()
     return {
         "issuer": base,
+        "authorization_response_iss_parameter_supported": True,
         "authorization_endpoint": f"{base}/oauth/authorize",
         "token_endpoint": f"{base}/oauth/token",
         "registration_endpoint": f"{base}/oauth/register",
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "code_challenge_methods_supported": ["S256"],
-        "token_endpoint_auth_methods_supported": ["none", "client_secret_post"],
+        "token_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
         "scopes_supported": list(ALL_SCOPES),
     }
 
@@ -69,7 +71,14 @@ def oauth_protected_resource_metadata() -> dict:
 
 
 def _validate_redirect_uri(uri: str) -> bool:
-    parsed = urllib.parse.urlparse(uri)
+    if settings.oauth_redirect_uri and uri != settings.oauth_redirect_uri:
+        return False
+    try:
+        parsed = urllib.parse.urlparse(uri)
+    except ValueError:
+        return False
+    if parsed.fragment or parsed.username or parsed.password:
+        return False
     if parsed.scheme not in {"https", "http"}:
         return False
     if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
@@ -78,6 +87,8 @@ def _validate_redirect_uri(uri: str) -> bool:
 
 
 def register_client(conn, payload: dict) -> dict:
+    if not isinstance(payload, dict):
+        raise ValidationError("Ожидались параметры OAuth-клиента")
     name = str(payload.get("client_name") or "").strip() or "MCP client"
     redirect_uris = payload.get("redirect_uris")
     if isinstance(redirect_uris, str):
@@ -89,12 +100,12 @@ def register_client(conn, payload: dict) -> dict:
         if not _validate_redirect_uri(uri):
             raise ValidationError("Недопустимый redirect_uri", {"redirect_uri": uri})
     auth_method = str(payload.get("token_endpoint_auth_method") or "none")
-    if auth_method not in {"none", "client_secret_post"}:
-        raise ValidationError("Поддерживаются token_endpoint_auth_method: none и client_secret_post")
+    if auth_method not in {"none", "client_secret_post", "client_secret_basic"}:
+        raise ValidationError("Неподдерживаемый token_endpoint_auth_method")
     client_id = "dw-client-" + secrets.token_urlsafe(12)
     client_secret = None
     secret_hash = None
-    if auth_method == "client_secret_post":
+    if auth_method != "none":
         client_secret = secrets.token_urlsafe(32)
         secret_hash = hash_token(client_secret)
     now = now_iso()
@@ -120,6 +131,7 @@ def register_client(conn, payload: dict) -> dict:
     }
     if client_secret:
         result["client_secret"] = client_secret
+        result["client_secret_expires_at"] = 0
     return result
 
 
@@ -129,13 +141,21 @@ def _client(conn, client_id: str) -> dict:
         raise ApiError(400, "invalid_client", "Неизвестный OAuth client_id")
     data = dict(row)
     data["redirect_uris"] = json.loads(data["redirect_uris"] or "[]")
+    if not all(_validate_redirect_uri(uri) for uri in data["redirect_uris"]):
+        raise ApiError(400, "invalid_client", "Клиент не разрешён")
     return data
 
 
+def _check_resource(params: dict) -> None:
+    if params.get("resource") not in (None, f"{issuer()}/mcp"):
+        raise ApiError(400, "invalid_target", "Неверный адрес ресурса MCP")
+
+
 def _parse_scopes(raw: str | None) -> list[str]:
-    if not raw:
-        return list(READ_SCOPES)
-    scopes = [item for item in raw.replace(",", " ").split() if item]
+    scopes = [item for item in (raw or "").replace(",", " ").split() if item != "offline_access"]
+    if not scopes:
+        # Only offer write access on the explicit consent screen for a pinned client.
+        return list(ALL_SCOPES if settings.oauth_redirect_uri else READ_SCOPES)
     try:
         return normalize_scopes(scopes)
     except ApiError as exc:
@@ -144,6 +164,7 @@ def _parse_scopes(raw: str | None) -> list[str]:
 
 def authorization_page_html(conn, params: dict, error: str | None = None) -> str:
     try:
+        _check_resource(params)
         client = _client(conn, str(params.get("client_id") or ""))
         redirect_uri = str(params.get("redirect_uri") or "")
         if redirect_uri not in client["redirect_uris"]:
@@ -155,6 +176,7 @@ def authorization_page_html(conn, params: dict, error: str | None = None) -> str
         f"<input type='hidden' name='{html.escape(key)}' value='{html.escape(str(value or ''))}'>"
         for key, value in {
             "client_id": params.get("client_id"),
+            "resource": params.get("resource") or f"{issuer()}/mcp",
             "redirect_uri": params.get("redirect_uri"),
             "state": params.get("state"),
             "scope": " ".join(scopes),
@@ -164,6 +186,9 @@ def authorization_page_html(conn, params: dict, error: str | None = None) -> str
     )
     error_html = f"<p class='error'>{html.escape(error)}</p>" if error else ""
     scope_list = ", ".join(scopes)
+    write_button = ""
+    if any(scope.endswith(":write") for scope in scopes):
+        write_button = '<button type="submit" name="decision" value="all" class="secondary">Разрешить чтение и запись</button>'
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Day Wallet — доступ приложению</title>
@@ -171,6 +196,8 @@ def authorization_page_html(conn, params: dict, error: str | None = None) -> str
 </head><body>
 <h1>Day Wallet</h1>
 <p>Приложение <strong>{html.escape(client['client_name'])}</strong> запрашивает доступ.</p>
+<p>Возврат на <strong>{html.escape(urllib.parse.urlparse(redirect_uri).hostname or "")}</strong></p>
+<p>Чтение позволяет видеть финансовые данные и моделировать сценарии. Запись позволяет менять данные в Day Wallet. Доступ можно отозвать в настройках интеграций.</p>
 <p>Разрешения: <code>{html.escape(scope_list)}</code></p>
 {error_html}
 <form method="post" action="/oauth/authorize">
@@ -178,17 +205,20 @@ def authorization_page_html(conn, params: dict, error: str | None = None) -> str
 <label>Email</label><input name="email" type="email" autocomplete="username" required>
 <label>Пароль</label><input name="password" type="password" autocomplete="current-password" required>
 <button type="submit" name="decision" value="read">Разрешить только чтение</button>
-<button type="submit" name="decision" value="all" class="secondary">Разрешить запись</button>
+{write_button}
 </form></body></html>"""
 
 
 def approve_authorization(conn, form: dict) -> str:
+    _check_resource(form)
     client = _client(conn, str(form.get("client_id") or ""))
     redirect_uri = str(form.get("redirect_uri") or "")
     if redirect_uri not in client["redirect_uris"]:
         raise ValidationError("redirect_uri не зарегистрирован")
     scopes = _parse_scopes(form.get("scope"))
     decision = str(form.get("decision") or "read")
+    if decision not in ("read", "all"):
+        raise ValidationError("Выберите разрешения")
     if decision == "read":
         scopes = [scope for scope in scopes if scope in READ_SCOPES]
     email = str(form.get("email") or "").strip()
@@ -198,7 +228,7 @@ def approve_authorization(conn, form: dict) -> str:
         raise ApiError(400, "access_denied", "Неверный email или пароль")
     code_challenge = str(form.get("code_challenge") or "")
     method = str(form.get("code_challenge_method") or "S256")
-    if not code_challenge or method != "S256":
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", code_challenge) or method != "S256":
         raise ValidationError("OAuth требует PKCE S256")
     raw_code = "dwcode_" + secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
@@ -217,7 +247,7 @@ def approve_authorization(conn, form: dict) -> str:
         ),
     )
     state = form.get("state")
-    query = {"code": raw_code}
+    query = {"code": raw_code, "iss": issuer()}
     if state:
         query["state"] = str(state)
     separator = "&" if "?" in redirect_uri else "?"
@@ -257,18 +287,31 @@ def _issue_token_pair(conn,*, user_id: int, client_id: str, scopes: list[str], p
     }
 
 
-def exchange_token(conn, form: dict) -> dict:
+def exchange_token(conn, form: dict, authorization: str = "") -> dict:
+    if not isinstance(form, dict):
+        raise ApiError(400, "invalid_request", "Неверный формат запроса")
+    _check_resource(form)
+    basic = authorization.lower().startswith("basic ")
+    if basic:
+        try:
+            credentials = base64.b64decode(authorization[6:], validate=True).decode()
+            client_id, secret = map(urllib.parse.unquote_plus, credentials.split(":", 1))
+        except (ValueError, UnicodeError) as exc:
+            raise ApiError(401, "invalid_client", "Неверные данные клиента") from exc
+        form = {**form, "client_id": client_id, "client_secret": secret}
     # Consume an authorization code or rotate a refresh token exactly once.
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        return _exchange_token(conn, form)
+        return _exchange_token(conn, form, basic)
 
 
-def _exchange_token(conn, form: dict) -> dict:
+def _exchange_token(conn, form: dict, basic: bool) -> dict:
     grant_type = str(form.get("grant_type") or "")
     client_id = str(form.get("client_id") or "")
     client = _client(conn, client_id)
-    if client["token_endpoint_auth_method"] == "client_secret_post":
+    if basic != (client["token_endpoint_auth_method"] == "client_secret_basic"):
+        raise ApiError(401, "invalid_client", "Неверный способ аутентификации клиента")
+    if client["token_endpoint_auth_method"] != "none":
         secret = str(form.get("client_secret") or "")
         stored = client.get("client_secret_hash")
         if not secret or not stored or hash_token(secret) != stored:

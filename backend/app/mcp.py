@@ -392,7 +392,19 @@ def process_message(message: dict, conn, couch, worker, principal: Principal) ->
     if method == "ping":
         return {"jsonrpc": "2.0", "id": request_id, "result": {}}
     if method == "tools/list":
-        tools = [{k: v for k, v in tool.items() if k != "scope"} for tool in TOOLS]
+        tools = []
+        for tool in TOOLS:
+            scope = tool.get("scope", "")
+            write = scope.endswith(":write")
+            if principal.actor_type == "oauth" and scope and not any(principal.can(s) for s in scope.split("|")):
+                continue
+            descriptor = {k: v for k, v in tool.items() if k != "scope"}
+            descriptor["annotations"] = {
+                "readOnlyHint": not write,
+                "destructiveHint": write,
+                "openWorldHint": False,
+            }
+            tools.append(descriptor)
         return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools}}
     if method == "tools/call":
         tool_name = params.get("name")

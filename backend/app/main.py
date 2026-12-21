@@ -108,6 +108,8 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
 
     @app.post("/oauth/authorize")
     async def oauth_authorize_post(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
+        if request.headers.get("origin") not in (None, oauth.issuer()):
+            raise ApiError(403, "access_denied", "Неверный источник формы")
         raw = (await request.body()).decode("utf-8")
         parsed = {key: values[-1] for key, values in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
         try:
@@ -125,7 +127,8 @@ def create_app(*, init_superuser: bool = True, couch: Any = None, worker: Any = 
                 parsed = await request.json()
             except Exception:
                 pass
-        return await run_in_threadpool(oauth.exchange_token, conn, parsed)
+        token = await run_in_threadpool(oauth.exchange_token, conn, parsed, request.headers.get("authorization", ""))
+        return JSONResponse(token, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
     # --- MCP Streamable HTTP (stateless JSON-RPC) ---
     def _mcp_principal(request: Request, conn: sqlite3.Connection):
