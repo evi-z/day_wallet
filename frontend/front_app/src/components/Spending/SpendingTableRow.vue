@@ -33,18 +33,8 @@
             </button>
             <q-menu v-if="anchor" ref="popup" :target="anchor" no-parent-event anchor="bottom left" self="top left"
                 :offset="[0, 3]" @hide="anchor = null" @show="focusOption">
-                <div v-if="menu === 'date'" class="date-panel">
-                    <div class="row items-center q-pa-sm">
-                        <input ref="dateInput" v-model="draft" type="date" aria-label="Дата зачёта"
-                            @keydown.enter.prevent="setDate(draft)" @keydown.tab="menuKey" />
-                        <q-btn flat dense no-caps color="primary" label="Применить" :disable="!isSpendingIsoDate(draft)"
-                            @click="setDate(draft)" />
-                    </div>
-                    <q-date flat minimal mask="YYYY-MM-DD" :model-value="draft" :first-day-of-week="1"
-                        @update:model-value="setDate" />
-                    <q-btn flat dense no-caps class="full-width q-mb-sm" color="primary"
-                        :label="'В день операции · ' + formatShortDate(tx.date)" @click="setDate(tx.date)" />
-                </div>
+                <DatePanel v-if="menu === 'date' && part" :value="part.accrualDate" :reset-date="tx.date"
+                    label="Дата зачёта" @select="setDate" @advance="menuKey" />
                 <div v-else ref="choices" class="choices" @keydown="menuKey">
                     <button v-for="item in options" :key="item.value" :class="{ current: item.value === selected }"
                         @click="choose(item.value)">{{ item.label }}</button>
@@ -55,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import DatePanel from 'src/components/DateInput/DatePanel.vue'
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import { useQuasar, type QMenu } from 'quasar'
 import { SPENDING_MOVEMENT_KIND_LABELS, spendingDecisionStateLabel } from 'src/domain/spending/labels'
@@ -113,7 +104,6 @@ const start = async () => {
         input.style.bottom = '0'
     }
 }
-const dateInput = ref<HTMLInputElement>()
 const setDate = (date: string | null) => {
     if (!part.value || !date || !isSpendingIsoDate(date)) return
     popup.value?.hide()
@@ -184,14 +174,13 @@ const options = computed(() => {
 })
 const openMenu = async (type: typeof menu.value, event: MouseEvent) => {
     menu.value = type
-    if (type === 'date') draft.value = part.value!.accrualDate
     anchor.value = event.currentTarget as HTMLElement
     await nextTick()
     popup.value?.show()
 }
 const choices = ref<HTMLElement>()
 const focusOption = () => {
-    if (menu.value === 'date') return dateInput.value?.focus({ preventScroll: true })
+    if (menu.value === 'date') return
     const current = choices.value?.querySelector<HTMLButtonElement>('.current')
     const option = current ?? choices.value?.querySelector('button')
     option?.focus({ preventScroll: true })
@@ -199,7 +188,6 @@ const focusOption = () => {
 const menuKey = (e: KeyboardEvent) => {
     if (e.key === 'Tab') {
         const button = anchor.value
-        if (menu.value === 'date') setDate(draft.value)
         popup.value?.hide()
         if (button) {
             e.preventDefault()
@@ -277,7 +265,6 @@ const choose = (value: string) => {
 .review .accounting, .partial .accounting, .alert { color: #a5530b; }
 .ignore { background: #f6f7f8; }
 .ignore, .transfer, .ignore .bank, .transfer .bank, .ignore .accounting, .transfer .accounting { color: #85908f; }
-.date-panel input { border: 1px solid #d5e1dc; border-radius: 5px; padding: 5px; margin-right: auto; }
 .choices { display: grid; padding: 4px; min-width: 170px; }
 .choices button { background: white; text-align: left; border: 0; border-radius: 4px; cursor: pointer; padding: 7px 12px; font: inherit; font-size: 13px; }
 .choices button.current { color: #065f46; font-weight: 600; }

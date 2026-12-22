@@ -62,10 +62,8 @@
                                     <q-select :model-value="part.articleId ?? ''" :options="articleOptions(part)"
                                         dense outlined emit-value map-options label="Статья" class="part-article"
                                         @update:model-value="value => changeArticle(part, value)" />
-                                    <q-input :model-value="part.accrualDate" type="date" dense outlined
-                                        label="Дата зачёта" class="part-date" hide-bottom-space
-                                        :error="!isIsoDate(part.accrualDate)"
-                                        @update:model-value="value => part.accrualDate = String(value ?? '')" />
+                                    <DateInput v-model="part.accrualDate" label="Дата зачёта"
+                                        :reset-date="transaction.date" class="part-date" />
                                     <q-btn flat round dense size="sm" icon="sym_o_delete" color="grey-7"
                                         class="part-remove" :disable="parts.length <= 1"
                                         aria-label="Удалить часть" @click="removePart(index)">
@@ -143,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import DateInput from 'src/components/DateInput/DateInput.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import MoneyInput from 'src/components/MoneyInput/index.vue'

@@ -7,14 +7,7 @@
                     <button :aria-pressed="viewMode === 'table'" @click="setViewMode('table')">Таблица</button>
                     <button :aria-pressed="viewMode === 'daily'" @click="setViewMode('daily')">Сводка</button>
                 </div>
-                <div class="date-range">
-                    <q-input :model-value="fromDate" type="date" dense outlined label="С" class="date-input"
-                        hide-bottom-space @update:model-value="setFromDate" />
-                    <span class="range-dash">—</span>
-                    <q-input :model-value="toDate" type="date" dense outlined label="По" class="date-input"
-                        hide-bottom-space @update:model-value="setToDate" />
-                </div>
-
+                <DateInput compact label="Период" :model-value="fromDate" :end="toDate" @range="setPeriod" />
                 <button class="pocket-picker" aria-haspopup="true" :title="'Карманы в итогах · ' + pocketCaption">
                     <q-icon name="sym_o_account_balance_wallet" size="16px" />
                     <span class="ellipsis">{{ pocketCaption }}</span>
@@ -101,6 +94,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import DateInput from 'src/components/DateInput/DateInput.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
 import SpendingTable from 'src/components/Spending/SpendingTable.vue'
 import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
@@ -232,14 +226,10 @@ const journalEmptyText = computed(() => {
 
 const manualDefaultDate = computed(() => isSpendingIsoDate(toDate.value) ? toDate.value : todayIso())
 
-const setFromDate = (value: string | number | null) => {
+const setPeriod = (from: string, to: string) => {
     rangeTouched.value = true
-    fromDate.value = String(value ?? '')
-}
-
-const setToDate = (value: string | number | null) => {
-    rangeTouched.value = true
-    toDate.value = String(value ?? '')
+    fromDate.value = from
+    toDate.value = to
 }
 
 const setViewMode = (mode: SpendingViewMode) => {
@@ -474,10 +464,6 @@ onBeforeUnmount(() => {
 .status button { height: 24px; }
 .badge { padding: 1px 6px; background: #fbe9c9; color: #874409; border-radius: 12px; font-size: 11px; }
 .noise { font-size: 12px; margin: 0 4px; white-space: nowrap; }
-.date-range { display: flex; align-items: center; gap: 5px; color: #91a09d; }
-.date-input { width: 132px; }
-.date-input :deep(.q-field__control), .date-input :deep(.q-field__marginal) { height: 32px; min-height: 32px; }
-.date-input :deep(input) { font-size: 12px; padding: 0 4px; }
 .pocket-picker {
     display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 210px; padding: 0 8px;
     background: #fff; border: 1px solid #cfd9d6; border-radius: 5px; height: 32px;
@@ -506,7 +492,6 @@ onBeforeUnmount(() => {
 .hint { color: #60736e; font-size: 12px; line-height: 1.5; }
 @media (max-width: 1280px) {
     .spending-toolbar { gap: 7px; padding-inline: 7px; }
-    .date-input { width: 130px; }
     .segmented button { padding-inline: 8px; }
 }
 @media (max-width: 1150px) {

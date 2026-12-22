@@ -12,8 +12,7 @@
                 <q-separator />
                 <q-card-section class="manual-body column q-gutter-y-sm">
                     <div class="form-row">
-                        <q-input v-model="form.date" type="date" dense outlined label="Дата операции" class="date-field"
-                            :error="!!form.date && !isIsoDate(form.date)" hide-bottom-space />
+                        <DateInput v-model="form.date" label="Дата операции" class="date-field" />
                         <q-select v-model="form.kind" :options="kindOptions" emit-value map-options dense outlined
                             label="Тип движения" class="kind-field" />
                     </div>
@@ -41,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import DateInput from 'src/components/DateInput/DateInput.vue'
 import { computed, reactive, watch } from 'vue'
 import { SPENDING_MOVEMENT_KINDS, SPENDING_MOVEMENT_KIND_LABELS } from 'src/domain/spending/labels'
 import { isSpendingIsoDate, parseSpendingAmount } from 'src/domain/spending/calc'
