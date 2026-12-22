@@ -252,7 +252,12 @@ const choose = (value: string) => {
     text-align: left; font: inherit; color: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .cell { cursor: pointer; }
-.cell:hover { background: #065f460b; }
+.entry:hover { background: #f7f9f9; }
+.review:hover, .partial:hover { background: #fff5dc; }
+.ignore:hover { background: #eff1f3; }
+.cell:hover { box-shadow: inset 0 -1px #78968c80; }
+.pick:hover::after { border-color: currentColor; }
+.more:hover { color: #065f46; }
 .cell:focus-visible, .editable textarea { outline: none; box-shadow: inset 0 0 0 1.5px #148267; }
 .editable { position: relative; }
 .editable textarea {

@@ -236,7 +236,7 @@ test('настройки по умолчанию и нормализация н�
     assert.equal(defaults.pockets.length, 1)
     assert.equal(defaults.pockets[0]!.name, 'Жизнь')
     assert.deepEqual(defaults.selectedPocketIds, [defaults.pockets[0]!.id])
-    assert.equal(defaults.viewMode, 'journal')
+    assert.equal(defaults.viewMode, 'table')
 
     const normalized = normalizeSpendingSettings({
         pockets,
@@ -249,7 +249,7 @@ test('настройки по умолчанию и нормализация н�
     const empty = normalizeSpendingSettings({})
     assert.deepEqual(empty.pockets, [])
     assert.deepEqual(empty.selectedPocketIds, [])
-    assert.equal(empty.viewMode, 'journal')
+    assert.equal(empty.viewMode, 'table')
 })
 
 test('ручной ввод принимает банковский минус и разделители тысяч, отклоняет неоднозначные суммы', () => {

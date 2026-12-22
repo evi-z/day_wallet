@@ -25,7 +25,7 @@ export const createDefaultSpendingSettings = (): SpendingSettingsData => {
     return {
         pockets: [life],
         selectedPocketIds: [life.id],
-        viewMode: 'journal',
+        viewMode: 'table',
     }
 }
 
@@ -39,6 +39,6 @@ export const normalizeSpendingSettings = (settings: Partial<SpendingSettingsData
         pockets,
         articles: settings?.articles ?? [],
         selectedPocketIds: [...new Set(selected)],
-        viewMode: settings?.viewMode === 'daily' ? 'daily' : 'journal',
+        viewMode: settings?.viewMode === 'daily' ? 'daily' : 'table',
     }
 }

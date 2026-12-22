@@ -1,18 +1,26 @@
 <template>
     <div class="ledger">
         <div class="tools">
-            <q-btn flat dense no-caps size="sm" icon="sym_o_unfold_less" :label="allClosed ? 'Развернуть все' : 'Свернуть все'"
-                @click="closed = allClosed ? new Set() : new Set(days.map(d => d.date))" />
-            <q-btn flat dense no-caps size="sm" icon="sym_o_sort" :label="prefs.desc ? 'Сначала новые' : 'Сначала старые'"
-                @click="reverse" />
-            <q-btn flat dense no-caps size="sm" icon="sym_o_keyboard_double_arrow_down" label="К следующей"
+            <slot />
+            <q-btn flat dense no-caps icon="sym_o_keyboard_double_arrow_down" label="К следующей"
                 title="Перейти к следующей неразобранной операции" :disable="!days.some(d => d.count)" @click="jump" />
             <q-space />
-            <q-btn flat dense no-caps size="sm" icon="sym_o_undo" label="Отменить" :disable="!undoable" @click="emit('undo')" />
-            <q-btn flat dense no-caps size="sm" icon="sym_o_view_column" label="Колонки">
-                <q-menu><div class="column q-pa-sm">
-                    <q-checkbox v-for="(label,key) in optionalColumns" :key="key" v-model="prefs.visible[key]" :label="label" size="sm" />
-                </div></q-menu>
+            <q-btn flat dense no-caps icon="sym_o_undo" label="Отменить" :disable="!undoable" @click="emit('undo')" />
+            <q-separator vertical inset />
+            <q-btn flat dense no-caps :icon="allClosed ? 'sym_o_unfold_more' : 'sym_o_unfold_less'"
+                :label="allClosed ? 'Развернуть дни' : 'Свернуть дни'"
+                @click="closed = allClosed ? new Set() : new Set(days.map(d => d.date))" />
+            <q-btn flat dense no-caps icon="sym_o_tune" label="Вид">
+                <q-menu anchor="bottom right" self="top right" :offset="[0,5]">
+                    <div class="column q-pa-sm view-options">
+                        <strong>Порядок дней</strong>
+                        <q-radio :model-value="prefs.desc" :val="true" size="sm" label="Сначала новые" @update:model-value="setOrder" />
+                        <q-radio :model-value="prefs.desc" :val="false" size="sm" label="Сначала старые" @update:model-value="setOrder" />
+                        <q-separator class="q-my-sm" />
+                        <strong>Колонки</strong>
+                        <q-checkbox v-for="(label,key) in optionalColumns" :key="key" v-model="prefs.visible[key]" :label="label" size="sm" />
+                    </div>
+                </q-menu>
             </q-btn>
         </div>
         <q-markup-table ref="grid" flat dense separator="none" class="book" :style="{ '--min': minWidth + 'px' }">
@@ -125,8 +133,8 @@ const toggle = (date: string) => {
     if (closed.value.has(date)) closed.value.delete(date)
     else closed.value.add(date)
 }
-const reverse = () => {
-    prefs.value.desc = !prefs.value.desc
+const setOrder = (descending: boolean) => {
+    prefs.value.desc = descending
     grid.value?.$el.scrollTo(0, 0)
 }
 let current = ''
@@ -151,8 +159,11 @@ const save = (tx: Tx, decision: SpendingDecision, comment?: string) => emit('sav
 
 <style scoped lang="scss">
 .ledger { display: flex; flex-direction: column; min-height: 0; flex: 1; border: 1px solid #dce5e2; border-radius: 10px; overflow: hidden; background: white; }
-.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 9px; padding: 3px 8px; color: #49635e; border-bottom: 1px solid #e1e8e6; }
-.tools :deep(.q-btn) { font-size: 12px !important; }
+.tools { display: flex; align-items: center; gap: 8px; padding: 4px 9px; white-space: nowrap; color: #49635e; border-bottom: 1px solid #e1e8e6; }
+.tools :deep(.q-btn) { font-size: 12px; min-height: 28px; padding-inline: 6px; }
+.view-options { font-size: 13px; min-width: 200px; }
+.view-options strong { padding: 3px 8px; color: #50645f; font-size: 12px; }
+
 .tools :deep(.q-icon) { font-size: 17px; }
 .book { flex: 1; min-height: 0; overflow: auto; border-radius: 0; scroll-padding-top: 74px; scrollbar-gutter: stable; }
 .book :deep(table) { width: 100%; min-width: var(--min); table-layout: fixed; border-spacing: 0; border-collapse: separate; }
@@ -160,8 +171,7 @@ const save = (tx: Tx, decision: SpendingDecision, comment?: string) => emit('sav
 .book :deep(.q-table .entry td) { border-bottom: 1px solid #edf1f0; }
 .book :deep(.q-table .entry .kind), .book :deep(.q-table .entry .bank), .book :deep(.q-table thead th) { padding: 0 9px; overflow: hidden; text-overflow: ellipsis; }
 .book :deep(.entry td::before) { display: none; }
-.book :deep(.entry:hover) { background: #f0f8f5; }
-.book :deep(.entry:focus-within) { background: #edf7f4; }
+
 .book th { position: sticky; text-align: left; }
 .book thead th { top: 0; z-index: 4; background: #fff; color: #586b6a; font-weight: 500; border-bottom: 1px solid #dbe5e1; }
 .book thead th.text-right { text-align: right; }

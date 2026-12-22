@@ -16,7 +16,7 @@ export type SpendingPocket = {
     createdAt: string
 }
 
-export type SpendingViewMode = 'journal' | 'daily'
+export type SpendingViewMode = 'table' | 'daily'
 
 export type SpendingArticle = { id: string; name: string; archived?: boolean }
 
