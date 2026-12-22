@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import {
     calcSpendingSummary,
+    parseSpendingAmount,
     hasSpendingSignMismatch,
     isTechnicalTransaction,
     isUnreviewedTransaction,
@@ -248,4 +249,14 @@ test('настройки по умолчанию и нормализация н�
     assert.deepEqual(empty.pockets, [])
     assert.deepEqual(empty.selectedPocketIds, [])
     assert.equal(empty.viewMode, 'journal')
+})
+
+test('ручной ввод принимает банковский минус и разделители тысяч, отклоняет неоднозначные суммы', () => {
+    assert.equal(parseSpendingAmount('−800'), -800)
+    assert.equal(parseSpendingAmount('−1\u202f234,56'), -1234.56)
+    assert.equal(parseSpendingAmount('+1 000'), 1000)
+    assert.equal(parseSpendingAmount('-0.01'), -0.01)
+    for (const raw of ['0', '1 2', '123,456', '1.2,3', '--1', '']) {
+        assert.equal(parseSpendingAmount(raw), undefined)
+    }
 })

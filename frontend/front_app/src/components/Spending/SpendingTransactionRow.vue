@@ -11,7 +11,9 @@
                 <span v-if="technical" class="tx-tech" title="Техническая операция: скрывается переключателем «Скрыть технические»">тех.</span>
             </div>
             <div class="tx-decision-line" :class="`tx-decision-line--${decision.tone}`" :title="decision.tooltip">
-                <span class="tx-decision-text">{{ decision.lead }}</span>
+                <span class="tx-decision-text">
+                    {{ decision.lead }}<template v-if="state === 'review'"> → {{ primaryPocketName || 'Без счёта' }}</template>
+                </span>
                 <template v-if="decision.amount !== undefined">
                     <span class="tx-dot">·</span>
                     <span class="money-blur">{{ formatMoney(decision.amount) }}</span>

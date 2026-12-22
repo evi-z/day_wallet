@@ -33,7 +33,7 @@
                 </q-card-section>
                 <q-card-actions align="right" class="dialog-actions">
                     <q-btn v-close-popup flat no-caps label="Отмена" />
-                    <q-btn type="submit" unelevated no-caps color="primary" label="Добавить" :disable="!canSave" />
+                    <q-btn type="submit" unelevated no-caps color="primary" label="Добавить" :loading="saving" :disable="!canSave" />
                 </q-card-actions>
             </form>
         </q-card>
@@ -43,13 +43,14 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import { SPENDING_MOVEMENT_KINDS, SPENDING_MOVEMENT_KIND_LABELS } from 'src/domain/spending/labels'
-import { isSpendingIsoDate, roundSpendingMoney } from 'src/domain/spending/calc'
+import { isSpendingIsoDate, parseSpendingAmount } from 'src/domain/spending/calc'
 import { createReviewDecision } from 'src/domain/spending/defaults'
 import type { SpendingMovementKind, SpendingTransactionData } from 'src/domain/spending/types'
 
 const props = defineProps<{
     modelValue: boolean
     defaultDate: string
+    saving: boolean
 }>()
 
 const emit = defineEmits<{
@@ -84,14 +85,7 @@ watch(() => props.modelValue, value => {
 
 const isIsoDate = (value: string): boolean => isSpendingIsoDate(value)
 
-const parsedAmount = computed<number | undefined>(() => {
-    const raw = form.amount.trim().replace(/\s/g, '').replace(',', '.')
-    if (!raw) return undefined
-    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(raw)) return undefined
-    const value = roundSpendingMoney(Number(raw))
-    if (!Number.isFinite(value) || value === 0) return undefined
-    return value
-})
+const parsedAmount = computed(() => parseSpendingAmount(form.amount))
 
 const canSave = computed(() => isIsoDate(form.date) && !!form.title.trim() && parsedAmount.value !== undefined)
 

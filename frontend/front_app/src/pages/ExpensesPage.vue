@@ -77,7 +77,7 @@
         <SpendingPocketsDialog v-model="pocketsOpen" :pockets="pockets"
             @add="handleAddPocket" @rename="handleRenamePocket" @archive="handleArchivePocket" />
 
-        <SpendingManualEntryDialog v-model="manualOpen" :default-date="manualDefaultDate"
+        <SpendingManualEntryDialog v-model="manualOpen" :saving="creatingManual" :default-date="manualDefaultDate"
             @create="handleCreateManual" />
 
         <SpendingTransactionEditor v-model="editorOpen" :transaction="editingTransaction"
@@ -137,6 +137,7 @@ const hideTechnical = ref(false)
 
 const pocketsOpen = ref(false)
 const manualOpen = ref(false)
+const creatingManual = ref(false)
 const editorOpen = ref(false)
 const editingTransaction = ref<SpendingTransactionData | null>(null)
 const editorAction = ref<SpendingPartAction | 'split' | null>(null)
@@ -255,19 +256,23 @@ const loadTransactions = async () => {
 
 const persistDecision = async (transaction: SpendingTransactionData, decision: SpendingDecision) => {
     const index = transactions.value.findIndex(item => item.id === transaction.id)
-    if (index < 0) return
+    if (index < 0) return false
     const doc = transactions.value[index]!
     const updated: SpendingTransactionDBData = { ...doc, decision }
     try {
         const result = await app.userDb!.saveSpendingTransaction(updated)
-        transactions.value[index] = {
+        const current = transactions.value.findIndex(item => item.id === transaction.id)
+        if (current < 0) return false
+        transactions.value[current] = {
             ...updated,
             _rev: result.rev,
             updated_at: new Date().toISOString(),
         }
+        return true
     } catch (error) {
         console.error('Не удалось сохранить решение по операции:', error)
         $q.notify({ type: 'negative', message: 'Не удалось сохранить решение' })
+        return false
     }
 }
 
@@ -304,8 +309,9 @@ const openTransactionById = (transactionId: string) => {
 
 const handleSaveDecision = async (decision: SpendingDecision) => {
     if (!editingTransaction.value) return
-    await persistDecision(editingTransaction.value, decision)
-    editorOpen.value = false
+    const transaction = editingTransaction.value
+    const saved = await persistDecision(transaction, decision)
+    if (saved && editingTransaction.value === transaction) editorOpen.value = false
 }
 
 const handleDeleteTransaction = async (transactionId: string) => {
@@ -323,13 +329,23 @@ const handleDeleteTransaction = async (transactionId: string) => {
 }
 
 const handleCreateManual = async (data: Omit<SpendingTransactionData, 'id'>) => {
+    if (creatingManual.value) return
+    creatingManual.value = true
     try {
         await app.userDb!.createSpendingTransaction({ id: createSpendingId('tx'), ...data })
-        await loadTransactions()
         manualOpen.value = false
     } catch (error) {
         console.error('Не удалось добавить операцию:', error)
         $q.notify({ type: 'negative', message: 'Не удалось добавить операцию' })
+        return
+    } finally {
+        creatingManual.value = false
+    }
+    try {
+        await loadTransactions()
+    } catch (error) {
+        console.error('Не удалось обновить журнал:', error)
+        $q.notify({ type: 'warning', message: 'Операция сохранена. Обновите страницу, чтобы увидеть её в журнале.' })
     }
 }
 

@@ -7,6 +7,13 @@ import type {
 
 export const roundSpendingMoney = (value: number): number => Math.round(value * 100) / 100
 
+export const parseSpendingAmount = (input: string): number | undefined => {
+    const raw = input.trim().replace(/^−/, '-').replace(',', '.')
+    if (!/^[+-]?\s*(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:\.\d{1,2})?$/.test(raw)) return undefined
+    const cents = Math.round(Number(raw.replace(/\s/g, '')) * 100)
+    return Number.isSafeInteger(cents) && cents !== 0 ? cents / 100 : undefined
+}
+
 const toNumber = (value: unknown): number => {
     const num = typeof value === 'number' ? value : Number(value)
     return Number.isFinite(num) ? num : 0
