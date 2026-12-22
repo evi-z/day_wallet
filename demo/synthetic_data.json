@@ -303,7 +303,8 @@
             "action": "expense",
             "amount": 1200,
             "accrualDate": "2026-11-28",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "food"
           }
         ]
       },
@@ -330,7 +331,7 @@
             "amount": 650,
             "accrualDate": "2026-12-01",
             "pocketId": "pocket-life",
-            "comment": "Завтрак с коллегами"
+            "articleId": "food"
           }
         ]
       },
@@ -433,16 +434,14 @@
             "action": "expense",
             "amount": 3200,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-ops",
-            "comment": "Набор для дома"
+            "pocketId": "pocket-ops"
           },
           {
             "id": "demo-part-007",
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-life",
-            "comment": "Личная покупка"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -604,8 +603,7 @@
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-06",
-            "pocketId": "pocket-life",
-            "comment": "Входящая сторона перевода зачтена как расход Жизни"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -649,13 +647,14 @@
             "amount": 320,
             "accrualDate": "2026-12-07",
             "pocketId": "pocket-life",
-            "comment": "Поездка вечером после долгой встречи; чек сохранён в почте, проверить при сверке месяца"
+            "articleId": "transport"
           }
         ]
       },
       "route": "Карта",
       "created_at": "2026-12-07T10:00:00.000Z",
-      "updated_at": "2026-12-21T09:00:00.000Z"
+      "updated_at": "2026-12-21T09:00:00.000Z",
+      "comment": "Поездка вечером после встречи, чек сохранён в почте"
     },
     {
       "_id": "spending_tx:demo-dec-08-pharmacy",
@@ -727,8 +726,7 @@
             "action": "expense",
             "amount": 900,
             "accrualDate": "2026-12-09",
-            "pocketId": "pocket-life",
-            "comment": "Часть заказа уже подтверждена"
+            "pocketId": "pocket-life"
           }
         ],
         "remainder": "review"
@@ -755,8 +753,7 @@
             "action": "compensation",
             "amount": 200,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life",
-            "comment": "Зачтено днём покупки"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -799,7 +796,8 @@
             "action": "expense",
             "amount": 800,
             "accrualDate": "2026-12-10",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "food"
           }
         ]
       },
@@ -825,16 +823,14 @@
             "action": "expense",
             "amount": 1600,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-life",
-            "comment": "Лекарства"
+            "pocketId": "pocket-life"
           },
           {
             "id": "demo-part-020",
             "action": "expense",
             "amount": 800,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-ops",
-            "comment": "Бытовая химия"
+            "pocketId": "pocket-ops"
           }
         ]
       },
@@ -1224,7 +1220,8 @@
             "action": "expense",
             "amount": 1200,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-ops"
+            "pocketId": "pocket-ops",
+            "articleId": "transport"
           }
         ]
       },
@@ -1284,13 +1281,15 @@
             "action": "expense",
             "amount": 217,
             "accrualDate": "2026-12-01",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "transport"
           }
         ]
       },
       "route": "Карта",
       "created_at": "2026-12-01T10:00:00.000Z",
-      "updated_at": "2026-12-21T09:00:00.000Z"
+      "updated_at": "2026-12-21T09:00:00.000Z",
+      "comment": "Поездка вечером после встречи, чек сохранён в почте"
     },
     {
       "_id": "spending_tx:demo-fill-002",
@@ -1369,8 +1368,7 @@
             "action": "expense",
             "amount": 328,
             "accrualDate": "2026-12-02",
-            "pocketId": "pocket-life",
-            "comment": "Короткая заметка"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -1414,7 +1412,7 @@
             "amount": 402,
             "accrualDate": "2026-12-02",
             "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "articleId": "home"
           }
         ]
       },
@@ -1483,7 +1481,8 @@
             "action": "expense",
             "amount": 513,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "food"
           }
         ]
       },
@@ -1509,7 +1508,8 @@
             "action": "expense",
             "amount": 550,
             "accrualDate": "2026-12-04",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "transport"
           }
         ]
       },
@@ -1552,8 +1552,7 @@
             "action": "expense",
             "amount": 624,
             "accrualDate": "2026-12-04",
-            "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -1579,7 +1578,8 @@
             "action": "expense",
             "amount": 661,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "transport"
           }
         ]
       },
@@ -1606,20 +1606,22 @@
             "amount": 349,
             "accrualDate": "2026-12-05",
             "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "articleId": "transport"
           },
           {
             "id": "demo-part-047",
             "action": "expense",
             "amount": 349,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-ops"
+            "pocketId": "pocket-ops",
+            "articleId": "transport"
           }
         ]
       },
       "route": "Наличные",
       "created_at": "2026-12-05T10:00:00.000Z",
-      "updated_at": "2026-12-21T09:00:00.000Z"
+      "updated_at": "2026-12-21T09:00:00.000Z",
+      "comment": "Поездка вечером после встречи, чек сохранён в почте"
     },
     {
       "_id": "spending_tx:demo-fill-015",
@@ -1751,8 +1753,7 @@
             "action": "expense",
             "amount": 920,
             "accrualDate": "2026-12-07",
-            "pocketId": "pocket-life",
-            "comment": "Короткая заметка"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -1778,7 +1779,8 @@
             "action": "expense",
             "amount": 957,
             "accrualDate": "2026-12-07",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "home"
           }
         ]
       },
@@ -1821,7 +1823,8 @@
             "action": "expense",
             "amount": 1031,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "transport"
           }
         ]
       },
@@ -1847,8 +1850,7 @@
             "action": "expense",
             "amount": 1068,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -1907,7 +1909,8 @@
             "action": "expense",
             "amount": 1142,
             "accrualDate": "2026-12-09",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "transport"
           }
         ]
       },
@@ -1930,7 +1933,8 @@
       },
       "route": "Карта",
       "created_at": "2026-12-09T10:00:00.000Z",
-      "updated_at": "2026-12-21T09:00:00.000Z"
+      "updated_at": "2026-12-21T09:00:00.000Z",
+      "comment": "Поездка вечером после встречи, чек сохранён в почте"
     },
     {
       "_id": "spending_tx:demo-fill-028",
@@ -1950,8 +1954,7 @@
             "action": "expense",
             "amount": 1216,
             "accrualDate": "2026-12-10",
-            "pocketId": "pocket-life",
-            "comment": "Короткая заметка"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -2046,8 +2049,7 @@
             "action": "expense",
             "amount": 1364,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-life",
-            "comment": "Короткая заметка"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -2116,7 +2118,8 @@
             "action": "expense",
             "amount": 1475,
             "accrualDate": "2026-12-12",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "food"
           }
         ]
       },
@@ -2143,14 +2146,15 @@
             "amount": 756,
             "accrualDate": "2026-12-12",
             "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "articleId": "transport"
           },
           {
             "id": "demo-part-065",
             "action": "expense",
             "amount": 756,
             "accrualDate": "2026-12-12",
-            "pocketId": "pocket-ops"
+            "pocketId": "pocket-ops",
+            "articleId": "transport"
           }
         ]
       },
@@ -2219,7 +2223,8 @@
             "action": "expense",
             "amount": 1623,
             "accrualDate": "2026-12-13",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "transport"
           }
         ]
       },
@@ -2288,8 +2293,7 @@
             "action": "expense",
             "amount": 1734,
             "accrualDate": "2026-12-14",
-            "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -2384,7 +2388,8 @@
             "action": "expense",
             "amount": 1882,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "home"
           }
         ]
       },
@@ -2444,7 +2449,7 @@
             "amount": 1956,
             "accrualDate": "2026-12-16",
             "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "articleId": "food"
           }
         ]
       },
@@ -2582,8 +2587,7 @@
             "action": "expense",
             "amount": 2178,
             "accrualDate": "2026-12-18",
-            "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -2626,8 +2630,7 @@
             "action": "expense",
             "amount": 2252,
             "accrualDate": "2026-12-19",
-            "pocketId": "pocket-life",
-            "comment": "Короткая заметка"
+            "pocketId": "pocket-life"
           }
         ]
       },
@@ -2680,20 +2683,22 @@
             "amount": 1163,
             "accrualDate": "2026-12-20",
             "pocketId": "pocket-life",
-            "comment": "Длинный комментарий для проверки компактности строки: он хранится в решении и открывается только по запросу, не растягивая журнал"
+            "articleId": "food"
           },
           {
             "id": "demo-part-083",
             "action": "expense",
             "amount": 1163,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-ops"
+            "pocketId": "pocket-ops",
+            "articleId": "food"
           }
         ]
       },
       "route": "Наличные",
       "created_at": "2026-12-20T10:00:00.000Z",
-      "updated_at": "2026-12-21T09:00:00.000Z"
+      "updated_at": "2026-12-21T09:00:00.000Z",
+      "comment": "Обед с коллегами"
     },
     {
       "_id": "spending_tx:demo-fill-059",
@@ -2713,7 +2718,8 @@
             "action": "expense",
             "amount": 2363,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "home"
           }
         ]
       },
@@ -2756,7 +2762,8 @@
             "action": "expense",
             "amount": 237,
             "accrualDate": "2026-12-21",
-            "pocketId": "pocket-life"
+            "pocketId": "pocket-life",
+            "articleId": "home"
           }
         ]
       },
@@ -2928,7 +2935,21 @@
       ],
       "viewMode": "journal",
       "created_at": "2026-12-01T00:00:00.000Z",
-      "updated_at": "2026-12-21T09:00:00.000Z"
+      "updated_at": "2026-12-21T09:00:00.000Z",
+      "articles": [
+        {
+          "id": "food",
+          "name": "Питание"
+        },
+        {
+          "id": "transport",
+          "name": "Транспорт"
+        },
+        {
+          "id": "home",
+          "name": "Дом"
+        }
+      ]
     }
   ]
 }

@@ -115,7 +115,7 @@ test('возврат в другой день: зачёт днём получе�
         part('p2', 'compensation', 300, '2026-12-12', 'life'),
     ]), { kind: 'refund' })
     const refundMoved = tx('refund-moved', '2026-12-12', 300, resolved([
-        part('p3', 'compensation', 300, '2026-12-10', 'life', { comment: 'Зачёт в день покупки' }),
+        part('p3', 'compensation', 300, '2026-12-10', 'life'),
     ]), { kind: 'refund' })
 
     const separateDays = calcSpendingSummary([purchase, refundReceived], pockets, { pocketIds: ['life'] })
@@ -268,7 +268,7 @@ test('быстрый учёт не меняет банковский знак и
     assert.equal(operation.amount, 1000)
     assert.equal(decision.parts![0]!.pocketId, 'ops')
     assert.equal(transactionHasSignMismatch({ ...operation, decision }), true)
-    const old = { ...decision.parts![0]!, article: 'Дом', comment: 'Тест', accrualDate: '2026-11-30' }
+    const old = { ...decision.parts![0]!, articleId: 'home', accrualDate: '2026-11-30' }
     const changed = chooseDecision({ ...operation, decision: resolved([old]) }, 'compensation', 'life')
     assert.deepEqual(changed.parts, [{ ...old, action: 'compensation' }])
     assert.deepEqual(chooseDecision(operation, 'transfer'), { state: 'transfer' })
@@ -310,8 +310,23 @@ test('фильтр строк оставляет полный итог дня, �
 test('быстрая правка следующей ячейки сохраняет уже записанную статью', () => {
     const original = part('a', 'expense', 50, '2026-12-01', 'life')
     const base = resolved([original])
-    const saved = resolved([{ ...original, article: 'Дом' }])
+    const saved = resolved([{ ...original, articleId: 'home' }])
     const next = resolved([{ ...original, pocketId: 'ops' }])
-    assert.deepEqual(mergeInlineDecision(base, next, saved).parts, [{ ...original, article: 'Дом', pocketId: 'ops' }])
+    assert.deepEqual(mergeInlineDecision(base, next, saved).parts, [{ ...original, articleId: 'home', pocketId: 'ops' }])
     assert.equal(mergeInlineDecision(base, base, saved), saved)
+})
+
+test('статьи сохраняются в настройках, комментарий общий для частей операции', () => {
+    const articles = [{ id: 'food', name: 'Еда', archived: true }]
+    assert.deepEqual(normalizeSpendingSettings({ articles }).articles, articles)
+    const date = '2026-12-05'
+    const purchase = tx('a', date, -500, resolved([
+        part('one', 'expense', 150, date, 'life', { articleId: 'food' }),
+        part('two', 'expense', 350, date, 'life'),
+    ]), { comment: 'Обед' })
+    const summary = calcSpendingSummary([purchase], pockets)
+    const items = summary.pockets[0]!.bucket.parts
+    assert.deepEqual(items.map(item => item.transactionComment), ['Обед', 'Обед'])
+    assert.equal(items[0]!.part.articleId, 'food')
+    assert.equal(summary.totals.net, 500)
 })

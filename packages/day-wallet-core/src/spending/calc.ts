@@ -96,6 +96,7 @@ export const suggestSpendingAction = (
 export type SpendingSummaryPart = {
     transactionId: string
     transactionTitle: string
+    transactionComment?: string
     transactionDate: string
     bankAmount: number
     kind: SpendingTransactionData['kind']
@@ -252,6 +253,7 @@ export const calcSpendingSummary = (
                 bankAmount: roundSpendingMoney(toNumber(transaction.amount)),
                 kind: transaction.kind,
                 part,
+                ...(transaction.comment ? { transactionComment: transaction.comment } : {}),
                 signMismatch: hasSpendingSignMismatch(transaction, part),
             }
             if (part.action === 'income') {

@@ -59,6 +59,9 @@
                                     <q-select :model-value="part.pocketId ?? ''" :options="pocketOptions"
                                         emit-value map-options dense outlined label="Карман" class="part-pocket"
                                         @update:model-value="value => changePocket(part, value)" />
+                                    <q-select :model-value="part.articleId ?? ''" :options="articleOptions(part)"
+                                        dense outlined emit-value map-options label="Статья" class="part-article"
+                                        @update:model-value="value => changeArticle(part, value)" />
                                     <q-input :model-value="part.accrualDate" type="date" dense outlined
                                         label="Дата зачёта" class="part-date" hide-bottom-space
                                         :error="!isIsoDate(part.accrualDate)"
@@ -68,12 +71,6 @@
                                         aria-label="Удалить часть" @click="removePart(index)">
                                         <q-tooltip>Удалить часть</q-tooltip>
                                     </q-btn>
-                                </div>
-                                <div class="part-extra">
-                                    <q-input v-model="part.article" dense outlined label="Статья (необязательно)"
-                                        class="part-article" hide-bottom-space />
-                                    <q-input v-model="part.comment" dense outlined label="Комментарий к части"
-                                        class="part-comment" hide-bottom-space />
                                 </div>
                             </div>
                         </div>
@@ -167,6 +164,7 @@ import {
 import type {
     SpendingDecision,
     SpendingPart,
+    SpendingArticle,
     SpendingPartAction,
     SpendingPocket,
     SpendingTransactionData,
@@ -182,6 +180,8 @@ type EditorMode = 'review' | 'transfer' | 'ignore' | 'parts'
 const props = defineProps<{
     modelValue: boolean
     transaction: SpendingTransactionData | null
+    articles: SpendingArticle[]
+    createArticle: (select: (id: string) => void) => void
     pockets: SpendingPocket[]
     defaultPocketId?: string
     initialAction?: SpendingPartAction | 'split' | null
@@ -330,6 +330,18 @@ const removePart = (index: number) => {
     parts.value.splice(index, 1)
 }
 
+const articleOptions = (part: SpendingPart) => [
+    { label: 'Без статьи', value: '' },
+    ...props.articles.filter(a => !a.archived || a.id === part.articleId)
+        .map(a => ({ label: a.name, value: a.id })),
+    { label: '+ Новая статья', value: 'new' },
+]
+const changeArticle = (part: SpendingPart, id: string) => {
+    if (id === 'new') props.createArticle(value => { part.articleId = value })
+    else if (id) part.articleId = id
+    else delete part.articleId
+}
+
 const changePocket = (part: SpendingPart, value: string) => {
     if (value === '__new__') {
         $q.dialog({
@@ -380,10 +392,7 @@ const buildDecision = (): SpendingDecision => {
         }
         const pocketId = part.pocketId?.trim()
         if (pocketId) result.pocketId = pocketId
-        const article = part.article?.trim()
-        if (article) result.article = article
-        const comment = part.comment?.trim()
-        if (comment) result.comment = comment
+        if (part.articleId) result.articleId = part.articleId
         return result
     })
     if (remainder.value <= 0.004) return { state: 'resolved', parts: cleanParts }
@@ -413,7 +422,7 @@ const confirmDelete = () => {
 
 <style lang="scss" scoped>
 .editor-dialog {
-    width: 680px;
+    width: 820px;
     max-width: 96vw;
     max-height: 88dvh;
     border-radius: 12px;
@@ -538,21 +547,16 @@ h2 {
 
 .part-grid {
     display: grid;
-    grid-template-columns: 122px 122px minmax(120px, 1fr) 138px 28px;
+    grid-template-columns: 144px 112px minmax(0, 1fr) minmax(0, 1fr) 142px 30px;
     gap: 6px;
-    align-items: start;
+    align-items: center;
 }
 
-.part-amount :deep(input) {
-    text-align: right;
-}
-
-.part-extra {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-    gap: 6px;
-    margin-top: 6px;
-}
+.part-grid > * { min-width: 0; }
+.part-grid :deep(.q-field__native) { flex-wrap: nowrap; }
+.part-grid :deep(.q-select .q-field__native > span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.part-amount :deep(input) { text-align: center; padding-block: 0; height: 40px; }
+.part-remove { justify-self: center; }
 
 .parts-footer {
     display: flex;
@@ -692,10 +696,6 @@ h2 {
         margin-top: -2px;
     }
 
-    .part-extra {
-        grid-template-columns: 1fr;
-        margin-top: 4px;
-    }
 
     .editor-delete {
         padding-inline: 4px;

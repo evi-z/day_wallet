@@ -18,7 +18,10 @@ export type SpendingPocket = {
 
 export type SpendingViewMode = 'journal' | 'daily'
 
+export type SpendingArticle = { id: string; name: string; archived?: boolean }
+
 export type SpendingSettingsData = {
+    articles?: SpendingArticle[]
     pockets: SpendingPocket[]
     /** Выбранные карманы; порядок задаёт колонки сводки */
     selectedPocketIds: string[]
@@ -51,8 +54,7 @@ export type SpendingPart = {
     /** Карман (бюджет); отсутствие означает «Без счёта» */
     pocketId?: string
     /** Описательная статья, не влияет на математику */
-    article?: string
-    comment?: string
+    articleId?: string
 }
 
 export type SpendingDecisionState = 'review' | 'transfer' | 'ignore' | 'resolved' | 'partial'

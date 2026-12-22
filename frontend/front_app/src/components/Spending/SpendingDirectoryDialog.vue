@@ -3,8 +3,9 @@
         <q-card class="pockets-dialog">
             <q-card-section class="dialog-head">
                 <div>
-                    <h2>Карманы</h2>
-                    <div class="dialog-hint">
+                    <h2>{{ articles ? 'Статьи расходов' : 'Карманы' }}</h2>
+                    <div v-if="articles" class="dialog-hint">Архивные статьи остаются в истории и скрываются при выборе.</div>
+                    <div v-else class="dialog-hint">
                         Карман — это условный бюджет, например «Жизнь» или «Операционка». Архив сохраняет историю операций
                     </div>
                 </div>
@@ -12,7 +13,7 @@
             </q-card-section>
             <q-separator />
             <q-card-section class="pockets-body">
-                <div v-if="!pockets.length" class="pockets-empty">Пока нет ни одного кармана</div>
+                <div v-if="!entries.length" class="pockets-empty">{{ articles ? 'Пока нет статей' : 'Пока нет ни одного кармана' }}</div>
                 <div v-for="pocket in ordered" :key="pocket.id" class="pocket-row" :class="{ 'pocket-row--archived': pocket.archived }">
                     <div class="pocket-row__name">
                         <span>{{ pocket.name }}</span>
@@ -27,7 +28,7 @@
                 </div>
             </q-card-section>
             <q-card-actions align="right" class="dialog-actions">
-                <q-btn outline no-caps color="primary" icon="sym_o_add" label="Новый карман" @click="add" />
+                <q-btn outline no-caps color="primary" icon="sym_o_add" :label="articles ? 'Новая статья' : 'Новый карман'" @click="add" />
                 <q-btn flat no-caps label="Готово" v-close-popup />
             </q-card-actions>
         </q-card>
@@ -37,37 +38,39 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useQuasar } from 'quasar'
-import type { SpendingPocket } from 'src/domain/spending/types'
+import type { SpendingArticle, SpendingPocket } from 'src/domain/spending/types'
 
+type Entry = SpendingArticle | SpendingPocket
 const props = defineProps<{
+    articles?: boolean
     modelValue: boolean
-    pockets: SpendingPocket[]
+    entries: Entry[]
 }>()
 
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
     add: [name: string]
     rename: [id: string, name: string]
-    archive: [pocket: SpendingPocket, archived: boolean]
+    archive: [pocket: Entry, archived: boolean]
 }>()
 
 const $q = useQuasar()
-const ordered = computed(() => [...props.pockets].sort((left, right) =>
+const ordered = computed(() => [...props.entries].sort((left, right) =>
     Number(!!left.archived) - Number(!!right.archived) || left.name.localeCompare(right.name, 'ru')))
 
 const validName = (name: string, excludeId?: string): string | null => {
     const trimmed = name.trim()
     if (!trimmed) return 'Введите название'
-    if (props.pockets.some(pocket => pocket.id !== excludeId
+    if (props.entries.some(pocket => pocket.id !== excludeId
         && pocket.name.trim().toLowerCase() === trimmed.toLowerCase())) {
-        return 'Карман с таким названием уже есть'
+        return 'Такое название уже есть'
     }
     return null
 }
 
 const add = () => {
     $q.dialog({
-        title: 'Новый карман',
+        title: props.articles ? 'Новая статья' : 'Новый карман',
         prompt: {
             model: '',
             label: 'Название',
@@ -79,9 +82,9 @@ const add = () => {
     }).onOk((value: string) => emit('add', value.trim()))
 }
 
-const rename = (pocket: SpendingPocket) => {
+const rename = (pocket: Entry) => {
     $q.dialog({
-        title: 'Название кармана',
+        title: props.articles ? 'Название статьи' : 'Название кармана',
         prompt: {
             model: pocket.name,
             label: 'Название',

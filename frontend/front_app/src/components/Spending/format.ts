@@ -68,7 +68,7 @@ export const decisionSummary = (
     const decision = transaction.decision ?? { state: 'review' }
     const parts = decision.parts ?? []
     const mismatch = transactionHasSignMismatch(transaction)
-    const hasComment = parts.some(part => !!part.comment?.trim())
+    const hasComment = !!transaction.comment?.trim()
     const pocketName = (part: SpendingPart) => part.pocketId
         ? (pocketNameById.get(part.pocketId) ?? 'Карман недоступен')
         : 'Без счёта'
@@ -116,8 +116,6 @@ export const decisionSummary = (
         const moved = part.accrualDate && part.accrualDate !== transaction.date
         const extra: string[] = []
         if (moved) extra.push(`зачтено ${formatShortDate(part.accrualDate)}`)
-        if (part.article?.trim()) extra.push(`статья: ${part.article.trim()}`)
-        if (part.comment?.trim()) extra.push(`комментарий: ${part.comment.trim()}`)
         return {
             lead: part.action === 'income' && !part.pocketId
                 ? SPENDING_ACTION_LABELS[part.action]

@@ -15,7 +15,6 @@
                 </div></q-menu>
             </q-btn>
         </div>
-        <datalist id="articles"><option v-for="name in articles" :key="name" :value="name" /></datalist>
         <q-markup-table ref="grid" flat dense separator="none" class="book" :style="{ '--min': minWidth + 'px' }">
             <colgroup>
                 <col><col style="width: clamp(118px, 8vw, 145px)"><col v-if="prefs.visible.kind" style="width: clamp(137px, 10vw, 182px)">
@@ -43,7 +42,8 @@
                     </button>
                 </th></tr>
                 <template v-if="!closed.has(day.date)">
-                    <SpendingTableRow v-for="tx in day.items" :key="tx.id" :tx="tx" :visible="prefs.visible"
+                    <SpendingTableRow v-for="tx in day.items" :key="tx.id" :tx="tx" :articles="articles" :create-article="createArticle"
+                        :visible="prefs.visible"
                         :pockets="pockets" :primary="primary" :ensure-pocket="ensurePocket"
                         @edit="edit" @focus="focusRow" @save="save" />
                     <tr class="subtotal"><td :colspan="span">
@@ -74,7 +74,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { groupDays, optionalColumns } from 'src/domain/spending/table'
 import type { SpendingSummary } from 'src/domain/spending/calc'
 import { isUnreviewedTransaction } from 'src/domain/spending/calc'
-import type { SpendingTransactionData as Tx, SpendingDecision, SpendingPocket } from 'src/domain/spending/types'
+import type { SpendingTransactionData as Tx, SpendingArticle, SpendingDecision, SpendingPocket } from 'src/domain/spending/types'
 import { formatMoney } from 'src/domain/budget/format'
 import { formatShortDate, formatSignedMoney } from './format'
 import SpendingTableRow from './SpendingTableRow.vue'
@@ -82,7 +82,8 @@ import SpendingTableRow from './SpendingTableRow.vue'
 const props = defineProps<{
     rows: Tx[]
     summary: SpendingSummary
-    articles: string[]
+    articles: SpendingArticle[]
+    createArticle: (select: (id: string) => void) => void
     pockets: SpendingPocket[]
     primary?: string
     ensurePocket: (name: string) => string
@@ -164,15 +165,19 @@ const save = (tx: Tx, decision: SpendingDecision, comment?: string) => emit('sav
 .book th { position: sticky; text-align: left; }
 .book thead th { top: 0; z-index: 4; background: #fff; color: #586b6a; font-weight: 500; border-bottom: 1px solid #dbe5e1; }
 .book thead th.text-right { text-align: right; }
-.band th { top: 34px; z-index: 3; background: #e7efef; }
+.band th { top: 34px; z-index: 3; background: #214f62; }
 .day, .totals { display: flex; align-items: center; gap: 6px 14px; width: 100%; padding: 0 12px; font-size: 12px; }
-.day { height: 34px; border: none; background: transparent; cursor: pointer; color: #244442; }
+.day { height: 34px; border: none; background: transparent; cursor: pointer; color: white; }
 .day strong { font-size: 13px; }
 .day .q-icon { margin-right: -8px; }
-.day:hover { background: #dfeceb; }
-.count { color: #647a79; }
+.day:hover { background: #2c6175; }
+.count { color: #d2e6ed; }
+.day .net { color: white; }
+.day .pending { color: #693706; background: #ffe3ae; padding: 1px 8px; border-radius: 10px; font-weight: 500; }
+.day[aria-expanded="false"] { border-bottom: 2px solid white; }
+.day:focus-visible { outline: 2px solid #91d3cc; outline-offset: -3px; }
 .pending { color: #a45513; }
-.totals { flex-wrap: wrap; min-height: 35px; padding-block: 6px; background: #f0f7f3; color: #356152; font-variant-numeric: tabular-nums; }
+.totals { flex-wrap: wrap; min-height: 35px; padding-block: 6px; background: #dff1e7; color: #225342; border-top: 1px solid #c6e1d2; font-variant-numeric: tabular-nums; }
 .net { margin-left: auto; font-size: 13px; color: #065f46; }
-.subtotal td { border-bottom: 8px solid #f5f7f6; }
+.subtotal td { border-bottom: 12px solid white; }
 </style>

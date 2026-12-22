@@ -27,6 +27,8 @@
                         </q-btn>
                     </div>
 
+                    <q-btn flat dense no-caps icon="sym_o_label" size="sm" label="Статьи" color="primary"
+                        @click="articlesOpen = true" />
                     <div class="toolbar-stats">
                         <span class="stat-line" title="Итог по выбранным карманам и без счёта за период">
                             Итого <strong class="money-blur">{{ formatMoney(summary.totals.net) }}</strong>
@@ -77,25 +79,29 @@
 
             <template v-if="!loading">
                 <SpendingTable v-if="viewMode === 'table'" :rows="journalTransactions" :summary="summary"
-                    :articles="articles" :pockets="pockets" :primary="primaryPocketId" :ensure-pocket="ensurePocket"
+                    :articles="articles" :create-article="createArticle" :pockets="pockets" :primary="primaryPocketId" :ensure-pocket="ensurePocket"
                     :empty-text="journalEmptyText" :filtered="statusFilter === 'review' || hideTechnical"
                     :undoable="!!lastEdit" @undo="undo" @focus="retained = $event" @edit="openEditor" @save="persistDecision" />
                 <div v-else class="other-view">
                     <SpendingJournal v-if="viewMode === 'journal'" :transactions="journalTransactions"
                         :pockets="pockets" :primary-pocket-id="primaryPocketId" :empty-text="journalEmptyText"
                         @quick="handleQuick" @state="handleState" @edit="openEditor" />
-                    <SpendingSummary v-else :summary="summary" @edit-transaction="openTransactionById" />
+                    <SpendingSummary v-else :articles="articles" :summary="summary" @edit-transaction="openTransactionById" />
                 </div>
             </template>
         </div>
 
-        <SpendingPocketsDialog v-model="pocketsOpen" :pockets="pockets"
+        <SpendingDirectoryDialog v-model="pocketsOpen" :entries="pockets"
             @add="handleAddPocket" @rename="handleRenamePocket" @archive="handleArchivePocket" />
 
+        <SpendingDirectoryDialog v-model="articlesOpen" articles :entries="articles" @add="addArticle"
+            @rename="(id,name) => updateArticle(id, { name })"
+            @archive="(article,archived) => updateArticle(article.id, { archived })" />
         <SpendingManualEntryDialog v-model="manualOpen" :saving="creatingManual" :default-date="manualDefaultDate"
             @create="handleCreateManual" />
 
         <SpendingTransactionEditor v-model="editorOpen" :transaction="editingTransaction"
+            :articles="articles" :create-article="createArticle"
             :pockets="pockets" :default-pocket-id="primaryPocketId" :initial-action="editorAction"
             :ensure-pocket="ensurePocket" @save="handleSaveDecision" @delete="handleDeleteTransaction" />
     </q-page>
@@ -108,7 +114,7 @@ import InnerLoading from 'src/components/InnerLoading/index.vue'
 import SpendingTable from 'src/components/Spending/SpendingTable.vue'
 import SpendingJournal from 'src/components/Spending/SpendingJournal.vue'
 import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
-import SpendingPocketsDialog from 'src/components/Spending/SpendingPocketsDialog.vue'
+import SpendingDirectoryDialog from 'src/components/Spending/SpendingDirectoryDialog.vue'
 import SpendingManualEntryDialog from 'src/components/Spending/SpendingManualEntryDialog.vue'
 import SpendingTransactionEditor from 'src/components/Spending/SpendingTransactionEditor.vue'
 import { mergeInlineDecision } from 'src/domain/spending/table'
@@ -124,6 +130,7 @@ import {
 } from 'src/domain/spending/calc'
 import { createSpendingId } from 'src/domain/spending/defaults'
 import type {
+    SpendingArticle,
     SpendingDecision,
     SpendingPart,
     SpendingPartAction,
@@ -182,8 +189,24 @@ const setDefault = (e: Event) => {
     defaultPocket.value = (e.target as HTMLSelectElement).value
     localStorage.setItem(prefsKey + '-pocket', defaultPocket.value)
 }
-const articles = computed(() => [...new Set(transactions.value.flatMap(tx =>
-    tx.decision.parts?.flatMap(p => p.article ? [p.article] : []) ?? []))].sort())
+const articlesOpen = ref(false)
+const articles = computed(() => [...(settingsRef.value.articles ?? [])].sort((a,b) => a.name.localeCompare(b.name, 'ru')))
+const addArticle = (name: string) => {
+    const article = { id: createSpendingId('article'), name: name.trim() }
+    settingsRef.value.articles = [...articles.value, article]
+    return article.id
+}
+const updateArticle = (id: string, patch: Partial<Pick<SpendingArticle, 'name' | 'archived'>>) => {
+    settingsRef.value.articles = articles.value.map(a => a.id === id ? { ...a, ...patch } : a)
+}
+const createArticle = (select: (id: string) => void) => {
+    $q.dialog({
+        title: 'Новая статья',
+        prompt: { model: '', label: 'Название', isValid: (name: string) => !!name.trim() &&
+            !articles.value.some(a => a.name.toLowerCase() === name.trim().toLowerCase()) },
+        cancel: 'Отмена', ok: 'Создать',
+    }).onOk((name: string) => select(addArticle(name)))
+}
 const retained = ref('')
 watch([fromDate, toDate, statusFilter, hideTechnical, viewMode], () => { retained.value = '' })
 
@@ -264,7 +287,7 @@ const handleRenamePocket = (id: string, name: string) => {
         pocket.id === id ? { ...pocket, name } : pocket)
 }
 
-const handleArchivePocket = (pocket: SpendingPocket, archived: boolean) => {
+const handleArchivePocket = (pocket: { id: string }, archived: boolean) => {
     settingsRef.value.pockets = pockets.value.map(item => {
         if (item.id !== pocket.id) return item
         const copy = { ...item }

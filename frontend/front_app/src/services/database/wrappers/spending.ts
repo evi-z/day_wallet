@@ -17,6 +17,7 @@ export const useSpendingSettingsRef = () => {
                 const normalized = normalizeSpendingSettings(doc)
                 const changed = JSON.stringify(normalized) !== JSON.stringify({
                     pockets: doc.pockets,
+                    articles: doc.articles ?? [],
                     selectedPocketIds: doc.selectedPocketIds,
                     viewMode: doc.viewMode,
                 })

@@ -128,12 +128,7 @@ const titleText = computed(() => [
 const routeText = computed(() => props.transaction.route && props.transaction.route !== props.transaction.title
     ? props.transaction.route : '')
 
-const commentTooltip = computed(() => {
-    const comments = (props.transaction.decision?.parts ?? [])
-        .map(part => part.comment?.trim())
-        .filter((value): value is string => !!value)
-    return comments.join(' · ')
-})
+const commentTooltip = computed(() => props.transaction.comment)
 
 const primaryQuick = computed<{ label: string; aria: string; tooltip: string; run: () => void } | null>(() => {
     if (state.value === 'review') {

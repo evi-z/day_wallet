@@ -66,7 +66,7 @@ export function mergeInlineDecision(base: SpendingDecision, next: SpendingDecisi
     if (!before || !after || !latest || before.id !== after.id || after.id !== latest.id ||
         [base, next, saved].some(d => d.parts?.length !== 1 || d.state !== 'resolved' || d.remainder)) return next
     const merged = { ...latest }
-    for (const key of ['article', 'comment', 'pocketId', 'accrualDate', 'amount', 'action'] as const) {
+    for (const key of ['articleId', 'pocketId', 'accrualDate', 'amount', 'action'] as const) {
         if (before[key] === after[key]) continue
         if (after[key] === undefined) delete merged[key]
         else Object.assign(merged, { [key]: after[key] })

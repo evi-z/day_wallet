@@ -215,8 +215,8 @@
                                     {{ formatShortDate(part.part.accrualDate) }}
                                     · {{ SPENDING_ACTION_LABELS[part.part.action] }}
                                     · {{ part.part.pocketId ? (pocketNameById.get(part.part.pocketId) ?? 'Карман недоступен') : 'Без счёта' }}
-                                    <template v-if="part.part.article"> · {{ part.part.article }}</template>
-                                    <template v-if="part.part.comment"> · {{ part.part.comment }}</template>
+                                    <template v-if="part.part.articleId"> · {{ articles.find(a => a.id === part.part.articleId)?.name }}</template>
+                                    <template v-if="part.transactionComment"> · {{ part.transactionComment }}</template>
                                 </div>
                             </div>
                             <div class="composition-item__amount money-blur">
@@ -256,6 +256,7 @@ type CompositionState =
 
 const props = defineProps<{
     summary: SpendingSummary
+    articles: { id: string; name: string }[]
 }>()
 
 const emit = defineEmits<{
