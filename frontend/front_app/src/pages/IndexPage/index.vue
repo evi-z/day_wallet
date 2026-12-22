@@ -1,130 +1,167 @@
 <template>
     <q-page class="pulse-page">
-        <InnerLoading :showing="state.loading" />
-
-        <div class="pulse-toolbar">
-            <q-tabs v-model="state.currentTab" dense no-caps align="left" class="pulse-tabs"
-                active-color="primary" indicator-color="primary" :mobile-arrows="false">
-                <q-tab v-for="tab in documentTabs" :key="tab._id" :name="tab._id" :label="tab.name">
-                    <q-menu touch-position context-menu>
-                        <q-list dense>
-                            <q-item clickable v-close-popup @click="handleDelete(tab)">
-                                <q-item-section>
-                                    <q-item-label>Удалить документ</q-item-label>
-                                </q-item-section>
-                            </q-item>
-                        </q-list>
-                    </q-menu>
-                </q-tab>
-                <q-tab v-if="state.currentTab === 'init'" name="init" label="Новый период" />
-            </q-tabs>
-
-            <q-btn flat dense round icon="sym_o_add" class="pulse-add" @click="handleAddPeriod">
-                <q-tooltip>Добавить период</q-tooltip>
-            </q-btn>
+        <InnerLoading :showing="loading" />
+        <div v-if="failed" class="q-pa-md text-negative">
+            Не удалось загрузить данные Пульса. Расчёт недоступен.
+            <q-btn flat no-caps label="Повторить" @click="start()" />
         </div>
-
-        <q-tab-panels v-model="state.currentTab" class="pulse-panels">
-            <q-tab-panel name="init" class="pulse-panel">
-                <InitBody @created="handlePeriodCreated" />
-            </q-tab-panel>
-            <q-tab-panel v-for="tab in documentTabs" :key="tab._id!" :name="tab._id!" class="pulse-panel">
-                <PeriodDocumentBody :document="tab" @updated="handleDocumentUpdated" />
-            </q-tab-panel>
-        </q-tab-panels>
+        <template v-else-if="!loading">
+            <div v-if="unassigned" class="text-caption text-orange-10 q-pa-xs">
+                Периодов без счёта или источника — {{ unassigned }}. Они сохранены отдельно и не участвуют в расчёте.
+            </div>
+            <div class="pulse-toolbar">
+                <q-btn-dropdown flat dense no-caps color="primary" icon="sym_o_account_balance_wallet"
+                    :label="account?.name ?? 'Счёт'">
+                    <q-list dense>
+                        <q-item v-for="item in accounts" :key="item.id" clickable v-close-popup
+                            :active="item.id === accountId" @click="choose(item.id)">
+                            <q-item-section side><q-icon name="circle" size="11px" :style="{ color: item.color }" /></q-item-section>
+                            <q-item-section>{{ item.name }}{{ item.archived ? ' · архив' : '' }}</q-item-section>
+                        </q-item>
+                        <q-separator />
+                        <q-item clickable v-close-popup @click="addAccount"><q-item-section>+ Новый счёт</q-item-section></q-item>
+                    </q-list>
+                </q-btn-dropdown>
+                <q-tabs v-model="selected" dense no-caps align="left" class="pulse-tabs" active-color="primary">
+                    <q-tab v-for="tab in tabs" :key="tab._id" :name="tab._id" :label="tab.name"
+                        :title="tab.from_date + ' — ' + tab.to_date" />
+                </q-tabs>
+                <q-btn v-if="current" dense flat no-caps color="primary" icon="sym_o_tune"
+                    :label="current.source === 'manual' ? 'Вручную' : 'Из Трат'" @click="editor?.show(current)" />
+                <q-btn v-if="current" flat dense round icon="sym_o_more_vert" aria-label="Действия периода">
+                    <q-menu><q-list dense>
+                        <q-item clickable v-close-popup @click="editor?.show(current)"><q-item-section>Изменить период</q-item-section></q-item>
+                        <q-item clickable v-close-popup @click="remove(current)"><q-item-section>Удалить период</q-item-section></q-item>
+                    </q-list></q-menu>
+                </q-btn>
+                <q-btn v-if="account && !account.archived && current" flat dense round icon="sym_o_add"
+                    aria-label="Добавить период" @click="editor?.show()" />
+            </div>
+            <div v-if="!current" class="column flex-center q-pa-xl q-gutter-sm">
+                <div class="text-subtitle1">{{ account ? 'На этом счёте пока нет периодов' : 'Создайте первый расходный счёт' }}</div>
+                <q-btn v-if="!account" unelevated no-caps color="primary" label="Создать счёт" @click="addAccount" />
+                <q-btn v-else-if="!account.archived" unelevated no-caps color="primary" label="Создать период" @click="editor?.show()" />
+                <q-btn v-else flat no-caps :to="{ name: PAGES.Accounts }" label="Открыть архив счетов" />
+            </div>
+            <div v-else-if="overlappingPeriod(tabs, current)" class="text-negative q-pa-md">
+                Периоды счёта пересекаются. Измените границы перед расчётом.
+            </div>
+            <div v-else class="pulse-panels">
+                <PeriodDocumentBody :key="current._id + current._rev" :document="current" :days="days"
+                    @edit="editor?.show(current)" @refresh="reload()" />
+            </div>
+            <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
+                :periods="tabs" @saved="saved" />
+        </template>
+        <ExpenseAccountDialog ref="accountEditor" :directory="directory" />
     </q-page>
 </template>
 
 <script setup lang="ts">
-import InitBody from './InitBody.vue';
-import PeriodDocumentBody from './PeriodDocumentBody/index.vue';
-import { onMounted, reactive, ref } from 'vue';
-import InnerLoading from 'src/components/InnerLoading/index.vue';
-import app from 'src/services/app';
-import { PeriodDocumentDBData } from 'src/models/database';
-import { useAppValuesRef } from 'src/services/database/wrappers/app';
-import { watch } from 'vue';
-import { useQuasar } from 'quasar';
-
-const state = reactive({
-    loading: true,
-    currentTab: null as string | null,
-})
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useQuasar } from 'quasar'
+import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
+import InnerLoading from 'src/components/InnerLoading/index.vue'
+import { overlappingPeriod, pulseDays, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
+import { todayIso } from 'src/domain/budget/periods'
+import type { PeriodDocumentDBData, SpendingTransactionDBData } from 'src/models/database'
+import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
+import app from 'src/services/app'
+import { PAGES } from 'src/router/models'
+import PulsePeriodDialog from './PulsePeriodDialog.vue'
+import PeriodDocumentBody from './PeriodDocumentBody/index.vue'
 
 const $q = useQuasar()
-
-const appValues = useAppValuesRef()
-const documentTabs = ref<PeriodDocumentDBData[]>([])
-
-watch(() => state.currentTab, (val: string | null) => {
-    if (val) appValues.value.lastPeriodDocument = val
-})
-
-/** Открывает последний открытый документ (либо последний созданный) */
-const openLastCalendarTab = async () => {
-    const openLastDocument = () => {
-        const lastDocument = documentTabs.value[documentTabs.value.length - 1]
-        if (lastDocument) state.currentTab = lastDocument._id!
+const db = app.userDb!
+const directory = useExpenseAccounts()
+const { accounts } = directory
+const editor = ref<InstanceType<typeof PulsePeriodDialog>>()
+const accountEditor = ref<InstanceType<typeof ExpenseAccountDialog>>()
+const loading = ref(true)
+const failed = ref(false)
+const periods = shallowRef<PeriodDocumentDBData[]>([])
+const facts = shallowRef<PulseFact[]>([])
+const transactions = shallowRef<SpendingTransactionDBData[]>([])
+const key = 'dw-pulse-' + (app.user?.db_name ?? 'local')
+const accountId = ref(localStorage.getItem(key) ?? '')
+const account = computed(() => accounts.value.find(a => a.id === accountId.value))
+const selected = ref('')
+const unassigned = computed(() => periods.value.filter(p => !p.accountId || !['manual','spending'].includes(p.source)).length)
+const tabs = computed(() => periods.value.filter(p => p.accountId === accountId.value && !!p.accountId &&
+    (p.source === 'manual' || p.source === 'spending'))
+    .sort((a,b) => pulseIso(a.from_date).localeCompare(pulseIso(b.from_date))))
+const current = computed(() => tabs.value.find(p => p._id === selected.value))
+const days = computed(() => pulseDays(accountId.value, facts.value, transactions.value))
+const choose = (id: string) => {
+    accountId.value = id
+    localStorage.setItem(key, id)
+    const saved = localStorage.getItem(key + ':' + id)
+    const today = todayIso()
+    selected.value = (tabs.value.find(p => p._id === saved) ??
+        tabs.value.find(p => pulseIso(p.from_date) <= today && pulseIso(p.to_date) >= today) ??
+        tabs.value.at(-1))?._id ?? ''
+}
+watch(selected, id => { if (id) localStorage.setItem(key + ':' + accountId.value, id) })
+const addAccount = () => accountEditor.value?.open(undefined, choose)
+let generation = 0
+const reload = async () => {
+    const request = ++generation
+    try {
+        const [docs, manual, journal] = await Promise.all([
+            db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(),
+        ])
+        if (request !== generation) return
+        periods.value = docs
+        facts.value = manual
+        transactions.value = journal
+        if (!current.value || !account.value)
+            choose(account.value?.id ?? accounts.value.find(a => !a.archived)?.id ?? accounts.value[0]?.id ?? '')
+        failed.value = false
+    } catch {
+        if (request === generation) failed.value = true
     }
-
-    const lastDocument = appValues.value.lastPeriodDocument
-    if (lastDocument) {  // Если есть последний открытый документ
-        if (lastDocument === 'init' || documentTabs.value.find(tab => tab._id === lastDocument)) {  // Если документ существует
-            state.currentTab = lastDocument
-        } else openLastDocument()
-    } else openLastDocument()
 }
-
-const fetchPeriodDocuments = async () => {
-    state.loading = true
-    return app.userDb!.fetchPeriodDocuments().then(async (res) => {
-        documentTabs.value.splice(0, documentTabs.value.length)
-
-        if (!res.length) {  // Нет периодов
-            state.currentTab = 'init'
-            return
-        }
-
-        documentTabs.value = res
-        await openLastCalendarTab()
-    }).finally(() => {
-        state.loading = false
-    })
+const saved = async (id: string) => {
+    selected.value = id
+    await reload()
 }
-
-onMounted(async () => {
-    await appValues.initFromDB()
-    await fetchPeriodDocuments()
-})
-
-const handleDocumentUpdated = () => fetchPeriodDocuments()
-
-/** После создания периода открываем его, а не остаёмся на форме */
-const handlePeriodCreated = async (id: string) => {
-    await fetchPeriodDocuments()
-    if (documentTabs.value.some(tab => tab._id === id)) state.currentTab = id
-}
-
-const handleDelete = (tab: PeriodDocumentDBData) => {
+const remove = (period: PeriodDocumentDBData) => {
     $q.dialog({
         title: 'Удалить период?',
-        message: `«${tab.name}» и все его факты будут удалены. Изменение синхронизируется с облаком.`,
-        cancel: { label: 'Отмена', flat: true },
-        ok: { label: 'Удалить', color: 'negative', flat: true },
-        persistent: true,
+        message: `«${period.name}» и его настройки будут удалены. Дневные суммы и операции сохранятся на счёте.`,
+        cancel: 'Отмена', ok: 'Удалить',
     }).onOk(async () => {
-        await app.userDb!.removePeriodDocument(tab._id)
-        await fetchPeriodDocuments()
+        try {
+            await db.removePeriodDocument(period)
+            await reload()
+        } catch { $q.notify({ type: 'negative', message: 'Не удалось удалить период' }) }
     })
 }
 
-const handleAddPeriod = () => {
-    state.currentTab = 'init'
+let feed: { cancel(): void } | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+const start = async () => {
+    feed?.cancel()
+    loading.value = true
+    try {
+        feed = db.db.changes<{ type?: string }>({ live: true, since: 'now', include_docs: true })
+            .on('change', change => {
+                if (!change.deleted && !['pulse_fact','spending_transaction','document'].includes(change.doc?.type ?? '')) return
+                clearTimeout(timer)
+                timer = setTimeout(reload, 60)
+            }).on('error', () => { failed.value = true })
+        await directory.init()
+        await reload()
+    } catch { failed.value = true }
+    finally { loading.value = false }
 }
-
-
+onMounted(start)
+onBeforeUnmount(() => {
+    feed?.cancel()
+    clearTimeout(timer)
+    generation++
+})
 </script>
-
 <style lang="scss" scoped>
 .pulse-page {
     display: flex;
@@ -164,20 +201,10 @@ const handleAddPeriod = () => {
     height: 2px;
 }
 
-.pulse-add {
-    flex: 0 0 auto;
-    color: #4b5563;
-}
-
 .pulse-panels {
     flex: 1 1 auto;
     min-height: 0;
     background: transparent;
-}
-
-.pulse-panel {
-    height: 100%;
-    padding: 0;
     overflow: auto;
 }
 

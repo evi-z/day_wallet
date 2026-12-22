@@ -169,7 +169,10 @@ export const emptySpendingBucket = (): SpendingSummaryBucket => ({
     parts: [],
 })
 
-const applyPartToBucket = (bucket: SpendingSummaryBucket, part: SpendingPart): void => {
+export const countedParts = (tx: SpendingTransactionData) =>
+    tx.decision?.state === 'resolved' || tx.decision?.state === 'partial' ? tx.decision.parts ?? [] : []
+
+export const applyPartToBucket = (bucket: SpendingSummaryBucket, part: SpendingPart): void => {
     const amount = roundSpendingMoney(Math.max(0, toNumber(part.amount)))
     if (!amount) return
     if (part.action === 'expense') bucket.expenses = roundSpendingMoney(bucket.expenses + amount)
@@ -241,9 +244,7 @@ export const calcSpendingSummary = (
         left.date.localeCompare(right.date) || left.id.localeCompare(right.id))
 
     for (const transaction of sorted) {
-        const decision = transaction.decision ?? { state: 'review' }
-        const parts = decision.parts ?? []
-        for (const part of parts) {
+        for (const part of countedParts(transaction)) {
             const amount = roundSpendingMoney(Math.max(0, toNumber(part.amount)))
             if (!amount) continue
             if (!isSpendingIsoDate(part.accrualDate) || !inRange(part.accrualDate, options.from, options.to)) continue
@@ -286,7 +287,7 @@ export const calcSpendingSummary = (
                 bankAmount: bank,
                 unreviewedAmount: unreviewed,
                 kind: transaction.kind,
-                partial: decision.state === 'partial',
+                partial: transaction.decision?.state === 'partial',
             }
             day.unreviewedItems.push(item)
             unreviewedItemsAll.push(item)

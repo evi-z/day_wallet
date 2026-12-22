@@ -69,7 +69,7 @@ test('история и период используют распределен
 test('сводка и симуляции не меняют исходные данные', () => {
     const summary = buildBudgetSummary({ periods: demo.periods, settings: demo.settings, template: demo.template, today: '2026-12-21' })
     assert.equal(summary.rows.length, 3)
-    assert.equal(summary.currentPeriodId, 'budget_period:demo-2026-11')
+    assert.equal(summary.currentPeriodId, null)
     const before = JSON.stringify(demo.periods[2])
     const sim = simulateBudget({
         period: demo.periods[2]!,

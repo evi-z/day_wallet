@@ -9,7 +9,7 @@
 export type PeriodCalcDay = {
     /** ISO-дата YYYY-MM-DD — по ней сравниваем дни */
     iso: string,
-    /** Дата в формате DD.MM.YYYY — по ней хранятся факты в БД */
+    /** Дата в формате DD.MM.YYYY — ключ в расчётной таблице */
     friendly: string,
     isWeekend: boolean,
 }

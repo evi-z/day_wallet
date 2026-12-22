@@ -92,8 +92,8 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_daily_budget",
-        "description": "Сколько можно потратить сегодня: план на сегодня, потрачено и остаток по окну «Пульса».",
-        "inputSchema": _schema({"as_of": {"type": "string"}}),
+        "description": "Сколько можно потратить сегодня: план на сегодня, потрачено и остаток по окну «Пульса». При нескольких счетах укажите account_id.",
+        "inputSchema": _schema({"as_of": {"type": "string"}, "account_id": {"type": "string"}}),
         "scope": "pulse:read",
     },
     {
@@ -187,7 +187,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "set_daily_expense",
-        "description": "Установить дневной факт «Пульса» на дату. Поддерживает dry_run, expected_rev (ревизия документа фактов) и идемпотентность.",
+        "description": "Установить дневной факт «Пульса» на дату. Поддерживает dry_run, expected_rev (ревизия дня days[].factRev, только ручной режим) и идемпотентность.",
         "inputSchema": _schema({
             "pulse_id": {"type": "string"},
             "date": {"type": "string", "description": "YYYY-MM-DD"},
@@ -241,7 +241,7 @@ Day Wallet — приложение личного бюджетирования.
 """,
     "daywallet://docs/pulse": """# Пульс
 
-Окно «Пульса» имеет даты начала и конца, общий бюджет и план на выходные. Для каждого дня рассчитывается план; дневной факт вводится вручную. Если сегодня внутри окна, `get_daily_budget` возвращает план на сегодня, потрачено сегодня и остаток дня. Факты будущих дней не влияют на текущую сводку.
+Окно «Пульса» имеет даты начала и конца, общий бюджет и план на выходные. Для каждого дня рассчитывается план; дневной факт берётся из одного источника периода (manual или spending). В режиме spending ручная запись закрыта. Если сегодня внутри окна, `get_daily_budget` возвращает план на сегодня, потрачено сегодня и остаток дня. Факты будущих дней не влияют на текущую сводку.
 """,
 }
 
@@ -273,7 +273,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
     if name == "get_pulse_period":
         return services.get_pulse_period(couch, worker, principal, args.get("pulse_id", ""), args.get("as_of"))
     if name == "get_daily_budget":
-        return services.get_daily_budget(couch, worker, principal, args.get("as_of"))
+        return services.get_daily_budget(couch, worker, principal, args.get("as_of"), args.get("account_id"))
     if name == "simulate_budget":
         return services.simulate_budget_service(
             couch, worker, principal,

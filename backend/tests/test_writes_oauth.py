@@ -371,3 +371,62 @@ def test_chatgpt_pinned_callback_and_mcp_write(client, seeded, monkeypatch):
     assert not written["isError"] and written["structuredContent"]["new_rev"]
     client.delete("/api/v1/integrations/tokens/" + token["token_id"], headers=auth(seeded["auth_token"]))
     assert rpc("tools/list").status_code == 401
+
+
+def test_pulse_spending_source_and_account_selection(client, seeded):
+    session = auth(seeded["auth_token"])
+    db = client.app.state.fake_couch.dbs[seeded["db_name"]]
+    period = db["pulse-doc-1"]
+    period["source"] = "spending"
+    db["spending_tx:refund"] = {
+        "_id": "spending_tx:refund", "type": "spending_transaction", "id": "refund",
+        "date": "2026-12-28", "title": "Возврат", "amount": 120, "kind": "refund",
+        "decision": {"state": "resolved", "parts": [
+            {"action": "compensation", "accountId": "life", "accrualDate": "2026-11-15", "amount": 120},
+        ]},
+    }
+    db["spending_tx:review"] = {
+        "_id": "spending_tx:review", "type": "spending_transaction", "date": "2026-11-15",
+        "amount": -800, "decision": {"state": "review"},
+    }
+    path = "/api/v1/pulse/daily-budget"
+    params = {"as_of": "2026-11-15"}
+    daily = client.get(path, headers=session, params=params).json()
+    assert daily["spent_today"] == -120 and daily["pending"] == 1
+    assert daily["expense_source"] == "spending"
+    db["second"] = {**period, "_id": "second", "accountId": "other", "source": "manual"}
+    assert client.get(path, headers=session, params=params).json()["available"] is False
+    other = client.get(path, headers=session, params={**params, "account_id": "other"}).json()
+    assert other["recorded"] is False and other["spent_today"] == 0
+    write = "/api/v1/pulse/pulse-doc-1/days/2026-11-15"
+    assert client.patch(write, headers=session, json={"amount": 200}).status_code == 422
+    token = create_token(client, seeded["auth_token"], ["pulse:write"], "Pulse writer")
+
+    def call(name, args):
+        return client.post("/mcp", headers=auth(token, "Bearer"), json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": args},
+        }).json()["result"]
+
+    result = call("get_daily_budget", {**params, "account_id": "life"})
+    assert result["structuredContent"]["spent_today"] == -120
+    denied = call("set_daily_expense", {
+        "pulse_id": "pulse-doc-1", "date": "2026-11-15", "amount": 200, "idempotency_key": "denied-source",
+    })
+    assert denied["isError"] and "Трат" in str(denied)
+    period["source"] = "manual"
+    assert client.get(path, headers=session, params={**params, "account_id": "life"}).json()["spent_today"] == 2098
+
+
+def test_pulse_fact_survives_boundary_change_and_new_period(client, seeded):
+    session = auth(seeded["auth_token"])
+    db = client.app.state.fake_couch.dbs[seeded["db_name"]]
+    path = "/api/v1/pulse/pulse-doc-1/days/2026-11-14"
+    response = client.patch(path, headers=session, json={"amount": 0})
+    assert response.status_code == 200, response.text
+    assert response.json()["document_id"] == "pulse_fact:life:2026-11-14"
+    doc = db.pop("pulse-doc-1")
+    db["replacement"] = {**doc, "_id": "replacement", "from_date": "14.11.2026"}
+    view = client.get("/api/v1/pulse/replacement", headers=session).json()
+    assert [day["fact"] for day in view["days"][:3]] == [0, 2098, None]
+    assert view["days"][0]["factRev"] == response.json()["new_rev"]

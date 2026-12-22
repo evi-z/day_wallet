@@ -179,12 +179,13 @@ def pulse_periods(
 
 @router.get("/pulse/daily-budget")
 def pulse_daily_budget(
+    account_id: str | None = Query(default=None),
     as_of: str | None = Query(default=None),
     principal: Principal = Depends(get_principal),
     couch: CouchDBClient = Depends(get_couch),
     worker: CoreWorker = Depends(get_worker),
 ):
-    return get_daily_budget(couch, worker, principal, as_of)
+    return get_daily_budget(couch, worker, principal, as_of, account_id)
 
 
 @router.get("/pulse/{pulse_id:path}")

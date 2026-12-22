@@ -16,6 +16,8 @@ import {
     createSummaryRuleColumns,
     parseSummaryViewSelection,
 } from './budget/summary.ts'
+import { pulseDays, pulseValue, type PulseFact, type PulsePeriod } from './pulseFacts.ts'
+import type { SpendingTransactionData } from './spending/types.ts'
 import { calculatePeriod } from './pulse.ts'
 import type {
     BudgetPeriodData,
@@ -353,9 +355,10 @@ const toFriendly = (iso: string): string => {
 }
 
 export type PulseDocumentInput = {
-    document: { _id: string; _rev?: string; name: string; from_date: string; to_date: string }
+    document: PulsePeriod & { _id: string; _rev?: string }
     mainValues?: { total_budget?: number; weekend_plan?: number; _rev?: string } | null
-    facts?: (Record<string, number> & { _id?: string; _rev?: string }) | null
+    facts: PulseFact[]
+    transactions?: SpendingTransactionData[]
     todayIso?: string
 }
 
@@ -373,9 +376,11 @@ export const buildPulseView = (input: PulseDocumentInput) => {
         date.setUTCDate(date.getUTCDate() + 1)
         cursor = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
     }
+    if (input.document.source === 'spending' && !input.transactions) throw new Error('Не загружены Траты')
+    const ledger = pulseDays(input.document.accountId, input.facts, input.transactions ?? [])
     const facts: Record<string, number> = {}
     for (const day of days) {
-        const value = input.facts?.[day.friendly]
+        const value = pulseValue(ledger[day.iso], input.document.source)
         if (typeof value === 'number' && Number.isFinite(value)) facts[day.friendly] = value
     }
     const budget = Number(input.mainValues?.total_budget ?? 0) || 0
@@ -389,6 +394,8 @@ export const buildPulseView = (input: PulseDocumentInput) => {
             id: input.document._id,
             rev: input.document._rev ?? null,
             name: input.document.name,
+            accountId: input.document.accountId,
+            source: input.document.source,
             fromDate: input.document.from_date,
             toDate: input.document.to_date,
         },
@@ -398,19 +405,23 @@ export const buildPulseView = (input: PulseDocumentInput) => {
         days: days.map((day, index) => ({
             ...day,
             plan: result.plans[index] ?? 0,
-            fact: facts[day.friendly] ?? 0,
+            fact: facts[day.friendly] ?? null,
+            pending: input.document.source === 'spending' ? ledger[day.iso]?.pending ?? 0 : 0,
+            factRev: input.document.source === 'manual' ? ledger[day.iso]?.rev ?? null : null,
         })),
         summary: result.summary,
         current: todayIndex >= 0 ? {
             date: days[todayIndex]!.iso,
             plan: result.plans[todayIndex] ?? 0,
             spent: facts[days[todayIndex]!.friendly] ?? 0,
+            recorded: facts[days[todayIndex]!.friendly] !== undefined,
+            pending: input.document.source === 'spending' ? ledger[todayIsoValue]?.pending ?? 0 : 0,
             remaining: roundMoney((result.plans[todayIndex] ?? 0) - (facts[days[todayIndex]!.friendly] ?? 0)),
         } : null,
         revisions: {
             document: input.document._rev ?? null,
             mainValues: input.mainValues?._rev ?? null,
-            facts: input.facts?._rev ?? null,
+            facts: input.document.source === 'manual' ? ledger[todayIsoValue]?.rev ?? null : null,
         },
     }
 }
@@ -429,17 +440,20 @@ export const simulateExpense = (input: PulseDocumentInput & { amount: number; is
             after: before.summary,
         }
     }
-    const facts = { ...(input.facts ?? {}), [day.friendly]: roundMoney((input.facts?.[day.friendly] ?? 0) + input.amount) }
-    const after = buildPulseView({ ...input, facts, todayIso: today })
+    const amount = roundMoney((day.fact ?? 0) + input.amount)
+    const result = calculatePeriod({
+        days: before.days, budget: before.budget, weekendPlan: before.weekendPlan,
+        facts: { ...before.facts, [day.friendly]: amount }, todayIso: today,
+    })
     return {
         applicable: true,
         date: today,
         currency: 'RUB' as const,
         amount: input.amount,
         before: before.summary,
-        after: after.summary,
+        after: result.summary,
         beforeTodayRemaining: before.current?.remaining ?? 0,
-        afterTodayRemaining: after.current?.remaining ?? 0,
+        afterTodayRemaining: result.summary.remainingToday,
     }
 }
 
@@ -528,13 +542,13 @@ export const createSyntheticDemoData = () => {
         ],
     }
     const pulse = {
-        document: { _id: demoPulseDocumentId, name: 'Ноябрь 2026', from_date: '13.11.2026', to_date: '15.12.2026' },
+        document: { _id: demoPulseDocumentId, accountId: 'pocket-life', source: 'manual' as const, name: 'Ноябрь 2026', from_date: '13.11.2026', to_date: '15.12.2026' },
         mainValues: { total_budget: 42000, weekend_plan: 2000 },
-        facts: {
+        facts: Object.entries({
             '13.11.2026': 0, '14.11.2026': 2957.96, '15.11.2026': 2098,
             '16.11.2026': 250, '17.11.2026': 1366.98, '18.11.2026': 1791.92,
             '19.11.2026': 1858, '20.11.2026': 1107, '21.11.2026': 1811.01,
-        },
+        }).map(([date, amount]) => ({ accountId: 'pocket-life', date: date.split('.').reverse().join('-'), amount })),
     }
     return { accounts, periods, settings, template, pulse }
 }

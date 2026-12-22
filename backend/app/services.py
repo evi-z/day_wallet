@@ -70,24 +70,26 @@ def _budget_revisions(bundle: dict[str, Any]) -> dict[str, Any]:
 def _pulse_docs(docs: list[dict]) -> list[dict[str, Any]]:
     documents = _find_docs(docs, "document")
     mains = {doc.get("document_id"): doc for doc in _find_docs(docs, "document_main_values")}
-    facts = {doc.get("document_id"): doc for doc in _find_docs(docs, "document_calendar_fact_values")}
+    facts = _find_docs(docs, "pulse_fact")
+    transactions = _find_docs(docs, "spending_transaction")
     result = []
     for doc in documents:
+        account = doc.get("accountId")
+        if not account or doc.get("source") not in ("manual", "spending"):
+            continue
+        start = _friendly_to_iso(doc["from_date"])
+        end = _friendly_to_iso(doc["to_date"])
         result.append({
             "document": doc,
-            "mainValues": mains.get(doc.get("_id")),
-            "facts": facts.get(doc.get("_id")),
+            "mainValues": mains.get(doc["_id"]),
+            "facts": [f for f in facts if f.get("accountId") == account and start <= f["date"] <= end],
+            "transactions": transactions if doc["source"] == "spending" else [],
         })
     return result
 
 
 def _pulse_input(pulse: dict[str, Any], today: str | None = None) -> dict[str, Any]:
-    return {
-        "document": pulse["document"],
-        "mainValues": pulse.get("mainValues"),
-        "facts": pulse.get("facts"),
-        **({"todayIso": today} if today else {}),
-    }
+    return {**pulse, **({"todayIso": today} if today else {})}
 
 
 def _friendly_to_iso(value: str) -> str:
@@ -424,7 +426,10 @@ def _find_pulse(pulses: list[dict[str, Any]], pulse_id: str) -> dict[str, Any]:
 def get_pulse_periods(couch: CouchDBClient, principal: Principal, as_of: str | None = None) -> dict:
     principal.require("pulse:read")
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
-    pulses = _pulse_list(couch, principal)
+    docs = couch.get_all_docs(principal.db_name)
+    pulses = _pulse_docs(docs)
+    directory = next((d for d in docs if d.get("_id") == "expense_accounts"), {})
+    names = {a["id"]: a["name"] for a in directory.get("accounts", [])}
     items = []
     for pulse in pulses:
         doc = pulse["document"]
@@ -435,9 +440,11 @@ def get_pulse_periods(couch: CouchDBClient, principal: Principal, as_of: str | N
             "from_date": doc.get("from_date"),
             "to_date": doc.get("to_date"),
             "has_main_values": bool(pulse.get("mainValues")),
-            "has_facts": bool(pulse.get("facts")),
+            "account_id": doc["accountId"],
+            "account_name": names.get(doc["accountId"]),
+            "expense_source": doc["source"],
+            "has_manual_facts": any(f.get("amount") is not None for f in pulse["facts"]),
             "main_values_rev": _rev(pulse.get("mainValues")),
-            "facts_rev": _rev(pulse.get("facts")),
         })
     items.sort(key=lambda item: (_friendly_to_iso(item["from_date"] or "01.01.1970"), item["id"]))
     return {
@@ -445,6 +452,7 @@ def get_pulse_periods(couch: CouchDBClient, principal: Principal, as_of: str | N
         "today": today,
         "currency": "RUB",
         "periods": items,
+        "unassigned_count": len(_find_docs(docs, "document")) - len(items),
         "source": SOURCE_INFO,
     }
 
@@ -461,7 +469,7 @@ def get_pulse_period(couch: CouchDBClient, worker: CoreWorker, principal: Princi
     }
 
 
-def get_daily_budget(couch: CouchDBClient, worker: CoreWorker, principal: Principal, as_of: str | None = None) -> dict:
+def get_daily_budget(couch: CouchDBClient, worker: CoreWorker, principal: Principal, as_of: str | None = None, account_id: str | None = None) -> dict:
     principal.require("pulse:read")
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
     pulses = _pulse_list(couch, principal)
@@ -470,9 +478,14 @@ def get_daily_budget(couch: CouchDBClient, worker: CoreWorker, principal: Princi
         doc = pulse["document"]
         start = _friendly_to_iso(doc.get("from_date", ""))
         end = _friendly_to_iso(doc.get("to_date", ""))
-        if start <= today <= end:
+        if start <= today <= end and (account_id is None or account_id == doc["accountId"]):
+            if selected is not None:
+                return {
+                    "read_at": now_iso(), "today": today, "currency": "RUB", "available": False,
+                    "reason": "Несколько периодов на эту дату. Укажите счёт или проверьте границы периодов.",
+                    "source": SOURCE_INFO,
+                }
             selected = pulse
-            break
     if not selected:
         return {
             "read_at": now_iso(),
@@ -491,6 +504,10 @@ def get_daily_budget(couch: CouchDBClient, worker: CoreWorker, principal: Princi
         "available": current is not None,
         "document_id": view["document"]["id"],
         "document_name": view["document"]["name"],
+        "account_id": view["document"]["accountId"],
+        "expense_source": view["document"]["source"],
+        "pending": current["pending"] if current else 0,
+        "recorded": current["recorded"] if current else False,
         "date": today,
         "plan_for_today": current["plan"] if current else 0,
         "spent_today": current["spent"] if current else 0,
@@ -1086,10 +1103,18 @@ def set_daily_expense(
     principal.require("pulse:write")
     amount = _finite_number(amount, "amount")
     iso_date = _validate_iso_date(date_value).isoformat() if "T" not in date_value and "-" in date_value else _friendly_to_iso(date_value)
-    friendly = _iso_to_friendly(iso_date)
     pulses = _pulse_list(couch, principal)
     pulse = _find_pulse(pulses, pulse_id)
-    facts_doc = pulse.get("facts")
+    if pulse["document"]["source"] != "manual":
+        raise ValidationError("Период получает расходы из Трат. Ручная запись недоступна.")
+    account_id = pulse["document"]["accountId"]
+    if any(other["document"]["_id"] != pulse_id
+           and other["document"]["accountId"] == account_id
+           and _friendly_to_iso(other["document"]["from_date"]) <= iso_date <= _friendly_to_iso(other["document"]["to_date"])
+           for other in pulses):
+        raise ConflictError("Периоды счёта пересекаются", {"date": iso_date})
+    fact_id = f"pulse_fact:{account_id}:{iso_date}"
+    facts_doc = next((f for f in pulse["facts"] if f["_id"] == fact_id), None)
     if facts_doc is None:
         if expected_rev:
             raise ConflictError("Документ фактов ещё не создан", {"current_rev": None, "doc_id": None})
@@ -1099,25 +1124,25 @@ def set_daily_expense(
     end = _friendly_to_iso(pulse["document"].get("to_date", ""))
     if iso_date < start or iso_date > end:
         raise ValidationError("Дата вне окна «Пульса»", {"date": iso_date, "from": start, "to": end})
-    before_facts = {k: v for k, v in (facts_doc or {}).items() if k not in {"_id", "_rev", "type", "document_id"}}
-    after_facts = {**before_facts, friendly: amount}
-    worker_input = {
-        "document": pulse["document"],
-        "mainValues": pulse.get("mainValues"),
-        "facts": before_facts,
-        "todayIso": iso_date,
+    before_amount = (facts_doc or {}).get("amount")
+    new_doc = {
+        "_id": fact_id, "type": "pulse_fact", "accountId": account_id,
+        "date": iso_date, "amount": amount, "updated_at": now_iso(),
+        **({"_rev": expected_rev} if facts_doc else {}),
     }
-    sim = worker.call("simulate.expense", {**worker_input, "amount": amount - before_facts.get(friendly, 0), "isoDate": iso_date})
+    after_facts = [f for f in pulse["facts"] if f["_id"] != fact_id] + [new_doc]
+    worker_input = _pulse_input(pulse, iso_date)
+    sim = worker.call("simulate.expense", {**worker_input, "amount": amount - (before_amount or 0), "isoDate": iso_date})
     before = worker.call("pulse.view", worker_input)
     after = worker.call("pulse.view", {**worker_input, "facts": after_facts})
     response = {
         "preview": dry_run,
-        "document_id": (facts_doc or {}).get("_id"),
+        "document_id": fact_id,
         "pulse_document_id": pulse_id,
         "date": iso_date,
         "expected_rev": expected_rev,
         "new_rev": None,
-        "changes": {"daily_fact": {"date": iso_date, "before": before_facts.get(friendly), "after": amount}},
+        "changes": {"daily_fact": {"date": iso_date, "before": before_amount, "after": amount}},
         "before": {
             "plan_for_today": before["current"]["plan"] if before.get("current") else 0,
             "spent_today": before["current"]["spent"] if before.get("current") else 0,
@@ -1135,44 +1160,16 @@ def set_daily_expense(
     }
     if dry_run:
         return response
-    if facts_doc is None:
-        new_doc = {
-            "_id": str(uuid.uuid4()),
-            "type": "document_calendar_fact_values",
-            "document_id": pulse_id,
-            **after_facts,
-        }
-        result, version_id = write_doc_with_version(
-            conn, couch, principal,
-            doc_id=new_doc["_id"],
-            operation="pulse.daily_fact.set",
-            target=f"{pulse_id}/day/{iso_date}",
-            before_doc=None,
-            after_doc=new_doc,
-            create=True,
-        )
-    else:
-        new_doc = {
-            "_id": facts_doc["_id"],
-            "_rev": expected_rev,
-            "type": "document_calendar_fact_values",
-            "document_id": pulse_id,
-            **after_facts,
-        }
-        result, version_id = write_doc_with_version(
-            conn, couch, principal,
-            doc_id=new_doc["_id"],
-            operation="pulse.daily_fact.set",
-            target=f"{pulse_id}/day/{iso_date}",
-            before_doc=facts_doc,
-            after_doc=new_doc,
-            expected_rev=expected_rev,
-        )
-    response["document_id"] = new_doc["_id"]
+    result, version_id = write_doc_with_version(
+        conn, couch, principal, doc_id=fact_id,
+        operation="pulse.daily_fact.set", target=f"{pulse_id}/day/{iso_date}",
+        before_doc=facts_doc, after_doc=new_doc, expected_rev=expected_rev,
+        create=facts_doc is None,
+    )
     response["new_rev"] = result["rev"]
     response["version_id"] = version_id
     _audit(conn, principal, "pulse.daily_fact.set", f"{pulse_id}/day/{iso_date}", {
-        "before": before_facts.get(friendly), "after": amount, "new_rev": result["rev"],
+        "before": before_amount, "after": amount, "new_rev": result["rev"],
     })
     return response
 

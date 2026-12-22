@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import { useRoute } from 'vue-router'
 import { selectedExpenseAccountIds } from 'src/domain/accounts'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
 import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
@@ -126,6 +127,7 @@ import { useSpendingSettingsRef } from 'src/services/database/wrappers/spending'
 import type { BudgetPeriodDBData, SpendingTransactionDBData } from 'src/models/database'
 
 const $q = useQuasar()
+const route = useRoute()
 const loading = ref(true)
 const settingsRef = useSpendingSettingsRef()
 const transactions = ref<SpendingTransactionDBData[]>([])
@@ -437,6 +439,15 @@ onMounted(async () => {
         $q.notify({ type: 'negative', message: 'Не удалось загрузить операции' })
     }
     await refreshPeriods(true)
+    const { day, transaction, review } = route.query
+    if (typeof day === 'string' && isSpendingIsoDate(day)) {
+        selectedPeriodId.value = ''
+        rangeTouched.value = true
+        manualFrom.value = manualTo.value = day
+        viewMode.value = 'table'
+        if (review === '1') statusFilter.value = 'review'
+        if (typeof transaction === 'string') openTransactionById(transaction)
+    }
     loading.value = false
 })
 

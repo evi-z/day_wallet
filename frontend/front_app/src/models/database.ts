@@ -1,3 +1,4 @@
+import type { PulsePeriod } from 'src/domain/pulseFacts'
 import type { ExpenseAccount } from 'src/domain/accounts'
 import { PeriodDocInitDataFieldsMap } from "./period_doc"
 import type { BudgetPeriodData, BudgetSettingsData, BudgetTemplateData } from "src/domain/budget/types"
@@ -19,7 +20,7 @@ export type DatabaseTypeDocumentAuditData<T extends string = string, D extends o
 export const UserDBDataType = {  /** Типы данных для БД пользователя */
     document: 'document',  // Документ периода
     document_main_values: 'document_main_values',  // Основные значения документа периода
-    document_calendar_fact_values: 'document_calendar_fact_values',  // Значения фактов календаря
+    pulse_fact: 'pulse_fact',
     budget_period: 'budget_period',  // Финансовый период бюджетирования
     budget_settings: 'budget_settings',  // Настройки бюджетирования (сберегательные счета)
     budget_template: 'budget_template',  // Шаблон статей для новых периодов
@@ -42,11 +43,7 @@ export type BasePeriodDocumentRelationDocument<D extends object = object> = User
 }
 
 /** Форма данных документа периода (создание) */
-export type PeriodDocumentFormData = {
-    name: string,
-    from_date: string,
-    to_date: string,
-}
+export type PeriodDocumentFormData = Omit<PulsePeriod, '_id'>
 
 // Данные документа периода (из БД)
 export type PeriodDocumentDBData = UserDBAuditData<PeriodDocumentFormData>
@@ -57,10 +54,6 @@ export type PeriodDocumentMainValuesData = Record<Extract<PeriodDocInitDataField
 }
 
 export type PeriodDocumentMainValuesDBData = BasePeriodDocumentRelationDocument<PeriodDocumentMainValuesData>
-
-/** Значения фактов календаря */
-export type PeriodDocumentCalendarFactValuesData = Record<string, number>
-export type PeriodDocumentCalendarFactValuesDBData = BasePeriodDocumentRelationDocument<PeriodDocumentCalendarFactValuesData>
 
 /** Финансовый период бюджетирования: приходы, статьи и сбережения */
 export type BudgetPeriodDBData = UserDBAuditData<BudgetPeriodData>

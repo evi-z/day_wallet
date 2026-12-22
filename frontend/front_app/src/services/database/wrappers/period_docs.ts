@@ -1,4 +1,4 @@
-import { BasePeriodDocumentRelationDocument, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentMainValuesDBData } from "src/models/database"
+import { BasePeriodDocumentRelationDocument, PeriodDocumentDBData, PeriodDocumentMainValuesDBData } from "src/models/database"
 import { useDatabaseDocumentRef } from "./base"
 import app from "src/services/app"
 import { DefaultPeriodDocumentMainValues } from "src/pages/IndexPage/PeriodDocumentBody/models"
@@ -25,29 +25,6 @@ export const useDocumentMainValuesRef = (document: PeriodDocumentDBData) => {
             return app.userDb!.setPeriodDocumentMainValues(document._id, values)
         },
         additionalMetadataFields: PERIOD_DOC_RELATION_METADATA_FIELDS,
-        bindToRemote: app.userDb!
-    })
-}
-
-/** Используется для слежения за значениями фактов календаря */
-export const useDocumentCalendarFactValuesRef = (document: PeriodDocumentDBData) => {
-    const bindToRemote = app.userDb!.isSyncActive ? app.userDb! : undefined
-    return useDatabaseDocumentRef<PeriodDocumentCalendarFactValuesDBData, PeriodDocRelationMetadataFields>({
-        initFn: async () => {
-            let values = await app.userDb!.fetchPeriodDocumentCalendarFactValues(document._id)
-
-            if (!values) {  // Если нет значений фактов календаря, то создаём их (пустыми, для инициализации id в БД)
-                await app.userDb!.setPeriodDocumentCalendarFactValues(document._id, {}).then(async res => {
-                    values = await app.userDb!.getByIdOrNull<PeriodDocumentCalendarFactValuesDBData>(res.id)
-                })
-            }
-
-            return values!
-        },
-        saveFn: async (values) => {
-            return app.userDb!.setPeriodDocumentCalendarFactValues(document._id, values)
-        },
-        additionalMetadataFields: PERIOD_DOC_RELATION_METADATA_FIELDS,
-        bindToRemote: bindToRemote
+        bindToRemote
     })
 }

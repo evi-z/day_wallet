@@ -68,12 +68,13 @@
                         <span>Календарь</span>
                         <span class="calendar-dates">{{ document.from_date }} – {{ document.to_date }}</span>
                         <q-space />
-                        <q-btn icon="calendar_month" flat round dense size="sm" @click="handleEdit" />
+                        <q-btn v-if="manual" flat dense no-caps size="sm" label="Сверить с Тратами" @click="compare" />
+                        <q-btn icon="calendar_month" flat round dense size="sm" aria-label="Изменить период" @click="emit('edit')" />
                     </div>
                 </q-card-section>
                 <q-card-section class="no-padding card-table-section">
                     <q-table square flat class="full-height page-table" :columns="PeriodDocCalendarDataColumns"
-                        :row-key="PeriodDocCalendarColumn.date_friendly" :rows="calendarRows" dense :rows-per-page="[0]"
+                        :row-key="rowKey" :rows="calendarRows" dense :rows-per-page="[0]"
                         v-model:pagination="initCurrentPagination" hide-bottom separator="none">
                         <template #body="props">
                             <q-tr :props="props" :class="{
@@ -89,10 +90,20 @@
                                 <TableCell :td-key="PeriodDocCalendarColumn.plan" :td-props="props" cell-type="text"
                                     cell-format="currency" align-content="right" :model-value="props.row.plan" />
 
-                                <TableCell :td-key="PeriodDocCalendarColumn.fact" :td-props="props" cell-type="input"
-                                    cell-format="currency" align-content="right"
-                                    v-model="calendarFactDBValues[props.row.date.friendly]" />
-
+                                <q-td :key="PeriodDocCalendarColumn.fact" :props="props" class="text-right">
+                                    <ManualFactInput v-if="manual" :date="props.row.date.iso"
+                                        :day="days[props.row.date.iso]" @save="changeDay" />
+                                    <div v-else class="daily-readout">
+                                        <q-btn v-if="days[props.row.date.iso]?.pending" flat dense round size="sm"
+                                            color="orange-9" icon="sym_o_pending_actions" aria-label="К разбору"
+                                            :to="reviewLink(props.row.date.iso)">
+                                            <q-tooltip>За этот день есть неразобранные операции. Учитываются только разобранные части счёта.</q-tooltip>
+                                        </q-btn>
+                                        <button class="daily-amount money-blur" @click="detailDate = props.row.date.iso">
+                                            {{ formatMoney(days[props.row.date.iso]?.spending ?? 0) }}
+                                        </button>
+                                    </div>
+                                </q-td>
                             </q-tr>
                         </template>
                     </q-table>
@@ -128,45 +139,51 @@
                 </div>
             </InfoCard>
         </section>
-        <!-- Редактирование периода -->
-        <q-dialog v-model="editState.open">
-            <q-card class="edit-period-card">
-                <q-card-section class="text-subtitle1">Период</q-card-section>
-                <q-card-section class="q-gutter-y-md column">
-                    <q-input v-model="editState.name" outlined dense label="Название периода" :maxlength="22" />
-                    <div class="row q-gutter-sm">
-                        <q-input class="col" v-model="editState.period.from" outlined dense readonly label="С">
-                            <template #append>
-                                <q-icon name="event" class="cursor-pointer">
-                                    <q-popup-proxy cover transition-show="scale" transition-hide="scale">
-                                        <q-date v-model="editState.period.from" mask="DD.MM.YYYY" />
-                                    </q-popup-proxy>
+        <q-dialog :model-value="!!detailDate" @hide="detailDate = ''">
+            <q-card class="q-pa-md" style="width: 430px">
+                <div class="row items-center">
+                    <strong>Из Трат · {{ displayDate(detailDate) }}</strong>
+                    <q-space /><q-btn flat dense round icon="sym_o_close" v-close-popup />
+                </div>
+                <q-list separator>
+                    <q-item v-for="(item,i) in days[detailDate]?.parts" :key="i" clickable
+                        :to="{ name: PAGES.Expenses, query: { transaction: item.id, day: item.bankDate } }">
+                        <q-item-section>{{ item.title }}
+                            <q-item-label caption>По банку {{ displayDate(item.bankDate) }}</q-item-label>
+                        </q-item-section>
+                        <q-item-section side class="money-blur">{{ formatMoney(item.amount) }}</q-item-section>
+                    </q-item>
+                </q-list>
+                <p v-if="!days[detailDate]?.parts.length" class="text-grey-7 q-mt-sm">Нет зачтённых частей по этому счёту.</p>
+                <q-btn v-if="days[detailDate]?.pending" flat no-caps color="orange-9" label="К разбору за день"
+                    :to="reviewLink(detailDate)" />
+            </q-card>
+        </q-dialog>
+        <q-dialog v-model="comparing" :persistent="copying">
+            <q-card style="width: 490px">
+                <q-card-section>
+                    <div class="text-h6">Сверка с Тратами</div>
+                    <div class="text-caption">Выбранные суммы заменят ручные записи. Источник периода останется ручным.</div>
+                </q-card-section>
+                <q-card-section class="q-pt-none" style="max-height: 52vh; overflow: auto">
+                    <table class="comparison">
+                        <thead><tr><th>Дата</th><th>Вручную</th><th>Из Трат</th></tr></thead>
+                        <tbody><tr v-for="row in comparison" :key="row.date">
+                            <td><q-checkbox dense v-model="checked" :val="row.date" :label="displayDate(row.date)"
+                                :disable="copying || row.manual === row.spending" /></td>
+                            <td class="money-blur">{{ row.manual === undefined ? '—' : formatMoney(row.manual) }}</td>
+                            <td class="money-blur">{{ formatMoney(row.spending) }}
+                                <q-icon v-if="row.pending" color="orange-9" name="sym_o_pending_actions">
+                                    <q-tooltip>День разобран не полностью</q-tooltip>
                                 </q-icon>
-                            </template>
-                        </q-input>
-                        <q-input class="col" v-model="editState.period.to" outlined dense readonly label="По">
-                            <template #append>
-                                <q-icon name="event" class="cursor-pointer">
-                                    <q-popup-proxy cover transition-show="scale" transition-hide="scale">
-                                        <q-date v-model="editState.period.to" mask="DD.MM.YYYY" />
-                                    </q-popup-proxy>
-                                </q-icon>
-                            </template>
-                        </q-input>
-                    </div>
-                    <div v-if="editRangeInvalid" class="text-caption text-negative">
-                        Дата начала позже даты конца.
-                    </div>
-                    <div v-if="editFactsOutside.count > 0" class="text-caption text-orange-9">
-                        За новыми границами останется {{ editFactsOutside.count }} записей на
-                        <span class="money-blur">{{ formatMoney(editFactsOutside.total) }}</span>. Они сохранятся и вернутся,
-                        если расширить период.
-                    </div>
+                            </td>
+                        </tr></tbody>
+                    </table>
                 </q-card-section>
                 <q-card-actions align="right">
-                    <q-btn flat label="Отмена" v-close-popup />
-                    <q-btn color="primary" label="Сохранить" :loading="editState.saving" :disable="!editCanSave"
-                        @click="handleSaveEdit" />
+                    <q-btn no-caps flat label="Отмена" :disable="copying" v-close-popup />
+                    <q-btn no-caps color="primary" :label="'Скопировать · ' + checked.length" :loading="copying"
+                        :disable="!checked.length" @click="copyDays" />
                 </q-card-actions>
             </q-card>
         </q-dialog>
@@ -181,16 +198,19 @@ import {
     PeriodDocCurrentRowValues,
     PeriodDocCalendarRow,
 } from './models';
-import { onBeforeUnmount, onMounted, ref, shallowRef, computed, triggerRef, reactive, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, computed, triggerRef, watch } from 'vue';
 import { PeriodDocumentDBData } from 'src/models/database';
 import { AppDate } from 'src/utils/date';
 import { getPeriodDocumentCalendarDataRows } from './funs';
 import TableCell from 'src/components/TableCell/index.vue';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import InfoCard from 'src/components/InfoCard/index.vue';
-import { useDocumentCalendarFactValuesRef, useDocumentMainValuesRef } from 'src/services/database/wrappers/period_docs';
+import { useDocumentMainValuesRef } from 'src/services/database/wrappers/period_docs';
 import { calculatePeriod } from 'src/domain/period_calc';
-import { PeriodCalendarModel } from 'src/components/PeriodCalendar/models';
+import ManualFactInput from './ManualFactInput.vue'
+import { pulseValue, type PulseDays } from 'src/domain/pulseFacts'
+import { displayDate } from 'src/components/DateInput/date'
+import { PAGES } from 'src/router/models'
 import { useQuasar } from 'quasar';
 import app from 'src/services/app';
 
@@ -198,29 +218,66 @@ const initCurrentPagination = ref({ rowsPerPage: 0 })
 
 interface Props {
     document: PeriodDocumentDBData
+    days: PulseDays
 }
 
-const { document } = defineProps<Props>()
+const { document, days } = defineProps<Props>()
 
-const emit = defineEmits<{ updated: [] }>()
+const emit = defineEmits<{ edit: [], refresh: [] }>()
 const $q = useQuasar()
 const totalsOpen = ref($q.screen.gt.sm)
 const paramsOpen = ref($q.screen.gt.sm)
 
-/** Состояние диалога редактирования периода */
-const editState = reactive({
-    open: false,
-    saving: false,
-    name: '',
-    period: { from: '', to: '' } as PeriodCalendarModel,
+const manual = computed(() => document.source === 'manual')
+const rowKey = (row: PeriodDocCalendarRow) => row.date.iso
+const detailDate = ref('')
+const reviewLink = (day: string) => ({ name: PAGES.Expenses, query: { day, review: '1' } })
+const db = app.userDb!
+const changeDay = async (date: string, value: number | null, rev?: string) => {
+    try {
+        await db.savePulseFact(document, date, value, rev)
+    } catch {
+        $q.notify({ type: 'negative', message: 'Сумма не сохранена. Проверьте актуальные данные дня.' })
+    } finally { emit('refresh') }
+}
+
+const comparing = ref(false)
+const checked = ref<string[]>([])
+const copying = ref(false)
+const comparison = computed(() => calendarRows.value.map(({ date: { iso } }) => ({
+    date: iso, manual: days[iso]?.manual, spending: days[iso]?.spending ?? 0, pending: days[iso]?.pending,
+})))
+const compare = () => { checked.value = []; comparing.value = true }
+// Не копировать изменившиеся после выбора суммы без повторного просмотра.
+watch(() => days, (next, previous) => {
+    if (!comparing.value || copying.value) return
+    const valid = checked.value.filter(date =>
+        next[date]?.rev === previous[date]?.rev && next[date]?.spending === previous[date]?.spending)
+    if (valid.length !== checked.value.length) {
+        checked.value = valid
+        $q.notify({ type: 'warning', message: 'Суммы изменились. Проверьте снятые отметки.' })
+    }
 })
+const copyDays = async () => {
+    copying.value = true
+    const snapshot = days
+    let saved = 0
+    try {
+        for (const date of checked.value) {
+            await db.savePulseFact(document, date, snapshot[date]?.spending ?? 0, snapshot[date]?.rev)
+            saved++
+        }
+        comparing.value = false
+    } catch {
+        checked.value = []
+        $q.notify({ type: 'negative', message: `Сохранено дней: ${saved}. Проверьте оставшиеся даты.` })
+    } finally { copying.value = false; emit('refresh') }
+}
 
 const calendarRows = shallowRef<PeriodDocCalendarRow[]>([])  // Строки календаря
 const currentDate = ref<AppDate>(AppDate.today())  // Текущая дата
 
 const documentMainDBValues = useDocumentMainValuesRef(document)  // Основные значения документа
-const calendarFactDBValues = useDocumentCalendarFactValuesRef(document)  // Факты календаря
-
 /** Редактируемые значения периода для формы параметров */
 const periodBudget = computed({
     get: () => Number(documentMainDBValues.value.total_budget) || 0,
@@ -240,15 +297,19 @@ documentMainDBValues.bindValuesWatcher(async () => {
     recalcDocumentCalcValues()
 })
 
-/** Слежение за значениями фактов календаря */
-calendarFactDBValues.bindValuesWatcher(async () => {
-    recalcDocumentCalcValues()
-})
+watch(() => days, () => recalcDocumentCalcValues())
 
 let dateCheckTimer: number | undefined
 
+let disposed = false
 onMounted(async () => {
-    await initDocument()
+    try {
+        await initDocument()
+    } catch {
+        $q.notify({ type: 'negative', message: 'Не удалось загрузить параметры Пульса' })
+        return
+    }
+    if (disposed) return
 
     // Дата и расчёт обновляются при возврате во вкладку и при наступлении нового дня
     dateCheckTimer = window.setInterval(refreshDateIfNeeded, 60_000)
@@ -256,6 +317,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+    disposed = true
     if (dateCheckTimer) window.clearInterval(dateCheckTimer)
     window.document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
@@ -263,10 +325,8 @@ onBeforeUnmount(() => {
 /** Инициализация данных документа */
 const initDocument = async () => {
     await documentMainDBValues.initFromDB()
-    await calendarFactDBValues.initFromDB()
 
     initCalendarRows()  // Инициализация строк календаря
-    initCalendarFacts()  // Пустые факты для дней, где значение ещё не задано
     recalcDocumentCalcValues()
 }
 
@@ -275,27 +335,11 @@ const initCalendarRows = () => {
     calendarRows.value = getPeriodDocumentCalendarDataRows(document)
 }
 
-/** Инициализируем факты календаря пустыми значениями (если не заданы) */
-const initCalendarFacts = () => {
-    calendarFactDBValues.ignoreValuesUpdates(() => {
-        calendarRows.value.forEach(row => {
-            const value = calendarFactDBValues.value[row.date.friendly]
-            // Дробные значения (копейки) нельзя обнулять: проверяем число, а не целое
-            if (typeof value !== 'number' || !Number.isFinite(value)) {
-                calendarFactDBValues.value[row.date.friendly] = 0
-            }
-        })
-
-        // TODO: Удалять факты календаря, которые не входят в диапазон дат документа
-        // Не сохраняем в БД до первого обновления фактов
-    })
-}
-
 /** Пересчёт исходных данных, планов календаря и текущих данных */
 const recalcDocumentCalcValues = () => {
     const facts: Record<string, number | undefined> = {}
     calendarRows.value.forEach(row => {
-        facts[row.date.friendly] = calendarFactDBValues.value[row.date.friendly]
+        facts[row.date.friendly] = pulseValue(days[row.date.iso], document.source)
     })
 
     const result = calculatePeriod({
@@ -357,45 +401,6 @@ const handleVisibilityChange = () => {
     if (!window.document.hidden) refreshDateIfNeeded()
 }
 
-
-/** Открывает диалог редактирования названия и границ периода */
-const handleEdit = () => {
-    editState.name = document.name
-    editState.period = { from: document.from_date, to: document.to_date }
-    editState.open = true
-}
-
-const editRangeInvalid = computed(() => {
-    const { from, to } = editState.period || { from: '', to: '' }
-    if (!from || !to) return false
-    return AppDate.fromFriendlyFormat(from).iso > AppDate.fromFriendlyFormat(to).iso
-})
-
-const editCanSave = computed(() => {
-    return !!(editState.name.trim() && editState.period.from && editState.period.to && !editRangeInvalid.value)
-})
-
-/** Факты, которые окажутся за новыми границами периода */
-const editFactsOutside = computed(() => {
-    const { from, to } = editState.period || { from: '', to: '' }
-    if (!from || !to) return { count: 0, total: 0 }
-
-    const fromIso = AppDate.fromFriendlyFormat(from).iso
-    const toIso = AppDate.fromFriendlyFormat(to).iso
-
-    let count = 0
-    let total = 0
-    for (const [friendly, value] of Object.entries(calendarFactDBValues.value)) {
-        if (!value) continue
-        const iso = AppDate.fromFriendlyFormat(friendly).iso
-        if (iso < fromIso || iso > toIso) {
-            count++
-            total += value
-        }
-    }
-
-    return { count, total: Math.round(total * 100) / 100 }
-})
 
 const formatMoney = (value: number) => {
     return Intl.NumberFormat('ru-RU', {
@@ -530,41 +535,19 @@ const cockpit = computed(() => {
     }
 })
 
-const handleSaveEdit = async () => {
-    if (!editCanSave.value) return
-
-    editState.saving = true
-    try {
-        await app.userDb!.updatePeriodDocument(document, {
-            name: editState.name.trim(),
-            from_date: editState.period.from,
-            to_date: editState.period.to,
-        })
-        editState.open = false
-        emit('updated')
-        $q.notify({ type: 'positive', message: 'Период обновлён' })
-    } catch (error) {
-        console.error('Error updating period document:', error)
-        $q.notify({ type: 'negative', message: 'Не удалось сохранить период' })
-    } finally {
-        editState.saving = false
-    }
-}
-
-/** Перестраивает календарь, если у документа изменились границы */
-watch(() => [document.from_date, document.to_date], () => {
-    initCalendarRows()
-    initCalendarFacts()
-    recalcDocumentCalcValues()
-})
-
 </script>
 
 <style lang="scss" scoped>
-.edit-period-card {
-    width: 360px;
-    max-width: 92vw;
+.daily-amount {
+    border: 0; border-radius: 4px; font: inherit; text-align: right; color: #184b40;
+    padding: 3px 6px; font-variant-numeric: tabular-nums;
 }
+.daily-readout { display: flex; align-items: center; justify-content: end; }
+.daily-amount { background: transparent; cursor: pointer; }
+.daily-amount:hover { text-decoration: underline; }
+.comparison { width: 100%; text-align: right; font-size: 13px; }
+.comparison td, .comparison th { padding: 5px; }
+.comparison :first-child:is(td, th) { text-align: left; }
 
 .page-container {
     display: grid;

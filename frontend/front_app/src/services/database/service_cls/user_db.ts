@@ -1,5 +1,7 @@
+import { overlappingPeriod, pulseFactId, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
+import { isIsoDate } from 'src/domain/budget/periods'
 import { accountColors, type ExpenseAccount } from 'src/domain/accounts'
-import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
+import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
 import type { SpendingSettingsData, SpendingTransactionData } from 'src/domain/spending/types'
 import { sortBudgetPeriods } from 'src/domain/budget/periods'
@@ -26,36 +28,47 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         })
     }
 
-    /** Создаёт новый документ периода */
-    async createPeriodDocument(from: PeriodDocumentFormData) {
-        return this._createAuditTypeDocument(UserDBDataType.document, from)
+    async savePulsePeriod(data: PeriodDocumentFormData, original?: PeriodDocumentDBData) {
+        const start = pulseIso(data.from_date)
+        const end = pulseIso(data.to_date)
+        if (!data.accountId || !isIsoDate(start) || !isIsoDate(end) || start > end ||
+            !['manual', 'spending'].includes(data.source)) throw new Error('Некорректный период')
+        if (original?.accountId && original.accountId !== data.accountId) throw new Error('Счёт изменился')
+        const periods = await this.fetchPeriodDocuments()
+        if (overlappingPeriod(periods, { ...data, ...(original ? { _id: original._id } : {}) }))
+            throw new Error('Периоды одного счёта пересекаются')
+        if (!original) return this._createAuditTypeDocument(UserDBDataType.document, data)
+        return this.db.put({ ...original, ...data, updated_at: new Date().toISOString() })
     }
 
-    /** Обновляет название и границы существующего документа периода */
-    async updatePeriodDocument(document: PeriodDocumentDBData, data: PeriodDocumentFormData) {
-        return this.db.put({
-            ...document,
-            ...data,
-            updated_at: new Date().toISOString(),
-        })
-    }
-
-    /** Получает все документы периода */
     async fetchPeriodDocuments() {
-        return this._findByType<PeriodDocumentDBData>(
-            UserDBDataType.document,
-            { sort: ['type', 'created_at'] }
-        )
+        return this._findByType<PeriodDocumentDBData>(UserDBDataType.document, { limit: Number.MAX_SAFE_INTEGER })
     }
 
-    /** Удаляет документ периода и связанные документы */
-    async removePeriodDocument(documentId: string) {
-        return this.removeDocumentById(documentId).then(() => {  // Удаляем документ периода
-            return this._removeDocumentsByFind({  // Удаляем связанные документы
-                selector: {
-                    document_id: documentId
-                }
-            })
+    async removePeriodDocument(period: PeriodDocumentDBData) {
+        await this.db.remove(period)
+        const main = await this.fetchPeriodDocumentMainValues(period._id)
+        if (main) await this.db.remove(main)
+    }
+
+    async fetchPulseFacts() {
+        const result = await this.db.allDocs<PulseFact>({
+            include_docs: true, startkey: 'pulse_fact:', endkey: 'pulse_fact:\uffff',
+        })
+        return result.rows.flatMap(row => row.doc ? [row.doc] : [])
+    }
+
+    async savePulseFact(period: PeriodDocumentDBData, date: string, amount: number | null, rev?: string) {
+        const periods = await this.fetchPeriodDocuments()
+        const current = periods.find(p => p._id === period._id)
+        if (!current || current._rev !== period._rev || current.source !== 'manual' ||
+            !isIsoDate(date) || date < pulseIso(current.from_date) || date > pulseIso(current.to_date) ||
+            overlappingPeriod(periods, current) || (amount !== null && !Number.isFinite(amount)))
+            throw new Error('Проверьте источник и границы периода')
+        return this.db.put({
+            _id: pulseFactId(current.accountId, date), ...(rev ? { _rev: rev } : {}),
+            type: UserDBDataType.pulse_fact, accountId: current.accountId,
+            date, amount, updated_at: new Date().toISOString(),
         })
     }
 
@@ -76,26 +89,6 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
                 document_id: documentId,
                 ...values,
             } as PeriodDocumentMainValuesData & { document_id: string })
-        })
-    }
-
-    /** Получает значения фактов календаря документа периода */
-    async fetchPeriodDocumentCalendarFactValues(documentId: string) {
-        return this._findOneOrNull<PeriodDocumentCalendarFactValuesDBData>({
-            selector: {
-                type: UserDBDataType.document_calendar_fact_values,
-                document_id: documentId
-            }
-        })
-    }
-
-    /** Устанавливает (создаёт или обновляет) значения фактов календаря документа периода */
-    async setPeriodDocumentCalendarFactValues(documentId: string, values: PeriodDocumentCalendarFactValuesData) {
-        return this.fetchPeriodDocumentCalendarFactValues(documentId).then(doc => {
-            return this._createOrUpdateTypeDocument(doc, UserDBDataType.document_calendar_fact_values, {
-                document_id: documentId,
-                ...values,
-            } as PeriodDocumentCalendarFactValuesData & { document_id: string })
         })
     }
 

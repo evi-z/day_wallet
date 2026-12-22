@@ -196,9 +196,10 @@ def seed_synthetic(client: TestClient, db_name: str):
             ],
             "savingsDeltas": {}, "notes": "",
         },
-        {"_id": "pulse-doc-1", "type": "document", "name": "Ноябрь 2026", "from_date": "13.11.2026", "to_date": "15.12.2026"},
+        {"_id": "pulse-doc-1", "type": "document", "accountId": "life", "source": "manual", "name": "Ноябрь 2026", "from_date": "13.11.2026", "to_date": "15.12.2026"},
         {"_id": "pulse-main-1", "type": "document_main_values", "document_id": "pulse-doc-1", "total_budget": 42000, "weekend_plan": 2000},
-        {"_id": "pulse-facts-1", "type": "document_calendar_fact_values", "document_id": "pulse-doc-1", "13.11.2026": 0, "15.11.2026": 2098},
+        {"_id": "pulse_fact:life:2026-11-13", "type": "pulse_fact", "accountId": "life", "date": "2026-11-13", "amount": 0},
+        {"_id": "pulse_fact:life:2026-11-15", "type": "pulse_fact", "accountId": "life", "date": "2026-11-15", "amount": 2098},
     ]
     couch.seed(db_name, docs)
 
