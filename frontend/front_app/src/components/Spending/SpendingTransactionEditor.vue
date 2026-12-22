@@ -72,7 +72,7 @@
                                 <div class="part-extra">
                                     <q-input v-model="part.article" dense outlined label="Статья (необязательно)"
                                         class="part-article" hide-bottom-space />
-                                    <q-input v-model="part.comment" dense outlined label="Комментарий"
+                                    <q-input v-model="part.comment" dense outlined label="Комментарий к части"
                                         class="part-comment" hide-bottom-space />
                                 </div>
                             </div>
@@ -129,6 +129,7 @@
                     <div v-else class="state-hint">
                         Операция исключена из всех итогов, но сохраняется в журнале
                     </div>
+                    <q-input v-model="note" dense outlined autogrow label="Комментарий к операции" />
                 </q-card-section>
             </div>
 
@@ -189,11 +190,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
-    save: [decision: SpendingDecision]
+    save: [decision: SpendingDecision, comment: string]
     delete: [transactionId: string]
 }>()
 
 const $q = useQuasar()
+const note = ref('')
 const mode = ref<EditorMode>('review')
 const parts = ref<SpendingPart[]>([])
 const remainderChoice = ref<'exclude' | 'review' | undefined>(undefined)
@@ -255,6 +257,7 @@ const createSuggestedPart = (
 const initialize = () => {
     const transaction = props.transaction
     if (!transaction) return
+    note.value = transaction.comment ?? ''
     const existing = (transaction.decision?.parts ?? []).map(clonePart)
     const action = props.initialAction
     const state = transaction.decision?.state ?? 'review'
@@ -392,7 +395,7 @@ const buildDecision = (): SpendingDecision => {
 
 const save = () => {
     if (!canSave.value) return
-    emit('save', buildDecision())
+    emit('save', buildDecision(), note.value.trim())
 }
 
 const confirmDelete = () => {

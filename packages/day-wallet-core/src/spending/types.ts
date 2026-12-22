@@ -20,7 +20,7 @@ export type SpendingViewMode = 'journal' | 'daily'
 
 export type SpendingSettingsData = {
     pockets: SpendingPocket[]
-    /** Выбранные карманы; порядок задаёт колонки и основной карман быстрых действий */
+    /** Выбранные карманы; порядок задаёт колонки сводки */
     selectedPocketIds: string[]
     /** Последний открытый режим: журнал или сводка по дням */
     viewMode?: SpendingViewMode
@@ -85,6 +85,8 @@ export type SpendingTransactionData = {
     source?: string
     /** Счёт, карта или маршрут операции */
     route?: string
+    /** Заметка к банковской операции, в том числе без распределения. */
+    comment?: string
     decision: SpendingDecision
     /** Внешний идентификатор появится при подключении импорта */
     externalId?: string

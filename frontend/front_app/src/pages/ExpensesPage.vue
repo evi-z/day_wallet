@@ -1,8 +1,8 @@
 <template>
-    <q-page class="spending-page">
+    <q-page class="spending-page" :style-fn="pageStyle">
         <InnerLoading :showing="loading" />
         <div class="spending-inner">
-            <div class="spending-toolbar">
+            <div class="spending-toolbar" @click="retained = ''">
                 <div class="toolbar-row">
                     <div class="date-range">
                         <q-input :model-value="fromDate" type="date" dense outlined label="С" class="date-input"
@@ -39,7 +39,7 @@
                 </div>
 
                 <div class="toolbar-row toolbar-row--controls">
-                    <div v-if="viewMode === 'journal'" class="filters">
+                    <div v-if="viewMode !== 'daily'" class="filters">
                         <button type="button" class="filter-chip" :class="{ 'filter-chip--active': statusFilter === 'all' }"
                             :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">Все</button>
                         <button type="button" class="filter-chip" :class="{ 'filter-chip--active': statusFilter === 'review' }"
@@ -49,16 +49,25 @@
                                 Автопополнения, проценты и операции до 15 ₽ включительно
                             </q-tooltip>
                         </q-toggle>
+                        <label class="default-pocket">По умолчанию
+                            <select :value="primaryPocketId ?? ''" @change="setDefault">
+                                <option value="">Без счёта</option>
+                                <option v-for="p in activePockets" :key="p.id" :value="p.id">{{ p.name }}</option>
+                            </select>
+                        </label>
                     </div>
                     <q-space />
                     <div class="view-actions">
                         <div class="view-switch" role="tablist" aria-label="Режим просмотра">
                             <button type="button" role="tab" class="view-tab"
+                                :class="{ 'view-tab--active': viewMode === 'table' }"
+                                :aria-selected="viewMode === 'table'" @click="setViewMode('table')">Таблица</button>
+                            <button type="button" role="tab" class="view-tab"
                                 :class="{ 'view-tab--active': viewMode === 'journal' }"
-                                :aria-selected="viewMode === 'journal'" @click="setViewMode('journal')">Журнал</button>
+                                :aria-selected="viewMode === 'journal'" @click="setViewMode('journal')">Список</button>
                             <button type="button" role="tab" class="view-tab"
                                 :class="{ 'view-tab--active': viewMode === 'daily' }"
-                                :aria-selected="viewMode === 'daily'" @click="setViewMode('daily')">По дням</button>
+                                :aria-selected="viewMode === 'daily'" @click="setViewMode('daily')">Сводка</button>
                         </div>
                         <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Операция"
                             class="add-btn" @click="manualOpen = true" />
@@ -67,10 +76,16 @@
             </div>
 
             <template v-if="!loading">
-                <SpendingJournal v-if="viewMode === 'journal'" :transactions="journalTransactions"
-                    :pockets="pockets" :primary-pocket-id="primaryPocketId" :empty-text="journalEmptyText"
-                    @quick="handleQuick" @state="handleState" @edit="openEditor" />
-                <SpendingSummary v-else :summary="summary" @edit-transaction="openTransactionById" />
+                <SpendingTable v-if="viewMode === 'table'" :rows="journalTransactions" :summary="summary"
+                    :articles="articles" :pockets="pockets" :primary="primaryPocketId" :ensure-pocket="ensurePocket"
+                    :empty-text="journalEmptyText" :filtered="statusFilter === 'review' || hideTechnical"
+                    :undoable="!!lastEdit" @undo="undo" @focus="retained = $event" @edit="openEditor" @save="persistDecision" />
+                <div v-else class="other-view">
+                    <SpendingJournal v-if="viewMode === 'journal'" :transactions="journalTransactions"
+                        :pockets="pockets" :primary-pocket-id="primaryPocketId" :empty-text="journalEmptyText"
+                        @quick="handleQuick" @state="handleState" @edit="openEditor" />
+                    <SpendingSummary v-else :summary="summary" @edit-transaction="openTransactionById" />
+                </div>
             </template>
         </div>
 
@@ -87,20 +102,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
+import SpendingTable from 'src/components/Spending/SpendingTable.vue'
 import SpendingJournal from 'src/components/Spending/SpendingJournal.vue'
 import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
 import SpendingPocketsDialog from 'src/components/Spending/SpendingPocketsDialog.vue'
 import SpendingManualEntryDialog from 'src/components/Spending/SpendingManualEntryDialog.vue'
 import SpendingTransactionEditor from 'src/components/Spending/SpendingTransactionEditor.vue'
+import { mergeInlineDecision } from 'src/domain/spending/table'
 import { formatMoney } from 'src/domain/budget/format'
 import { todayIso } from 'src/domain/budget/periods'
 import {
     calcSpendingSummary,
     isSpendingIsoDate,
     listSpendingJournal,
+    isUnreviewedTransaction,
     suggestSpendingAction,
     transactionMagnitude,
 } from 'src/domain/spending/calc'
@@ -144,11 +162,30 @@ const editorAction = ref<SpendingPartAction | 'split' | null>(null)
 
 const pockets = computed<SpendingPocket[]>(() => settingsRef.value.pockets ?? [])
 const selectedPocketIds = computed<string[]>(() => settingsRef.value.selectedPocketIds ?? [])
-const viewMode = computed<SpendingViewMode>(() => settingsRef.value.viewMode === 'daily' ? 'daily' : 'journal')
-const primaryPocketId = computed<string | undefined>(() => {
-    const active = new Set(pockets.value.filter(pocket => !pocket.archived).map(pocket => pocket.id))
-    return selectedPocketIds.value.find(id => active.has(id))
+const pageStyle = (offset: number) => ({ height: 'calc(100dvh - ' + offset + 'px)', minHeight: '0' })
+const prefsKey = 'dw-spending-' + (app.user?.db_name ?? 'local')
+const viewKey = () => prefsKey + ($q.screen.lt.md ? '-small' : '-large')
+const initialView = () => {
+    const saved = localStorage.getItem(viewKey())
+    if (saved === 'table' || saved === 'journal' || saved === 'daily') return saved
+    return $q.screen.lt.md ? 'journal' : 'table'
+}
+const viewMode = ref<SpendingViewMode | 'table'>(initialView())
+watch(() => $q.screen.lt.md, () => { viewMode.value = initialView() })
+const defaultPocket = ref(localStorage.getItem(prefsKey + '-pocket'))
+const activePockets = computed(() => pockets.value.filter(p => !p.archived))
+const primaryPocketId = computed(() => {
+    if (defaultPocket.value === '') return undefined
+    return (activePockets.value.find(p => p.id === defaultPocket.value) ?? activePockets.value[0])?.id
 })
+const setDefault = (e: Event) => {
+    defaultPocket.value = (e.target as HTMLSelectElement).value
+    localStorage.setItem(prefsKey + '-pocket', defaultPocket.value)
+}
+const articles = computed(() => [...new Set(transactions.value.flatMap(tx =>
+    tx.decision.parts?.flatMap(p => p.article ? [p.article] : []) ?? []))].sort())
+const retained = ref('')
+watch([fromDate, toDate, statusFilter, hideTechnical, viewMode], () => { retained.value = '' })
 
 const summary = computed(() => calcSpendingSummary(transactions.value, pockets.value, {
     from: fromDate.value || undefined,
@@ -159,9 +196,9 @@ const summary = computed(() => calcSpendingSummary(transactions.value, pockets.v
 const journalTransactions = computed(() => listSpendingJournal(transactions.value, {
     from: fromDate.value || undefined,
     to: toDate.value || undefined,
-    onlyReview: statusFilter.value === 'review',
     hideTechnical: hideTechnical.value,
-}))
+}).filter(tx => statusFilter.value !== 'review' || isUnreviewedTransaction(tx) ||
+    (viewMode.value === 'table' && tx.id === retained.value)))
 
 const journalEmptyText = computed(() => {
     if (statusFilter.value === 'review') {
@@ -190,8 +227,9 @@ const setToDate = (value: string | number | null) => {
     toDate.value = String(value ?? '')
 }
 
-const setViewMode = (mode: SpendingViewMode) => {
-    settingsRef.value.viewMode = mode
+const setViewMode = (mode: SpendingViewMode | 'table') => {
+    viewMode.value = mode
+    localStorage.setItem(viewKey(), mode)
 }
 
 const togglePocket = (id: string) => {
@@ -254,26 +292,43 @@ const loadTransactions = async () => {
     }
 }
 
-const persistDecision = async (transaction: SpendingTransactionData, decision: SpendingDecision) => {
-    const index = transactions.value.findIndex(item => item.id === transaction.id)
-    if (index < 0) return false
-    const doc = transactions.value[index]!
-    const updated: SpendingTransactionDBData = { ...doc, decision }
-    try {
-        const result = await app.userDb!.saveSpendingTransaction(updated)
-        const current = transactions.value.findIndex(item => item.id === transaction.id)
-        if (current < 0) return false
-        transactions.value[current] = {
-            ...updated,
-            _rev: result.rev,
-            updated_at: new Date().toISOString(),
+const lastEdit = ref<SpendingTransactionDBData>()
+// Соседние ячейки могут измениться до ответа PouchDB. Всегда пишем с последней ревизией.
+let pending = Promise.resolve()
+const persistDecision = (transaction: SpendingTransactionData, decision: SpendingDecision,
+    comment = transaction.comment, remember = true) => {
+    const db = app.userDb!
+    const save = pending.then(async () => {
+        const doc = transactions.value.find(item => item.id === transaction.id)
+        if (!doc) return false
+        const updated = { ...doc, decision, updated_at: new Date().toISOString() }
+        if (remember && transaction !== doc) {
+            updated.decision = mergeInlineDecision(transaction.decision, decision, doc.decision)
         }
-        return true
-    } catch (error) {
-        console.error('Не удалось сохранить решение по операции:', error)
-        $q.notify({ type: 'negative', message: 'Не удалось сохранить решение' })
-        return false
-    }
+        if (!remember || comment !== transaction.comment) {
+            if (comment !== undefined) updated.comment = comment
+            else delete updated.comment
+        }
+        try {
+            const result = await db.saveSpendingTransaction(updated)
+            const index = transactions.value.findIndex(item => item.id === transaction.id)
+            if (index < 0) return false
+            transactions.value[index] = { ...updated, _rev: result.rev }
+            lastEdit.value = remember ? doc : undefined
+            return true
+        } catch (error) {
+            console.error('Не удалось сохранить решение по операции:', error)
+            $q.notify({ type: 'negative', message: 'Не удалось сохранить решение' })
+            return false
+        }
+    })
+    pending = save.then(() => undefined)
+    return save
+}
+const undo = async () => {
+    await pending
+    const previous = lastEdit.value
+    if (previous) await persistDecision(previous, previous.decision, previous.comment, false)
 }
 
 const handleQuick = async (transaction: SpendingTransactionData) => {
@@ -296,8 +351,9 @@ const handleState = async (
     await persistDecision(transaction, { state })
 }
 
-const openEditor = (transaction: SpendingTransactionData, action?: SpendingPartAction | 'split') => {
-    editingTransaction.value = transaction
+const openEditor = async (transaction: SpendingTransactionData, action?: SpendingPartAction | 'split') => {
+    await pending
+    editingTransaction.value = transactions.value.find(tx => tx.id === transaction.id) ?? transaction
     editorAction.value = action ?? null
     editorOpen.value = true
 }
@@ -307,10 +363,10 @@ const openTransactionById = (transactionId: string) => {
     if (transaction) openEditor(transaction)
 }
 
-const handleSaveDecision = async (decision: SpendingDecision) => {
+const handleSaveDecision = async (decision: SpendingDecision, comment: string) => {
     if (!editingTransaction.value) return
     const transaction = editingTransaction.value
-    const saved = await persistDecision(transaction, decision)
+    const saved = await persistDecision(transaction, decision, comment)
     if (saved && editingTransaction.value === transaction) editorOpen.value = false
 }
 
@@ -321,6 +377,7 @@ const handleDeleteTransaction = async (transactionId: string) => {
     try {
         await app.userDb!.removeSpendingTransaction(doc._id)
         transactions.value.splice(index, 1)
+        if (lastEdit.value?.id === transactionId) lastEdit.value = undefined
         editorOpen.value = false
     } catch (error) {
         console.error('Не удалось удалить операцию:', error)
@@ -387,8 +444,7 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     width: 100%;
-    min-height: 100%;
-    padding: 6px 16px 20px;
+    padding: 6px 12px 10px;
 }
 
 .spending-inner {
@@ -396,7 +452,15 @@ onBeforeUnmount(() => {
     flex-direction: column;
     gap: 8px;
     width: 100%;
-    max-width: 1160px;
+    height: 100%;
+    min-height: 0;
+}
+.other-view { overflow: auto; min-height: 0; }
+.default-pocket {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; color: #687b77;
+    select { border: 1px solid #dce5e2; border-radius: 6px; background: white; color: #28544b;
+        font: inherit; height: 26px; padding: 0 4px; max-width: 135px; }
+
 }
 
 .spending-toolbar {
@@ -588,6 +652,7 @@ onBeforeUnmount(() => {
         padding: 4px 8px 14px;
     }
 
+    .default-pocket { display: none; }
     .spending-toolbar {
         padding: 6px 8px;
     }

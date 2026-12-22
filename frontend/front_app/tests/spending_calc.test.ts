@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { chooseDecision, groupDays, mergeInlineDecision } from '../src/domain/spending/table.ts'
 import {
     calcSpendingSummary,
     parseSpendingAmount,
@@ -259,4 +260,58 @@ test('ручной ввод принимает банковский минус �
     for (const raw of ['0', '1 2', '123,456', '1.2,3', '--1', '']) {
         assert.equal(parseSpendingAmount(raw), undefined)
     }
+})
+
+test('быстрый учёт не меняет банковский знак и сохраняет реквизиты части', () => {
+    const operation = tx('a', '2026-12-02', 1000, { state: 'review' })
+    const decision = chooseDecision(operation, 'expense', 'ops')
+    assert.equal(operation.amount, 1000)
+    assert.equal(decision.parts![0]!.pocketId, 'ops')
+    assert.equal(transactionHasSignMismatch({ ...operation, decision }), true)
+    const old = { ...decision.parts![0]!, article: 'Дом', comment: 'Тест', accrualDate: '2026-11-30' }
+    const changed = chooseDecision({ ...operation, decision: resolved([old]) }, 'compensation', 'life')
+    assert.deepEqual(changed.parts, [{ ...old, action: 'compensation' }])
+    assert.deepEqual(chooseDecision(operation, 'transfer'), { state: 'transfer' })
+    assert.equal(chooseDecision(operation, 'income', 'life').parts![0]!.pocketId, undefined)
+})
+
+test('быстрый учёт защищает разделение и оба варианта остатка', () => {
+    const a = part('a', 'expense', 50, '2026-12-01', 'life')
+    const b = part('b', 'expense', 50, '2026-12-01', 'ops')
+    const cases: SpendingDecision[] = [
+        resolved([a, b]), resolved([a], 'exclude'), { state: 'partial', parts: [a], remainder: 'review' },
+    ]
+    for (const decision of cases) {
+        const operation = tx('a', '2026-12-01', -100, decision)
+        assert.equal(chooseDecision(operation, 'ignore'), decision)
+    }
+})
+
+test('секции сохраняют день банка и создают день зачёта без банковских операций', () => {
+    const refund = tx('r', '2026-12-05', 60, resolved([part('p', 'compensation', 60, '2026-12-01', 'life')]))
+    const summary = calcSpendingSummary([refund], pockets)
+    const days = groupDays([refund], summary, false, false)
+    assert.deepEqual(days.map(d => [d.date, d.items.length, d.net]), [['2026-12-01', 0, -60], ['2026-12-05', 1, 0]])
+    assert.equal(days[0]!.incoming[0]!.transactionId, 'r')
+    assert.equal(days[1]!.outgoing[0]!.accrualDate, '2026-12-01')
+    assert.equal(groupDays([refund], summary, true, false)[0]!.date, '2026-12-05')
+})
+
+test('фильтр строк оставляет полный итог дня, остаток и поступления отдельно', () => {
+    const date = '2026-12-05'
+    const waiting = tx('r', date, -200, { state: 'partial', parts: [part('1','expense',80,date,'life')], remainder: 'review' })
+    const total = calcSpendingSummary([waiting, tx('x', date, -40, resolved([part('2','expense',40,date)])),
+        tx('y', date, 20, resolved([part('3','income',20,date)]))], pockets)
+    const day = groupDays([waiting], total, false, true)[0]!
+    assert.deepEqual([day.count, day.net, day.debits, day.credits, day.income], [1, 120, 120, 0, 20])
+    assert.deepEqual(groupDays([], total, true, true), [])
+})
+
+test('быстрая правка следующей ячейки сохраняет уже записанную статью', () => {
+    const original = part('a', 'expense', 50, '2026-12-01', 'life')
+    const base = resolved([original])
+    const saved = resolved([{ ...original, article: 'Дом' }])
+    const next = resolved([{ ...original, pocketId: 'ops' }])
+    assert.deepEqual(mergeInlineDecision(base, next, saved).parts, [{ ...original, article: 'Дом', pocketId: 'ops' }])
+    assert.equal(mergeInlineDecision(base, base, saved), saved)
 })
