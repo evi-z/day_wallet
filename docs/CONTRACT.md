@@ -65,3 +65,9 @@
 Все изменяющие операции требуют `expected_rev` (ревизию CouchDB из последнего чтения), поддерживают `dry_run` и `Idempotency-Key`/`idempotency_key`. Устаревшая ревизия возвращает `409 conflict` с `current_rev`; повтор с тем же ключом и телом возвращает сохранённый результат, с другим телом — `409`. Удаление через API/MCP отсутствует.
 
 Доступные изменения: `update_placement`, `set_holding`, `adjust_savings`, `create_budget_period`, `set_allocations`, `set_daily_expense`; симуляции: `simulate_budget`, `simulate_expense`.
+
+## Границы бюджетного периода
+
+Список и карточка периода в REST и MCP возвращают `date`, `plannedEndDate` и `endDate` в формате YYYY-MM-DD. Обе границы входят в период. При наличии следующего периода фактическое окончание приходится на день до его начала. Если последний период истёк, список возвращает `current_period_id: null`.
+
+При создании можно передать `plannedEndDate` в REST или `planned_end_date` в MCP. Без него сервис рассчитывает окончание по финансовому циклу Бюджета. Окончание раньше начала отклоняется.

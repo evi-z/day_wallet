@@ -6,7 +6,7 @@ import type {
     BudgetSavingsAccount,
     SavingsHolding,
 } from './types'
-import { findCurrentPeriodId, sortBudgetPeriods, todayIso } from './periods.ts'
+import { lastStartedPeriodId, sortBudgetPeriods, todayIso } from './periods.ts'
 
 export const roundMoney = (value: number): number => Math.round(value * 100) / 100
 
@@ -276,7 +276,7 @@ export const calcSavingsBalanceNow = (
     account: BudgetSavingsAccount,
     today = todayIso(),
 ): number => {
-    const currentPeriodId = findCurrentPeriodId(periods, today)
+    const currentPeriodId = lastStartedPeriodId(periods, today)
     if (!currentPeriodId) return roundMoney(toNumber(account.initialBalance))
     return calcSavingsBalanceUpTo(periods, account, currentPeriodId)
 }
@@ -309,7 +309,7 @@ export const calcSavingsOverview = (
     today: string,
 ) => {
     const ordered = sortBudgetPeriods(periods)
-    const currentId = findCurrentPeriodId(ordered, today)
+    const currentId = lastStartedPeriodId(ordered, today)
     const throughToday = ordered.slice(0, ordered.findIndex(p => p._id === currentId) + 1)
     const actuals = new Map<string, number>()
     for (const { accountId, amount } of holdings) {

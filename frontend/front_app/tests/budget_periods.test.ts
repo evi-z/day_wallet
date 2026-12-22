@@ -9,6 +9,9 @@ import {
     hasPeriodDate,
     isIsoDate,
     parsePeriodLabelDate,
+    periodBounds,
+    periodDays,
+    suggestPeriodEnd,
     sortBudgetPeriods,
     suggestNextPeriodDate,
     suggestPeriodLabel,
@@ -124,4 +127,37 @@ test('следующая дата пропускает уже занятые м�
         { date: '2026-11-15' },
         { date: '2026-12-15' },
     ]), '2027-01-15')
+})
+
+test('последний период заканчивается включительно и не продлевается автоматически', () => {
+    const first = { _id: 'a', date: '2026-11-13', plannedEndDate: '2026-12-10' }
+    assert.equal(findCurrentPeriodId([first], '2026-12-10'), 'a')
+    assert.equal(findCurrentPeriodId([first], '2026-12-11'), undefined)
+    assert.equal(suggestNextPeriodDate([first], 25), '2026-12-11')
+    assert.equal(periodDays(first.date, first.plannedEndDate), 28)
+    assert.equal(periodDays(first.date, first.date), 1)
+    assert.equal(periodDays(first.date, '2026-11-12'), 0)
+})
+
+test('следующий старт задаёт единую границу, удаление возвращает плановое окончание', () => {
+    const a = { _id: 'a', date: '2026-11-15', plannedEndDate: '2026-12-14' }
+    const b = { _id: 'b', date: '2026-12-13', plannedEndDate: '2027-01-14' }
+    assert.equal(periodBounds(a, [b, a]).endDate, '2026-12-12')
+    assert.equal(findCurrentPeriodId([b, a], '2026-12-13'), 'b')
+    b.date = '2026-12-17'
+    assert.equal(periodBounds(a, [a, b]).endDate, '2026-12-16')
+    assert.equal(findCurrentPeriodId([a, b], '2026-12-16'), 'a')
+    assert.equal(periodBounds(a, [a]).endDate, '2026-12-14')
+    assert.equal(findDefaultExpandedPeriodId([a, b], '2027-03-01'), 'b')
+})
+
+test('финансовый цикл возвращается к обычному числу после сдвига и коротких месяцев', () => {
+    assert.equal(suggestPeriodEnd('2026-11-13', 15), '2026-12-14')
+    assert.equal(suggestPeriodEnd('2026-12-17', 15), '2027-01-14')
+    assert.equal(suggestPeriodEnd('2026-01-31', 31), '2026-02-27')
+    assert.equal(suggestPeriodEnd('2028-01-31', 31), '2028-02-28')
+    assert.equal(suggestPeriodEnd('2028-02-29', 31), '2028-03-30')
+    assert.equal(suggestPeriodEnd('2028-02-01', 1), '2028-02-29')
+    assert.equal(suggestNextPeriodDate([], 31, '2026-03-03'), '2026-02-28')
+    assert.equal(suggestNextPeriodDate([], 15, '2026-01-11'), '2025-12-15')
 })

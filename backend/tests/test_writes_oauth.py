@@ -149,6 +149,11 @@ def test_budget_and_pulse_writes_and_simulations(client, seeded):
     assert created.status_code == 200, created.text
     assert created.json()["document_id"].startswith("budget_period:")
     assert len(created.json()["period"]["categories"]) == 4
+    assert created.json()["period"]["endDate"] == "2026-12-31"
+    invalid = client.post("/api/v1/budget/periods", headers=headers, json={
+        "label": "Январь", "date": "2027-01-01", "plannedEndDate": "2026-12-31",
+    })
+    assert invalid.status_code == 422
     duplicate = client.post("/api/v1/budget/periods", headers=headers, json={"label": "Дубль", "date": "2026-12-15"})
     assert duplicate.status_code == 422
 

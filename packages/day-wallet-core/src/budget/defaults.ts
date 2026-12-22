@@ -80,12 +80,14 @@ export const createIncome = (name = 'Зарплата', amount = 0): BudgetIncom
 export const createPeriodData = (params: {
     label: string
     date: string
+    plannedEndDate?: string
     categories: BudgetCategoryDefinition[]
     incomeName?: string
     incomeAmount?: number
 }): BudgetPeriodData => ({
     label: params.label,
     date: params.date,
+    ...(params.plannedEndDate ? { plannedEndDate: params.plannedEndDate } : {}),
     incomes: [createIncome(params.incomeName || 'Зарплата', params.incomeAmount || 0)],
     categories: instantiateDefaultCategories(params.categories),
     savingsDeltas: {},

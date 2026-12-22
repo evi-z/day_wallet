@@ -8,7 +8,7 @@ import {
     savingsBalancesByPeriod,
 } from './budget/calc.ts'
 import { readSavingsBook } from './budget/placements.ts'
-import { findCurrentPeriodId, sortBudgetPeriods, todayIso } from './budget/periods.ts'
+import { findCurrentPeriodId, periodBounds, sortBudgetPeriods, todayIso } from './budget/periods.ts'
 import {
     SUMMARY_VIEW_WORKING,
     calcBudgetSummaryTable,
@@ -234,6 +234,7 @@ export const buildBudgetSummary = (input: {
 }
 
 export const buildBudgetPeriodView = (input: {
+    periods?: BudgetPeriodDocument[]
     period: BudgetPeriodDocument
     settings: SavingsDocument
     template?: BudgetTemplateData
@@ -253,7 +254,7 @@ export const buildBudgetPeriodView = (input: {
             id: period._id,
             rev: period._rev ?? null,
             label: period.label,
-            date: period.date,
+            ...periodBounds(period, input.periods ?? []),
             notes: period.notes ?? '',
             updatedAt: period.updated_at ?? null,
             incomes: period.incomes.map(income => ({

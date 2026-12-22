@@ -11,6 +11,9 @@ import {
     simulateExpense,
     sortBudgetPeriods,
     findCurrentPeriodId,
+    cycleDay,
+    periodBounds,
+    suggestPeriodEnd,
     todayIso,
     roundMoney,
 } from '../../packages/day-wallet-core/src/index.ts'
@@ -23,6 +26,7 @@ const ops = {
     'savings.overview': payload => buildSavingsOverview(payload),
     'savings.history': payload => buildSavingsHistory(payload),
     'budget.summary': payload => buildBudgetSummary(payload),
+    'budget.suggestEnd': payload => ({ plannedEndDate: suggestPeriodEnd(payload.date, cycleDay(payload.cycleStartDay)) }),
     'budget.period': payload => buildBudgetPeriodView(payload),
     'budget.periods': payload => {
         const today = payload.today ?? todayIso()
@@ -37,7 +41,7 @@ const ops = {
                     id: period._id,
                     rev: period._rev ?? null,
                     label: period.label,
-                    date: period.date,
+                    ...periodBounds(period, ordered),
                     updatedAt: period.updated_at ?? null,
                     incomeTotal: totals.incomeTotal,
                     allocatedTotal: totals.allocatedTotal,

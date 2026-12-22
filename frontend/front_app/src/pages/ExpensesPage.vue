@@ -7,7 +7,8 @@
                     <button :aria-pressed="viewMode === 'table'" @click="setViewMode('table')">Таблица</button>
                     <button :aria-pressed="viewMode === 'daily'" @click="setViewMode('daily')">Сводка</button>
                 </div>
-                <DateInput compact label="Период" :model-value="fromDate" :end="toDate" @range="setPeriod" />
+                <SpendingPeriodPicker :periods="periods" :selected-id="selectedPeriodId" :from="fromDate" :to="toDate"
+                    @select="selectPeriod" @range="setPeriod" />
                 <button class="account-picker" aria-haspopup="true" :title="'Счета в итогах · ' + accountCaption">
                     <q-icon name="sym_o_account_balance_wallet" size="16px" />
                     <span class="ellipsis">{{ accountCaption }}</span>
@@ -96,7 +97,7 @@ import { selectedExpenseAccountIds } from 'src/domain/accounts'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
 import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
 import { PAGES } from 'src/router/models'
-import DateInput from 'src/components/DateInput/DateInput.vue'
+import SpendingPeriodPicker from 'src/components/Spending/SpendingPeriodPicker.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
 import SpendingTable from 'src/components/Spending/SpendingTable.vue'
 import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
@@ -105,7 +106,7 @@ import SpendingManualEntryDialog from 'src/components/Spending/SpendingManualEnt
 import SpendingTransactionEditor from 'src/components/Spending/SpendingTransactionEditor.vue'
 import { mergeInlineDecision } from 'src/domain/spending/table'
 import { formatMoney } from 'src/domain/budget/format'
-import { todayIso } from 'src/domain/budget/periods'
+import { findCurrentPeriodId, periodBounds, todayIso } from 'src/domain/budget/periods'
 import {
     calcSpendingSummary,
     isSpendingIsoDate,
@@ -122,7 +123,7 @@ import type {
 } from 'src/domain/spending/types'
 import app from 'src/services/app'
 import { useSpendingSettingsRef } from 'src/services/database/wrappers/spending'
-import type { SpendingTransactionDBData } from 'src/models/database'
+import type { BudgetPeriodDBData, SpendingTransactionDBData } from 'src/models/database'
 
 const $q = useQuasar()
 const loading = ref(true)
@@ -136,8 +137,16 @@ const shiftDays = (base: string, days: number): string => {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-const fromDate = ref(shiftDays(today, -30))
-const toDate = ref(today)
+const budgetPeriods = ref<BudgetPeriodDBData[]>([])
+const periods = computed(() => budgetPeriods.value.map(p => ({
+    _id: p._id, label: p.label, ...periodBounds(p, budgetPeriods.value),
+})))
+const selectedPeriodId = ref('')
+const selectedPeriod = computed(() => periods.value.find(p => p._id === selectedPeriodId.value))
+const manualFrom = ref(shiftDays(today, -30))
+const manualTo = ref(today)
+const fromDate = computed(() => selectedPeriod.value?.date ?? manualFrom.value)
+const toDate = computed(() => selectedPeriod.value?.endDate ?? manualTo.value)
 const rangeTouched = ref(false)
 const statusFilter = ref<'all' | 'review'>('all')
 const hideTechnical = ref(false)
@@ -226,12 +235,23 @@ const journalEmptyText = computed(() => {
     return 'За выбранный период операций нет'
 })
 
-const manualDefaultDate = computed(() => isSpendingIsoDate(toDate.value) ? toDate.value : todayIso())
+const manualDefaultDate = computed(() => {
+    const now = todayIso()
+    if (fromDate.value <= now && (!toDate.value || now <= toDate.value)) return now
+    return isSpendingIsoDate(toDate.value) ? toDate.value : now
+})
+
+const selectPeriod = (id: string) => {
+    selectedPeriodId.value = id
+    sessionStorage.setItem(prefsKey + '-period', id)
+}
 
 const setPeriod = (from: string, to: string) => {
+    sessionStorage.removeItem(prefsKey + '-period')
+    selectedPeriodId.value = ''
     rangeTouched.value = true
-    fromDate.value = from
-    toDate.value = to
+    manualFrom.value = from
+    manualTo.value = to
 }
 
 const setViewMode = (mode: SpendingViewMode) => {
@@ -274,8 +294,8 @@ const loadTransactions = async () => {
             .sort()
         const baseFrom = shiftDays(todayIso(), -30)
         const baseTo = todayIso()
-        fromDate.value = dates.length && dates[0]! < baseFrom ? dates[0]! : baseFrom
-        toDate.value = dates.length && dates[dates.length - 1]! > baseTo ? dates[dates.length - 1]! : baseTo
+        manualFrom.value = dates.length && dates[0]! < baseFrom ? dates[0]! : baseFrom
+        manualTo.value = dates.length && dates[dates.length - 1]! > baseTo ? dates[dates.length - 1]! : baseTo
     }
 }
 
@@ -377,8 +397,27 @@ const flushSettings = () => {
     void settingsRef.flush().catch(() => { /* ошибка уже залогирована в слое БД */ })
 }
 
+const refreshPeriods = async (initial = false) => {
+    try {
+        const docs = await app.userDb!.fetchBudgetPeriods()
+        const previous = selectedPeriod.value
+        budgetPeriods.value = docs
+        if (initial && !rangeTouched.value) {
+            const saved = sessionStorage.getItem(prefsKey + '-period')
+            selectedPeriodId.value = saved ?? findCurrentPeriodId(periods.value) ?? ''
+        }
+        if (selectedPeriodId.value && !selectedPeriod.value) {
+            setPeriod(previous?.date ?? manualFrom.value, previous?.endDate ?? manualTo.value)
+            $q.notify({ type: 'warning', message: 'Выбранный период недоступен. Проверьте даты.' })
+        }
+    } catch {
+        $q.notify({ type: 'warning', message: 'Не удалось обновить периоды Бюджета. Проверьте даты.' })
+    }
+}
+
 const handleVisibilityChange = () => {
     if (document.visibilityState === 'hidden') flushSettings()
+    else if (!loading.value) void refreshPeriods()
 }
 
 onMounted(async () => {
@@ -397,6 +436,7 @@ onMounted(async () => {
         console.error('Не удалось загрузить операции:', error)
         $q.notify({ type: 'negative', message: 'Не удалось загрузить операции' })
     }
+    await refreshPeriods(true)
     loading.value = false
 })
 

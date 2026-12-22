@@ -163,6 +163,7 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": _schema({
             "label": {"type": "string"},
             "date": {"type": "string", "description": "YYYY-MM-DD"},
+            "planned_end_date": {"type": "string", "description": "Плановое окончание включительно, YYYY-MM-DD. По умолчанию из финансового цикла."},
             "from_period_id": {"type": "string"},
             "income_name": {"type": "string"},
             "income_amount": {"type": "number"},
@@ -325,6 +326,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
             return services.create_budget_period(
                 conn, couch, worker, principal,
                 label=args.get("label", ""), date_iso=args.get("date", ""),
+                planned_end_date=args.get("planned_end_date"),
                 from_period_id=args.get("from_period_id"),
                 dry_run=args.get("dry_run", False),
                 income_name=args.get("income_name", "Зарплата"),

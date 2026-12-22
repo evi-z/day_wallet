@@ -63,7 +63,9 @@ def test_budget_reads_and_pulse_reads(client, seeded):
     periods = client.get("/api/v1/budget/periods", params={"as_of": "2026-12-21"}, headers=headers)
     assert periods.status_code == 200, periods.text
     body = periods.json()
-    assert body["current_period_id"] == "budget_period:demo-2026-11"
+    assert body["current_period_id"] is None
+    assert body["periods"][-1]["endDate"] == "2026-12-14"
+    assert body["periods"][-1]["plannedEndDate"] == "2026-12-14"
     assert [item["label"] for item in body["periods"]] == ["Сентябрь 2026", "Октябрь 2026", "Ноябрь 2026"]
     detail = client.get("/api/v1/budget/periods/budget_period:demo-2026-11", headers=headers)
     assert detail.status_code == 200, detail.text
@@ -170,3 +172,18 @@ def test_integration_cannot_read_sync_credentials_and_disabled_user_loses_access
     for headers in (session, agent):
         assert client.get("/api/v1/capabilities", headers=headers).status_code == 401
         assert client.post("/mcp", headers=headers, json={}).status_code == 401
+
+
+def test_budget_boundaries_are_shared_by_detail_list_and_summary(client, seeded):
+    headers = auth(seeded["auth_token"])
+    db = client.app.state.fake_couch.dbs[seeded["db_name"]]
+    db["budget_period:demo-2026-11"]["date"] = "2026-11-13"
+    db["budget_period:demo-2026-11"]["plannedEndDate"] = "2026-12-17"
+    path = "/api/v1/budget/periods"
+    result = client.get(path, headers=headers, params={"as_of": "2026-12-17"}).json()
+    assert result["current_period_id"] == "budget_period:demo-2026-11"
+    assert result["periods"][1]["endDate"] == "2026-11-12"
+    detail = client.get(f"{path}/budget_period:demo-2026-10", headers=headers).json()
+    assert detail["period"]["endDate"] == "2026-11-12"
+    summary = client.get("/api/v1/budget/summary", headers=headers, params={"as_of": "2026-12-18"}).json()
+    assert summary["currentPeriodId"] is None

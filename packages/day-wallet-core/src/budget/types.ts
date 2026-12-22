@@ -75,8 +75,10 @@ export type BudgetIncome = {
 
 export type BudgetPeriodData = {
     label: string
-    /** Дата периода: задаёт порядок и приблизительный месяц. Формат YYYY-MM-DD */
+    /** Первый день периода. Формат YYYY-MM-DD */
     date: string
+    /** Включительно. Пока есть следующий период, его начало определяет границу. */
+    plannedEndDate?: string
     /** Устаревший порядковый номер; нужен только для чтения старых документов */
     seq?: number
     incomes: BudgetIncome[]
@@ -189,6 +191,7 @@ export type BudgetSummaryView = {
 }
 
 export type BudgetSettingsData = {
+    cycleStartDay?: number
     rowLabels?: RowLabel[]
     savingsAccounts: BudgetSavingsAccount[]
     savingsBook?: SavingsBook

@@ -6,6 +6,9 @@
         </div>
 
         <template v-else>
+            <BudgetPeriodDialog v-model="editingDates" :periods="periods" :cycle="cycle"
+                :suggested-date="period.date" :suggested-label="period.label" :editing="source"
+                :submitting="savingDates" @create="saveDates" />
             <div class="period-head" @click="toggleCollapsed">
                 <q-btn flat round dense size="sm" class="period-toggle"
                     :icon="collapsed ? 'sym_o_expand_more' : 'sym_o_expand_less'"
@@ -17,15 +20,10 @@
                     <q-badge v-if="isCurrent" align="top" outline dense color="primary" label="сейчас"></q-badge>
                 </span>
 
-                <q-btn flat dense no-caps size="sm" class="period-date" @click.stop>
+                <q-btn flat dense no-caps size="sm" class="period-date" @click.stop="editingDates = true">
                     <q-icon name="sym_o_calendar_today" size="14px" class="q-mr-xs" />
-                    {{ formatPeriodDate(period.date) || 'Дата' }}
-                    <q-menu>
-                        <q-date :model-value="period.date" mask="YYYY-MM-DD" minimal
-                            @update:model-value="setPeriodDate" />
-                    </q-menu>
+                    {{ formatPeriodDate(period.date) }} — {{ formatPeriodDate(endDate) }}
                 </q-btn>
-
                 <div class="period-chips">
                     <span v-for="chip in headerChips" :key="chip.key" class="chip"
                         :style="chipStyle(chip.color)" :title="chip.title">
@@ -180,7 +178,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
 import { usePeriodLayout } from './periodLayout'
@@ -201,7 +199,8 @@ import {
     listActiveSavingsAccountIds,
 } from 'src/domain/budget/calc';
 import { formatMoney } from 'src/domain/budget/format';
-import { formatPeriodDate, hasPeriodDate, isIsoDate, suggestPeriodLabel } from 'src/domain/budget/periods';
+import BudgetPeriodDialog from './BudgetPeriodDialog.vue'
+import { formatPeriodDate, periodBounds } from 'src/domain/budget/periods';
 import { moveById } from 'src/domain/budget/order';
 import { createIncome } from 'src/domain/budget/defaults';
 import {
@@ -223,6 +222,7 @@ import type { BudgetPeriodDBData } from 'src/models/database';
 
 const props = defineProps<{
     docId: string,
+    cycle: number,
     periods: BudgetPeriodDBData[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
@@ -249,6 +249,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     delete: [docId: string],
     changed: [],
+    datesSaved: [dates: { date: string, plannedEndDate: string, label: string }],
 }>()
 
 const $q = useQuasar()
@@ -369,14 +370,23 @@ const savings = computed(() => {
 
 const deltaOf = (accountId: string) => calcSavingsDeltaInPeriod(period.value, accountId)
 
-const setPeriodDate = (value: string) => {
-    if (hasPeriodDate(props.periods, value, props.docId)) {
-        $q.notify({ type: 'warning', message: 'Период с такой датой уже есть' })
-        return
+const editingDates = ref(false)
+const savingDates = ref(false)
+const source = computed(() => props.periods.find(p => p._id === props.docId))
+const endDate = computed(() => periodBounds(period.value, props.periods.filter(p => p._id !== props.docId)).endDate)
+const saveDates = async ({ date, plannedEndDate, label }: { date: string, plannedEndDate: string, label: string }) => {
+    savingDates.value = true
+    try {
+        Object.assign(period.value, { date, plannedEndDate, label })
+        await nextTick()
+        await periodRef.flush()
+        emit('datesSaved', { date, plannedEndDate, label })
+        editingDates.value = false
+    } catch {
+        $q.notify({ type: 'negative', message: 'Даты не сохранены. Обновите страницу и повторите.' })
+    } finally {
+        savingDates.value = false
     }
-    const labelWasAuto = period.value.label === suggestPeriodLabel(period.value.date)
-    period.value.date = value
-    if (labelWasAuto && isIsoDate(value)) period.value.label = suggestPeriodLabel(value)
 }
 
 const setDelta = (accountId: string, value: number) => {
@@ -466,9 +476,17 @@ const saveAllToCatalog = () => {
 }
 
 const confirmDelete = () => {
+    const remaining = props.periods.filter(p => p._id !== props.docId)
+    const previous = remaining.filter(p => p.date < period.value.date).at(-1)
+    let message = `«${period.value.label || 'Период'}» со всеми приходами и распределениями будет удалён.`
+    if (previous) {
+        const end = periodBounds(previous, remaining).endDate
+        if (end !== periodBounds(previous, props.periods).endDate)
+            message += ` Период «${previous.label}» закончится ${formatPeriodDate(end)}.`
+    }
     $q.dialog({
         title: 'Удалить период?',
-        message: `«${period.value.label || 'Период'}» со всеми приходами и распределениями будет удалён.`,
+        message,
         cancel: { label: 'Отмена', flat: true },
         ok: { label: 'Удалить', color: 'negative', flat: true },
         persistent: true,

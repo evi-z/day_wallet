@@ -143,29 +143,57 @@ export const sortBudgetPeriods = <T extends { date?: string, seq?: number, _id?:
     return (left._id ?? '').localeCompare(right._id ?? '')
 })
 
-/** id последнего периода, который уже начался и ещё не сменился следующим. */
-export const findCurrentPeriodId = <T extends { date?: string, _id?: string }>(
-    periods: T[],
-    today = todayIso(),
-): string | undefined => {
-    const ordered = sortBudgetPeriods(periods)
-    for (let index = ordered.length - 1; index >= 0; index -= 1) {
-        const period = ordered[index]!
-        if (isIsoDate(period.date) && period.date <= today) return period._id
-    }
-    return undefined
+type PeriodDates = { date?: string, plannedEndDate?: string, _id?: string }
+
+export const cycleDay = (value?: number) =>
+    value && Number.isInteger(value) && value >= 1 && value <= 31 ? value : 1
+
+const cycleStart = (date: string, offset: number, day: number) => {
+    const [year, month] = date.split('-').map(Number)
+    const last = new Date(year!, month! + offset, 0)
+    last.setDate(Math.min(cycleDay(day), last.getDate()))
+    return todayIso(last)
 }
 
-/**
- * Период, который стоит раскрыть при входе: текущий, если он уже начался,
- * иначе ближайший из будущих. Поздние будущие периоды не должны перетягивать
- * внимание с того, в котором пользователь живёт сейчас.
- */
-export const findDefaultExpandedPeriodId = <T extends { date?: string, _id?: string }>(
-    periods: T[],
-    today = todayIso(),
-): string | undefined => findCurrentPeriodId(periods, today)
-    ?? sortBudgetPeriods(periods)[0]?._id
+/** Разовый сдвиг старта не меняет обычный день следующего месяца. */
+export const suggestPeriodEnd = (date: string, day: number) =>
+    isIsoDate(date) ? addDays(cycleStart(date, 1, day), -1) : ''
+
+export const plannedEnd = (period: PeriodDates) => {
+    if (!isIsoDate(period.date)) return ''
+    // Для документов без окончания сохраняем месячный ритм их собственной даты.
+    return period.plannedEndDate ?? suggestPeriodEnd(period.date, Number(period.date.slice(-2)))
+}
+
+export const periodBounds = (period: PeriodDates, periods: PeriodDates[]) => {
+    const date = period.date ?? ''
+    let next: string | undefined
+    for (const item of periods) {
+        if (item.date && item.date > date && (!next || item.date < next) && isIsoDate(item.date)) next = item.date
+    }
+    const plannedEndDate = plannedEnd(period)
+    const endDate = next ? addDays(next, -1) : plannedEndDate
+    return { date, plannedEndDate, endDate }
+}
+
+export const periodDays = (start: string, end: string) =>
+    isIsoDate(start) && isIsoDate(end) && end >= start
+        ? (Date.parse(end) - Date.parse(start)) / 86400000 + 1 : 0
+
+/** Сбережения учитывают все начавшиеся периоды, в том числе завершённые. */
+export const lastStartedPeriodId = (periods: PeriodDates[], today = todayIso()) =>
+    sortBudgetPeriods(periods).filter(p => isIsoDate(p.date) && p.date <= today).at(-1)?._id
+
+export const findCurrentPeriodId = (periods: PeriodDates[], today = todayIso()) => {
+    const id = lastStartedPeriodId(periods, today)
+    const period = periods.find(p => p._id === id)
+    if (!period || !id) return undefined
+    const { endDate } = periodBounds(period, periods)
+    return isIsoDate(endDate) && today <= endDate ? id : undefined
+}
+
+export const findDefaultExpandedPeriodId = (periods: PeriodDates[], today = todayIso()) =>
+    lastStartedPeriodId(periods, today) ?? sortBudgetPeriods(periods)[0]?._id
 
 export const hasPeriodDate = (
     periods: Array<{ date?: string, _id?: string }>,
@@ -175,33 +203,9 @@ export const hasPeriodDate = (
     period.date === date && (!excludeId || period._id !== excludeId),
 )
 
-/** Следующий период — 15-е число месяца после самого позднего периода. */
-export const suggestNextPeriodDate = (periods: Array<{ date?: string, label?: string, created_at?: string }>): string => {
-    const dates = periods
-        .map(period => isIsoDate(period.date)
-            ? period.date
-            : parsePeriodLabelDate(period.label ?? '', period.created_at))
-        .filter((date): date is string => !!date)
-        .sort()
-
-    const used = new Set(periods.map(period => period.date).filter(isIsoDate))
-    const latest = dates.at(-1)
-    const now = new Date()
-    let candidate: string
-    if (latest) {
-        const [year, month] = latest.split('-').map(Number)
-        const next = new Date(year!, month!, 15)
-        candidate = toIso(next.getFullYear(), next.getMonth() + 1, 15)
-    } else {
-        candidate = toIso(now.getFullYear(), now.getMonth() + 1, 15)
-    }
-
-    let guard = 0
-    while (used.has(candidate) && guard < 240) {
-        const [year, month] = candidate.split('-').map(Number)
-        const next = new Date(year!, month!, 15)
-        candidate = toIso(next.getFullYear(), next.getMonth() + 1, 15)
-        guard += 1
-    }
-    return candidate
+export const suggestNextPeriodDate = (periods: PeriodDates[], day = 1, today = todayIso()) => {
+    const latest = sortBudgetPeriods(periods).filter(p => isIsoDate(p.date)).at(-1)
+    if (latest) return addDays(plannedEnd(latest), 1)
+    const start = cycleStart(today, 0, day)
+    return start <= today ? start : cycleStart(today, -1, day)
 }

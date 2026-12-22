@@ -27,6 +27,18 @@
         <div class="structure-panel">
             <template v-if="tab === 'general'">
                 <q-card flat bordered class="structure-card">
+                    <q-card-section class="row items-center no-wrap q-gutter-x-md">
+                        <div class="col">
+                            <div class="text-subtitle2">Финансовый месяц</div>
+                            <div class="text-caption text-grey-7">В коротком месяце берём последний день.
+                                Настройка влияет только на подсказки для новых периодов.</div>
+                        </div>
+                        <q-select dense outlined style="width: 150px" label="Начало месяца"
+                            :model-value="cycle" :options="Array.from({ length: 31 }, (_,i) => i+1)"
+                            suffix="числа" @update:model-value="emit('update:cycle', $event)" />
+                    </q-card-section>
+                </q-card>
+                <q-card flat bordered class="structure-card">
                     <q-card-section class="structure-card__title">Чипы периода</q-card-section>
                     <q-separator />
                     <q-card-section>
@@ -160,6 +172,7 @@ import type {
 import type { BudgetPeriodDBData } from 'src/models/database';
 
 const props = defineProps<{
+    cycle: number,
     periods: BudgetPeriodDBData[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
@@ -179,6 +192,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+    'update:cycle': [value: number],
     'update:showCategoryPercents': [value: boolean],
     'update:showSubcategoryPercents': [value: boolean],
     'migrate-account': [account: BudgetSavingsAccount],

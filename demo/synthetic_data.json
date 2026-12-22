@@ -2,6 +2,7 @@
   "description": "Синтетические данные Day Wallet. Не являются реальными финансами.",
   "docs": [
     {
+      "cycleStartDay": 15,
       "savingsAccounts": [
         {
           "id": "acc-pillow",
@@ -117,6 +118,7 @@
       "_id": "budget_period:demo-2026-09",
       "label": "Сентябрь 2026",
       "date": "2026-09-15",
+      "plannedEndDate": "2026-10-14",
       "incomes": [
         {
           "id": "inc-sep",
@@ -165,6 +167,7 @@
       "_id": "budget_period:demo-2026-10",
       "label": "Октябрь 2026",
       "date": "2026-10-15",
+      "plannedEndDate": "2026-11-14",
       "incomes": [
         {
           "id": "inc-oct",
@@ -213,6 +216,7 @@
       "_id": "budget_period:demo-2026-11",
       "label": "Ноябрь 2026",
       "date": "2026-11-15",
+      "plannedEndDate": "2026-12-14",
       "incomes": [
         {
           "id": "inc-nov",

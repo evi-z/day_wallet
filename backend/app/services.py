@@ -362,6 +362,7 @@ def get_budget_period(couch: CouchDBClient, worker: CoreWorker, principal: Princ
         raise NotFoundError("Период бюджета не найден", {"period_id": period_id})
     result = worker.call("budget.period", {
         "period": period,
+        "periods": bundle["periods"],
         "settings": bundle["settings"],
         "template": bundle["template"],
         "today": today,
@@ -873,7 +874,7 @@ def adjust_savings(
 
 def create_budget_period(
     conn, couch: CouchDBClient, worker: CoreWorker, principal: Principal,
-    *, label: str, date_iso: str, from_period_id: str | None = None,
+    *, label: str, date_iso: str, planned_end_date: str | None = None, from_period_id: str | None = None,
     income_name: str = "Зарплата", income_amount: float = 0, dry_run: bool = False,
 ) -> dict:
     principal.require("budget:write")
@@ -888,6 +889,13 @@ def create_budget_period(
     bundle = _budget_docs(docs)
     if any(period.get("date") == parsed_date.isoformat() for period in bundle["periods"]):
         raise ValidationError("Период с такой датой уже существует", {"date": parsed_date.isoformat()})
+    if planned_end_date is None:
+        planned_end_date = worker.call("budget.suggestEnd", {
+            "date": parsed_date.isoformat(), "cycleStartDay": bundle["settings"].get("cycleStartDay"),
+        })["plannedEndDate"]
+    end = _validate_iso_date(planned_end_date, "planned_end_date")
+    if end < parsed_date:
+        raise ValidationError("Окончание не может быть раньше начала")
     categories: list[dict] = []
     source_period = None
     if from_period_id:
@@ -944,6 +952,7 @@ def create_budget_period(
         "type": "budget_period",
         "label": label,
         "date": parsed_date.isoformat(),
+        "plannedEndDate": end.isoformat(),
         "incomes": [{
             "id": str(uuid.uuid4()),
             "name": income_name.strip() or "Зарплата",
@@ -958,6 +967,7 @@ def create_budget_period(
     }
     view = worker.call("budget.period", {
         "period": doc,
+        "periods": bundle["periods"],
         "settings": bundle["settings"],
         "template": bundle["template"],
         "today": today_iso(),

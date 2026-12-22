@@ -30,7 +30,7 @@
 
                 <div v-if="periods.length" ref="listRef" class="budget-list">
                     <BudgetPeriodCard v-for="doc in periods" :key="doc._id" :doc-id="doc._id"
-                        :periods="periods" :accounts="accounts" :ensure-account="ensureAccount"
+                        :periods="periods" :cycle="cycle" :accounts="accounts" :ensure-account="ensureAccount"
                         :catalog="catalog" :save-to-catalog="saveCategoryToCatalog"
                         :save-all-to-catalog="handleSaveToCatalog"
                         :show-category-percents="showCategoryPercents"
@@ -39,7 +39,7 @@
                         :chip-order="periodChipOrder"
                         :is-current="doc._id === currentPeriodId"
                         :is-default-expanded="doc._id === defaultExpandedPeriodId"
-                        @delete="handleDelete" @changed="scheduleReload" />
+                        @dates-saved="Object.assign(doc, $event)" @delete="handleDelete" @changed="scheduleReload" />
                 </div>
             </q-tab-panel>
 
@@ -57,7 +57,8 @@
             </q-tab-panel>
 
             <q-tab-panel name="structure" class="budget-panel">
-                <BudgetStructurePanel :periods="periods" :accounts="accounts"
+                <BudgetStructurePanel :cycle="cycle" @update:cycle="setCycle"
+                    :periods="periods" :accounts="accounts"
                     :ensure-account="ensureAccount"
                     :catalog="catalog" :catalog-ready="catalogReady"
                     :show-category-percents="showCategoryPercents"
@@ -84,7 +85,7 @@
         </q-tab-panels>
 
         <BudgetPeriodDialog v-model="createOpen" :suggested-label="suggestedLabel"
-            :suggested-date="suggestedDate" :default-count="defaultCategoryCount"
+            :periods="periods" :cycle="cycle" :suggested-date="suggestedDate" :default-count="defaultCategoryCount"
             :submitting="creating" @create="handleCreate" />
     </q-page>
 </template>
@@ -121,6 +122,7 @@ import {
 } from 'src/domain/budget/savingsMigration';
 import {
     assignPeriodDates,
+    cycleDay,
     findCurrentPeriodId,
     findDefaultExpandedPeriodId,
     hasPeriodDate,
@@ -304,7 +306,9 @@ const openSummarySettings = () => {
 }
 const defaultCategoryCount = computed(() => catalog.value
     .filter(definition => definition.archived !== true && definition.inDefault !== false).length)
-const suggestedDate = computed(() => suggestNextPeriodDate(periods.value))
+const setCycle = (day: number) => { settingsRef.value.cycleStartDay = day }
+const cycle = computed(() => cycleDay(settingsRef.value.cycleStartDay))
+const suggestedDate = computed(() => suggestNextPeriodDate(periods.value, cycle.value, currentDate.value))
 const suggestedLabel = computed(() => suggestPeriodLabel(suggestedDate.value))
 const currentPeriodId = computed(() => findCurrentPeriodId(periods.value, currentDate.value))
 const defaultExpandedPeriodId = computed(() => findDefaultExpandedPeriodId(periods.value, currentDate.value))
@@ -454,7 +458,7 @@ const removeAccount = (account: BudgetSavingsAccount) => {
     })
 }
 
-const handleCreate = async (payload: { label: string, date: string, incomeName: string, incomeAmount: number }) => {
+const handleCreate = async (payload: { label: string, date: string, plannedEndDate: string, incomeName: string, incomeAmount: number }) => {
     if (!catalogReady.value) {
         $q.notify({ type: 'warning', message: 'Каталог статей ещё не загружен' })
         return
@@ -472,6 +476,7 @@ const handleCreate = async (payload: { label: string, date: string, incomeName: 
         const data = createPeriodData({
             label: payload.label,
             date: payload.date,
+            plannedEndDate: payload.plannedEndDate,
             categories: catalog.value,
             incomeName: payload.incomeName,
             incomeAmount: payload.incomeAmount,

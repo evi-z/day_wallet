@@ -301,6 +301,7 @@ def post_period(
             conn, couch, worker, principal,
             label=payload.get("label", ""),
             date_iso=payload.get("date", ""),
+            planned_end_date=payload.get("plannedEndDate", payload.get("planned_end_date")),
             from_period_id=payload.get("fromPeriodId") or payload.get("from_period_id"),
             dry_run=payload.get("dry_run", False),
             income_name=payload.get("incomeName") or payload.get("income_name") or "Зарплата",

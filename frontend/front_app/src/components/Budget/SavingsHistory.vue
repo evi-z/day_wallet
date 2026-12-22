@@ -38,7 +38,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { Chart, LineController, CategoryScale, LinearScale, LineElement, PointElement } from 'chart.js'
 import { calcSavingsDeltaInPeriod, savingsBalancesByPeriod } from 'src/domain/budget/calc'
 import { formatMoney } from 'src/domain/budget/format'
-import { findCurrentPeriodId, formatPeriodDate, sortBudgetPeriods } from 'src/domain/budget/periods'
+import { lastStartedPeriodId, formatPeriodDate, sortBudgetPeriods } from 'src/domain/budget/periods'
 import type { BudgetSavingsAccount } from 'src/domain/budget/types'
 import type { BudgetPeriodDBData } from 'src/models/database'
 
@@ -58,7 +58,7 @@ const description = computed(() => mode.value === 'balance'
     ? 'Расчётный остаток на конец периода с учётом распределений и корректировок.'
     : 'Ручные корректировки за период, без распределений.')
 const ordered = computed(() => sortBudgetPeriods(props.periods))
-const currentId = computed(() => findCurrentPeriodId(ordered.value, props.currentDate))
+const currentId = computed(() => lastStartedPeriodId(ordered.value, props.currentDate))
 const selectedId = ref('')
 const index = computed(() => {
     const selected = ordered.value.findIndex(p => p._id === selectedId.value)

@@ -339,3 +339,10 @@ test('график и Сводка: по дате, с переносом ост�
     assert.deepEqual([...balances.get(account.id)!], [['start', 200100.15], ['gap', 200100.15], ['end', 199900.02]])
     assert.deepEqual([...balances.get(other.id)!.values()], [250, 250, 250])
 })
+
+test('после окончания последнего периода накопления и корректировки сохраняются', () => {
+    const last = { ...period({ savingsDeltas: { [account.id]: -15000 } }),
+        _id: 'last', date: '2026-11-15', plannedEndDate: '2026-12-14' }
+    assert.equal(calcSavingsBalanceNow([last], account, '2027-02-01'), 185000)
+    assert.equal(calcSavingsOverview([last], [account], [], '2027-02-01')[0]?.balance, 185000)
+})
