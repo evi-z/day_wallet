@@ -71,7 +71,7 @@
         </q-drawer>
 
         <q-page-container class="app-page-container">
-            <router-view />
+            <router-view :key="$route.name === PAGES.Accounts ? $route.path : $route.fullPath" />
         </q-page-container>
 
         <q-footer v-if="!isDesktop" class="app-mobile-nav">

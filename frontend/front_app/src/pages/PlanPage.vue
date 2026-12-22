@@ -2,7 +2,15 @@
     <q-page class="budget-page">
         <InnerLoading :showing="loading" />
 
-        <q-tabs v-model="tab" dense no-caps align="left" class="budget-tabs"
+        <div v-if="focusedId || savingId" class="row items-center q-gutter-sm">
+            <q-btn flat dense no-caps color="primary" icon="sym_o_arrow_back"
+                :label="back.label" :to="back.to" />
+            <strong>{{ savingId ? 'Сбережения' : 'Распределения' }}</strong>
+            <span v-if="savingId" class="text-caption">Расчёт на {{ displayDate(balanceDate) }} · размещения на сегодня</span>
+            <q-space />
+            <q-btn flat dense no-caps label="Весь бюджет" :to="{ name: PAGES.Plan }" />
+        </div>
+        <q-tabs v-else v-model="tab" dense no-caps align="left" class="budget-tabs"
             active-color="primary" indicator-color="primary" :mobile-arrows="false">
             <q-tab name="allocations" label="Распределения" />
             <q-tab name="savings" label="Сбережения" />
@@ -10,14 +18,15 @@
             <q-tab name="structure" label="Параметры" />
         </q-tabs>
 
-        <q-tab-panels v-model="tab" class="budget-panels">
+        <q-tab-panels :model-value="savingId ? 'savings' : focusedId ? 'allocations' : tab" class="budget-panels">
             <q-tab-panel name="allocations" class="budget-panel allocation-panel">
-                <div class="tab-toolbar">
+                <div v-if="focusedId && !loading && !shown.length" class="q-pa-md text-negative">Связанный период недоступен.</div>
+                <div v-if="!focusedId" class="tab-toolbar">
                     <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Период"
                         :disable="!catalogReady" @click="createOpen = true" />
                 </div>
 
-                <div v-if="!loading && !periods.length" class="budget-empty">
+                <div v-if="!focusedId && !loading && !periods.length" class="budget-empty">
                     <q-icon name="sym_o_trending_up" size="40px" />
                     <div class="budget-empty__title">Пока нет ни одного периода</div>
                     <div class="budget-empty__text">
@@ -29,7 +38,9 @@
                 </div>
 
                 <div v-if="periods.length" ref="listRef" class="budget-list">
-                    <BudgetPeriodCard v-for="doc in periods" :key="doc._id" :doc-id="doc._id"
+                    <BudgetPeriodCard v-for="doc in shown" :key="doc._id" :focused="!!focusedId"
+                        :pulse-links="links.filter(p => p.datesId === doc._id || p.allocation?.periodId === doc._id)"
+                        :focus-pulse="focusPulse" :doc-id="doc._id"
                         :periods="periods" :cycle="cycle" :accounts="accounts" :ensure-account="ensureAccount"
                         :catalog="catalog" :save-to-catalog="saveCategoryToCatalog"
                         :save-all-to-catalog="handleSaveToCatalog"
@@ -44,8 +55,9 @@
             </q-tab-panel>
 
             <q-tab-panel name="savings" class="budget-panel">
-                <BudgetSavings v-if="!loading" :accounts="accounts" :periods="periods"
-                    :current-date="currentDate" :ensure-account="ensureAccount"
+                <div v-if="savingId && !loading && !accounts.some(a => a.id === savingId)" class="q-pa-md text-negative">Сберегательный счёт недоступен.</div>
+                <BudgetSavings v-else-if="!loading" :initial-account="savingId" :accounts="accounts" :periods="periods"
+                    :current-date="balanceDate" :ensure-account="ensureAccount"
                     @remove-account="removeAccount" v-model:show-initial="showInitial"
                     v-model:book="savingsBook" v-model:show-difference="showDifference" />
             </q-tab-panel>
@@ -153,14 +165,28 @@ import type {
     BudgetSummaryView,
     RowLabel,
 } from 'src/domain/budget/types';
-import type { BudgetPeriodDBData } from 'src/models/database';
+import { PAGES } from 'src/router/models'
+import type { ExpenseAccountsDBData, PeriodDocumentDBData, BudgetPeriodDBData } from 'src/models/database';
 
+import { displayDate } from 'src/components/DateInput/date'
 import { useRoute } from 'vue-router'
 const route = useRoute()
 const $q = useQuasar()
 
 const loading = ref(true)
 const periods = ref<BudgetPeriodDBData[]>([])
+const focusedId = typeof route.query.period === 'string' ? route.query.period : ''
+const savingId = typeof route.query.saving === 'string' ? route.query.saving : ''
+const focusPulse = typeof route.query.pulse === 'string' ? route.query.pulse : ''
+const back = route.query.origin === 'expenses'
+    ? { label: 'Траты', to: { name: PAGES.Expenses } }
+    : route.query.origin === 'accounts'
+        ? { label: 'Счета', to: { name: PAGES.Accounts, query: { asOf: route.query.asOf } } }
+        : { label: 'Вернуться в Пульс', to: { name: PAGES.Pulse, query: {
+            pulse: route.query.pulse, origin: route.query.via, asOf: route.query.asOf, period: route.query.returnPeriod,
+        } } }
+const shown = computed(() => periods.value.filter(d => !focusedId || d._id === focusedId))
+const links = ref<(PeriodDocumentDBData & { accountName: string })[]>([])
 const listRef = ref<HTMLElement>()
 const createOpen = ref(false)
 const creating = ref(false)
@@ -184,6 +210,8 @@ providePeriodLayout(settingsRef, { openLabelSettings })
 const templateRef = useBudgetTemplateRef()
 const catalogReady = ref(false)
 const currentDate = ref(todayIso())
+const balanceDate = computed(() => savingId && typeof route.query.asOf === 'string' && isIsoDate(route.query.asOf)
+    ? route.query.asOf : currentDate.value)
 
 const savingsBook = computed({
     get: () => readSavingsBook(settingsRef.value),
@@ -402,6 +430,12 @@ onMounted(async () => {
         console.error('Не удалось загрузить периоды бюджета:', error)
         $q.notify({ type: 'negative', message: 'Не удалось загрузить периоды бюджета' })
     }
+    try {
+        const [docs, directory] = await Promise.all([app.userDb!.fetchPeriodDocuments(), app.userDb!.getByIdOrNull<ExpenseAccountsDBData>('expense_accounts')])
+        links.value = docs.filter(p => p.accountId && p.source && (p.datesId || p.allocation)).map(p => ({
+            ...p, accountName: directory?.accounts.find(a => a.id === p.accountId)?.name ?? 'Счёт недоступен',
+        }))
+    } catch { $q.notify({ type: 'warning', message: 'Не удалось проверить связи с Пульсом' }) }
     loading.value = false
     await scrollToDefaultPeriod()
 })

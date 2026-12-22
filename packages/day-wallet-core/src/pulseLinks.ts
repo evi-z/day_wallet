@@ -17,6 +17,7 @@ export function resolvePulse<T extends PulsePeriod>(doc: T, budgets: AllocationP
         period.from_date = dates.date.split('-').reverse().join('.')
         period.to_date = periodBounds(dates, budgets).endDate.split('-').reverse().join('.')
     } else if (doc.datesId) error = 'Период для дат недоступен. Выберите другой или отвяжите даты.'
+    const contributions: { incomeId: string, income: string, id: string, label: string, amount: number }[] = []
     let amount: number | undefined
     const link = doc.allocation
     if (link) {
@@ -28,12 +29,18 @@ export function resolvePulse<T extends PulsePeriod>(doc: T, budgets: AllocationP
         } else {
             const leaves = new Set(selected.flatMap(n => n!.leaves))
             let total = 0
-            for (const income of budget.incomes)
-                for (const id of leaves) total += income.allocations[id] ?? 0
+            const labels = new Map(nodes.map(n => [n.id, n.label]))
+            for (const income of budget.incomes) {
+                for (const id of leaves) {
+                    const value = income.allocations[id] ?? 0
+                    contributions.push({ incomeId: income.id, income: income.name, id, label: labels.get(id)!, amount: value })
+                    total += value
+                }
+            }
             amount = roundMoney(total)
         }
     }
-    return { period, amount, error }
+    return { period, amount, error, contributions }
 }
 
 export function planPulseChange(docs: PulsePeriod[], budgets: AllocationPeriod[], created?: AllocationPeriod) {

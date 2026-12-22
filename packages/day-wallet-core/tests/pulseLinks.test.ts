@@ -50,3 +50,12 @@ test('Продолжение по каталогу, запрет неодноз�
     assert.ok(plan([pulse, { ...pulse, _id: 'other', datesId: null, from_date: '12.12.2026', to_date: '15.12.2026' }]).error)
     assert.equal(plan([pulse, { ...pulse, _id: 'other', accountId: 'y' }]).next.length, 2)
 })
+
+test('Состав бюджета сохраняет приход и путь статьи, подстатьи не дублируются', () => {
+    const { contributions, amount } = resolvePulse(pulse, [base])
+    assert.equal(contributions.length, 4)
+    assert.equal(contributions.reduce((sum, row) => sum + row.amount, 0), amount)
+    assert.deepEqual(contributions.filter(row => row.id === 'one').map(row => [row.incomeId, row.label, row.amount]),
+        [['10', 'Еда / Кафе', 10], ['20', 'Еда / Кафе', 20]])
+    assert.deepEqual(resolvePulse(pulse, []).contributions, [])
+})

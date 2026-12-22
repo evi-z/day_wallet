@@ -172,7 +172,7 @@
             </template>
         </q-card>
 
-        <SavingsHistory v-if="accounts.length" class="history" :accounts="accounts" :periods="periods"
+        <SavingsHistory v-if="accounts.length" class="history" :accounts="selected ? [selected] : accounts" :periods="periods"
             :current-date="currentDate" />
 
         <q-dialog v-model="open">
@@ -266,6 +266,7 @@ const columnHelp = {
 const SavingsHistory = defineAsyncComponent(() => import('./SavingsHistory.vue'))
 
 const props = defineProps<{
+    initialAccount: string
     accounts: BudgetSavingsAccount[]
     periods: BudgetPeriodDBData[]
     book: SavingsBook
@@ -281,9 +282,9 @@ const emit = defineEmits<{
     'update:showDifference': [value: boolean]
 }>()
 const $q = useQuasar()
-const filterId = ref('')
+const filterId = ref(props.initialAccount)
 const allRecords = ref(false)
-const allAccounts = ref(false)
+const allAccounts = ref(!!props.initialAccount)
 const reorder = ref(false)
 const selected = computed(() => props.accounts.find(a => a.id === filterId.value))
 const names = computed(() => new Map(props.accounts.map(a => [a.id, a.name])))

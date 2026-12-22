@@ -366,7 +366,7 @@ export const buildPulseView = (input: PulseDocumentInput) => {
     const todayIsoValue = input.todayIso ?? todayIso()
     const start = parseFriendly(input.document.from_date)
     const end = parseFriendly(input.document.to_date)
-    const days = []
+    const days: ReturnType<typeof parseFriendly>[] = []
     for (let cursor = start.iso; cursor <= end.iso;) {
         const [year, month, day] = cursor.split('-').map(Number)
         const date = new Date(Date.UTC(year!, month! - 1, day!))

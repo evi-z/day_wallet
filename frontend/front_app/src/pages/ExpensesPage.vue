@@ -2,6 +2,20 @@
     <q-page class="spending-page" :style-fn="pageStyle">
         <InnerLoading :showing="loading" />
         <div class="spending-inner">
+            <div v-if="context" class="spending-toolbar">
+                <q-btn flat dense no-caps icon="sym_o_arrow_back" color="primary" :label="backLabel" :to="back" />
+                <template v-if="route.query.review === '1'">
+                    <span>К разбору · все счета по банковской дате</span>
+                    <q-btn flat dense no-caps color="primary" label="К составу суммы"
+                        :to="{ name: PAGES.Expenses, query: { ...route.query, review: undefined, day: undefined } }" />
+                </template>
+                <q-space />
+                <q-btn flat dense no-caps label="Все Траты" :to="{ name: PAGES.Expenses }" />
+            </div>
+            <div v-if="!loading && contextError" class="text-negative q-pa-md">{{ contextError }}</div>
+            <AccountBreakdown v-else-if="!loading && breakdown && focus" :period="focus" :transactions="transactions"
+                :name="focusName" :today="cutoff" :day="accrual" @edit="openTransactionById" />
+            <template v-if="!breakdown && !contextError">
             <div class="spending-toolbar" @click="retained = ''">
                 <div class="segmented" role="group" aria-label="Режим просмотра">
                     <button :aria-pressed="viewMode === 'table'" @click="setViewMode('table')">Таблица</button>
@@ -9,6 +23,11 @@
                 </div>
                 <SpendingPeriodPicker :periods="periods" :selected-id="selectedPeriodId" :from="fromDate" :to="toDate"
                     @select="selectPeriod" @range="setPeriod" />
+                <q-btn v-if="selectedPeriodId" dense flat round color="primary" icon="sym_o_open_in_new"
+                    aria-label="Открыть период Распределений"
+                    :to="{ name: PAGES.Plan, query: { period: selectedPeriodId, origin: 'expenses' } }">
+                    <q-tooltip>Открыть период Распределений</q-tooltip>
+                </q-btn>
                 <button class="account-picker" aria-haspopup="true" :title="'Счета в итогах · ' + accountCaption">
                     <q-icon name="sym_o_account_balance_wallet" size="16px" />
                     <span class="ellipsis">{{ accountCaption }}</span>
@@ -74,6 +93,7 @@
                     <SpendingSummary :articles="articles" :summary="summary" @edit-transaction="openTransactionById" />
                 </div>
             </template>
+            </template>
         </div>
 
         <ExpenseAccountDialog ref="dialog" :directory="directory" />
@@ -93,6 +113,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import AccountBreakdown from 'src/components/Spending/AccountBreakdown.vue'
+import { pulseDays, pulseIso, resolvePulse, overlappingPeriod, monthToDate, type PulsePeriod } from 'src/domain/pulseFacts'
 import { useRoute } from 'vue-router'
 import { selectedExpenseAccountIds } from 'src/domain/accounts'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
@@ -133,6 +155,18 @@ const settingsRef = useSpendingSettingsRef()
 const transactions = ref<SpendingTransactionDBData[]>([])
 
 const today = todayIso()
+const query = route.query
+const context = !!(query.pulse || query.account)
+const breakdown = context && query.review !== '1'
+const contextError = ref('')
+const focus = ref<PulsePeriod>()
+const focusName = computed(() => accounts.value.find(a => a.id === focus.value?.accountId)?.name ?? '')
+const fromAccounts = query.origin === 'accounts'
+const cutoff = typeof query.asOf === 'string' && isSpendingIsoDate(query.asOf) ? query.asOf : today
+const accrual = typeof query.accrual === 'string' && isSpendingIsoDate(query.accrual) ? query.accrual : ''
+const backLabel = fromAccounts ? 'Счета' : 'Вернуться в Пульс'
+const back = fromAccounts ? { name: PAGES.Accounts, query: { asOf: cutoff } }
+    : { name: PAGES.Pulse, query: { pulse: query.pulse, origin: query.via, asOf: query.asOf, period: query.returnPeriod } }
 const shiftDays = (base: string, days: number): string => {
     const [year, month, day] = base.split('-').map(Number)
     const date = new Date(year!, month! - 1, day! + days)
@@ -435,10 +469,34 @@ onMounted(async () => {
     try {
         await loadTransactions()
     } catch (error) {
+        if (context) contextError.value = 'Не удалось загрузить операции'
         console.error('Не удалось загрузить операции:', error)
         $q.notify({ type: 'negative', message: 'Не удалось загрузить операции' })
     }
+    if (context) rangeTouched.value = true
     await refreshPeriods(true)
+    if (context) {
+        try {
+            if (query.pulse) {
+                const periods = (await app.userDb!.fetchPeriodDocuments()).map(d => resolvePulse(d, budgetPeriods.value))
+                const row = periods.find(r => r.period._id === query.pulse)
+                if (!row || row.error || overlappingPeriod(periods.map(r => r.period), row.period) ||
+                    row.period.source !== 'spending') throw new Error()
+                focus.value = row.period
+            } else if (fromAccounts && typeof query.account === 'string') {
+                focus.value = monthToDate(query.account, cutoff)
+            }
+            if (!focus.value || !focusName.value || (accrual &&
+                (accrual < pulseIso(focus.value.from_date) || accrual > pulseIso(focus.value.to_date)))) throw new Error()
+            if (breakdown && typeof query.transaction === 'string') {
+                const day = pulseDays(focus.value.accountId, [], transactions.value)[accrual]
+                if (day?.parts.some(part => part.id === query.transaction)) openTransactionById(query.transaction)
+                else $q.notify({ type: 'warning', message: 'Операция больше не входит в сумму дня' })
+            }
+        } catch {
+            contextError.value = 'Не удалось открыть состав суммы. Проверьте счёт, границы и источник периода.'
+        }
+    }
     const { day, transaction, review } = route.query
     if (typeof day === 'string' && isSpendingIsoDate(day)) {
         selectedPeriodId.value = ''
@@ -446,7 +504,7 @@ onMounted(async () => {
         manualFrom.value = manualTo.value = day
         viewMode.value = 'table'
         if (review === '1') statusFilter.value = 'review'
-        if (typeof transaction === 'string') openTransactionById(transaction)
+        if (!context && typeof transaction === 'string') openTransactionById(transaction)
     }
     loading.value = false
 })

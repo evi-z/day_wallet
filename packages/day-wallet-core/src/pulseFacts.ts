@@ -61,3 +61,20 @@ export const pulseTotal = (days: PulseDays, period: PulsePeriod) => {
     return roundSpendingMoney(Object.entries(days).reduce((sum, [date, row]) =>
         date >= start && date <= end ? sum + (pulseValue(row, period.source) ?? 0) : sum, 0))
 }
+
+/** Те же дни, что в «Потрачено». Из календаря можно открыть и отдельный будущий день. */
+export function spendingBreakdown(days: PulseDays, period: PulsePeriod, today: string, day?: string) {
+    const start = pulseIso(period.from_date)
+    const end = pulseIso(period.to_date)
+    const dates = Object.keys(days).filter(date => date >= start && date <= end &&
+        (day ? date === day : date <= today)).sort().reverse()
+    const rows = dates.flatMap(date => days[date]!.parts.map(part => ({ ...part, date })))
+    const pending = dates.filter(date => days[date]!.pending)
+    return { rows, pending, total: roundSpendingMoney(dates.reduce((sum, date) => sum + days[date]!.spending, 0)) }
+}
+
+export const monthToDate = (accountId: string, asOf: string): PulsePeriod => ({
+    accountId, name: 'С начала месяца', source: 'spending',
+    from_date: (asOf.slice(0, 8) + '01').split('-').reverse().join('.'),
+    to_date: asOf.split('-').reverse().join('.'),
+})

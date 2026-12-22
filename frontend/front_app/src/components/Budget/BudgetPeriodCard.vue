@@ -53,6 +53,22 @@
             </div>
 
             <div v-show="!collapsed">
+                <div v-if="focused && focusPulse && !pulseLinks.some(p => p._id === focusPulse)" class="text-negative q-pa-sm">
+                    Пульс больше не связан с этим периодом.
+                </div>
+                <div v-for="row in pulseRows" :key="row.doc._id" class="pulse-link">
+                    <q-btn dense flat no-caps color="primary" icon="sym_o_monitor_heart"
+                        :label="row.doc.accountName + ' · ' + row.doc.name" @click="openPulse(row.doc._id)" />
+                    <span v-if="row.doc.datesId === docId">Даты Пульса · {{ row.period.from_date }} — {{ row.period.to_date }}</span>
+                    <span v-if="row.error" class="text-negative">{{ row.error }}</span>
+                    <details v-else-if="row.isBudget" :open="focusPulse === row.doc._id">
+                        <summary>Бюджет Пульса · <strong class="money-blur">{{ formatMoney(row.amount ?? 0) }}</strong></summary>
+                        <div v-for="part in row.contributions" :key="part.incomeId + ':' + part.id" class="contribution">
+                            <span>{{ part.income }}</span><span>{{ part.label }}</span>
+                            <strong class="money-blur">{{ formatMoney(part.amount) }}</strong>
+                        </div>
+                    </details>
+                </div>
                 <q-separator />
 
                 <div class="period-body">
@@ -178,6 +194,10 @@
 </template>
 
 <script setup lang="ts">
+import { resolvePulse } from 'src/domain/pulseFacts'
+import { useRoute, useRouter } from 'vue-router'
+import { PAGES } from 'src/router/models'
+import type { PeriodDocumentDBData } from 'src/models/database'
 import { confirmPulseImpact } from 'src/services/pulseImpact'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
@@ -225,6 +245,9 @@ const props = defineProps<{
     docId: string,
     cycle: number,
     periods: BudgetPeriodDBData[],
+    focused: boolean,
+    focusPulse: string,
+    pulseLinks: (PeriodDocumentDBData & { accountName: string })[],
     accounts: BudgetSavingsAccount[],
     ensureAccount: (name: string) => string,
     catalog: BudgetCategoryDefinition[],
@@ -254,6 +277,8 @@ const emit = defineEmits<{
 }>()
 
 const $q = useQuasar()
+const router = useRouter()
+const route = useRoute()
 const periodRef = useBudgetPeriodRef(props.docId)
 const ready = ref(false)
 const reorderMode = ref(false)
@@ -263,13 +288,28 @@ const wide = computed(() => bodyWidth.value >= 1020)
 const maxPanel = computed(() => Math.max(280, Math.min(520, bodyWidth.value - 730)))
 const tool = ref('notes')
 
-const { state: collapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentBoolean({
+const { state: storedCollapsed, resetIfUnset: resetCollapsedIfUnset } = usePersistentBoolean({
     key: () => budgetStateKey('period', props.docId, 'collapsed'),
     fallbackKey: () => legacyPeriodCollapsedKey(props.docId),
     defaultValue: () => !props.isDefaultExpanded,
 })
 
+const forcedOpen = ref(props.focused)
+const collapsed = computed(() => !forcedOpen.value && storedCollapsed.value)
 const period = computed(() => periodRef.value)
+const pulseRows = computed(() => props.pulseLinks.map(p => ({
+    doc: p, isBudget: p.allocation?.periodId === props.docId,
+    ...resolvePulse(p, props.periods.map(b => b._id === props.docId ? { ...period.value, _id: b._id } : b)),
+})))
+const openPulse = async (id: string) => {
+    try {
+        await periodRef.flush()
+        const origin = route.query.origin === 'accounts' || route.query.via === 'accounts' ? 'accounts' : 'plan'
+        await router.push({ name: PAGES.Pulse, query: {
+            pulse: id, origin, asOf: route.query.asOf, period: props.docId,
+        } })
+    } catch { $q.notify({ type: 'negative', message: 'Не удалось сохранить Распределения' }) }
+}
 const totals = computed(() => calcPeriodTotals(period.value))
 const customChips = computed(() => resolvePeriodChips(
     period.value,
@@ -435,7 +475,8 @@ onBeforeUnmount(() => {
 watch(() => props.isDefaultExpanded, () => resetCollapsedIfUnset())
 
 const toggleCollapsed = () => {
-    collapsed.value = !collapsed.value
+    storedCollapsed.value = !collapsed.value
+    forcedOpen.value = false
 }
 
 const addIncome = () => {
@@ -497,6 +538,10 @@ const confirmDelete = () => {
 </script>
 
 <style lang="scss" scoped>
+.pulse-link { background: #f2f8f6; padding: 6px 14px; font-size: 12px; border-top: 1px solid #dce9e4; }
+.pulse-link > span { margin-left: 12px; }
+.pulse-link summary { cursor: pointer; color: $primary; padding: 4px 0; }
+.contribution { display: grid; grid-template-columns: 1fr 2fr auto; gap: 12px; max-width: 750px; padding: 4px 0; border-top: 1px solid #dce9e4; }
 .period-card {
     overflow: visible;
     border-radius: 10px;

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    buildPulseView, overlappingPeriod, priorPeriod, pulseDays, pulseTotal, simulateExpense,
+    buildPulseView, monthToDate, spendingBreakdown, overlappingPeriod, priorPeriod, pulseDays, pulseTotal, simulateExpense,
     type PulsePeriod, type SpendingTransactionData,
 } from '../src/index.ts'
 
@@ -69,4 +69,26 @@ test('проверка границ по счёту и выбор предыду
     assert.equal(pulseTotal(days, { ...document, to_date: '01.11.2026' }), 0)
     assert.equal(pulseTotal(days, { ...next, from_date: '02.11.2026' }), 1200)
     assert.equal(pulseTotal(days, document), 1500)
+})
+
+test('Расшифровка совпадает с Пульсом на выбранную дату и сохраняет банковскую дату возврата', () => {
+    const transactions = [purchase, refund]
+    const period = { ...document, source: 'spending' as const }
+    const days = pulseDays('life', facts, transactions)
+    const detail = spendingBreakdown(days, period, date)
+    assert.equal(detail.total, buildPulseView({ document: period, facts, transactions, todayIso: date }).summary.spentTotal)
+    assert.deepEqual(detail.rows.map(r => [r.date, r.bankDate, r.amount]), [
+        [date, '2026-11-01', 1200], [date, '2026-12-22', -1300],
+    ])
+    assert.deepEqual(detail.pending, ['2026-11-01'])
+    assert.equal(spendingBreakdown(days, period, '2026-11-01').rows.length, 0)
+    assert.equal(spendingBreakdown(days, period, '2026-11-01', date).total, -100)
+    assert.equal(spendingBreakdown(days, { ...period, from_date: '03.11.2026' }, '2026-11-03').total, 0)
+})
+
+test('Без Пульса расходы счёта ограничены началом месяца и выбранным днём', () => {
+    const period = monthToDate('life', '2026-11-02')
+    assert.equal(period.from_date, '01.11.2026')
+    assert.equal(period.to_date, '02.11.2026')
+    assert.equal(spendingBreakdown(pulseDays('life', [], [purchase]), period, date).total, 1200)
 })

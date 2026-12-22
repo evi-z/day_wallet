@@ -6,12 +6,14 @@
                 <q-btn flat dense no-caps color="primary" label="Траты" icon-right="sym_o_arrow_forward"
                     :to="{ name: PAGES.Expenses }" />
                 <q-space />
+                <DateInput v-model="asOf" label="На дату" :reset-date="today" />
                 <q-btn unelevated no-caps color="primary" icon="sym_o_add" label="Добавить счёт"
                     :disable="!ready || busy" @click="dialog?.open()" />
             </header>
             <div v-if="failed" class="hint text-negative">Не удалось загрузить расходные счета. Обновите страницу.</div>
             <div v-else-if="!ready" class="hint">Загрузка…</div>
             <template v-else>
+                <div v-if="overviewFailed" class="hint text-negative">Не удалось загрузить показатели счетов.</div>
                 <div v-if="!active.length" class="hint">
                     Добавьте счёт для группировки расходов, например «Операционка». Траты можно вести и без счёта.
                 </div>
@@ -19,6 +21,16 @@
                     <i :style="{ background: account.color }" />
                     <button class="name" @click="dialog?.open(account)">{{ account.name }}</button>
                     <q-space />
+                    <template v-if="overview[account.id]">
+                        <span v-if="overview[account.id]!.error" class="text-negative text-caption">Проверьте периоды Пульса</span>
+                        <template v-else>
+                            <span class="caption">{{ overview[account.id]!.caption }}</span>
+                            <router-link v-for="link in overview[account.id]!.links" :key="link.label"
+                                class="metric" :to="link.to">
+                                <small>{{ link.label }} ↗</small><strong class="money-blur">{{ formatMoney(link.amount) }}</strong>
+                            </router-link>
+                        </template>
+                    </template>
                     <q-btn v-for="step in steps" :key="step" flat dense round size="sm"
                         :icon="step < 0 ? 'sym_o_arrow_upward' : 'sym_o_arrow_downward'"
                         :aria-label="(step < 0 ? 'Выше · ' : 'Ниже · ') + account.name"
@@ -49,7 +61,7 @@
                 <q-btn flat dense no-caps color="primary" label="Сбережения" icon-right="sym_o_arrow_forward"
                     :to="{ name: PAGES.Plan, query: { tab: 'savings' } }" />
                 <q-space />
-                <span class="caption">На {{ today.split('-').reverse().join('.') }}</span>
+                <span class="caption">На {{ asOf.split('-').reverse().join('.') }}</span>
             </header>
             <div v-if="savingsError" class="hint text-negative">Не удалось загрузить сбережения. Обновите страницу.</div>
             <div v-else-if="!rows" class="hint">Загрузка…</div>
@@ -65,7 +77,7 @@
                         <td class="money-blur">{{ formatMoney(row.account.initialBalance) }}</td>
                         <td class="money-blur">{{ formatMoney(row.allocated) }}</td>
                         <td class="money-blur">{{ formatMoney(row.delta) }}</td>
-                        <td class="money-blur">{{ formatMoney(row.balance) }}</td>
+                        <td><router-link class="metric money-blur" :to="{ name: PAGES.Plan, query: { saving: row.account.id, origin: 'accounts', asOf } }">{{ formatMoney(row.balance) }} ↗</router-link></td>
                     </tr>
                 </tbody>
                 <tfoot><tr><td colspan="4">Итого</td><td class="money-blur">{{ formatMoney(total) }}</td></tr></tfoot>
@@ -81,7 +93,11 @@ import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
 import { moveExpenseAccount, type ExpenseAccount } from 'src/domain/accounts'
 import { calcSavingsOverview, roundMoney } from 'src/domain/budget/calc'
 import { formatMoney } from 'src/domain/budget/format'
-import { todayIso } from 'src/domain/budget/periods'
+import { useRoute, useRouter } from 'vue-router'
+import DateInput from 'src/components/DateInput/DateInput.vue'
+import { buildPulseView } from 'src/domain/pulseView'
+import { overlappingPeriod, pulseDays, pulseIso, resolvePulse, spendingBreakdown, monthToDate } from 'src/domain/pulseFacts'
+import { todayIso, isIsoDate } from 'src/domain/budget/periods'
 import { PAGES } from 'src/router/models'
 import app from 'src/services/app'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
@@ -97,23 +113,81 @@ const dialog = ref<InstanceType<typeof ExpenseAccountDialog>>()
 const ready = ref(false)
 const failed = ref(false)
 const today = todayIso()
-const rows = ref<ReturnType<typeof calcSavingsOverview>>()
+const route = useRoute()
+const router = useRouter()
+const asOf = computed({
+    get: () => typeof route.query.asOf === 'string' && isIsoDate(route.query.asOf) ? route.query.asOf : today,
+    set: (date: string) => { void router.replace({ name: PAGES.Accounts, query: { asOf: date } }) },
+})
+const db = app.userDb!
+const loadPlans = () => Promise.all([db.fetchBudgetSettings(), db.fetchBudgetPeriods()])
+const plans = ref<Awaited<ReturnType<typeof loadPlans>>>()
+const rows = computed(() => plans.value && calcSavingsOverview(plans.value[1], plans.value[0]?.savingsAccounts ?? [], [], asOf.value))
+const overviewFailed = ref(false)
+const loadData = async () => {
+    const [docs, facts, transactions, mains] = await Promise.all([
+        db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchPulseParameters(),
+    ])
+    const periods = docs.filter(p => p.accountId && ['manual', 'spending'].includes(p.source))
+    return { periods, facts, transactions, mains }
+}
+const data = ref<Awaited<ReturnType<typeof loadData>>>()
+type Metric = { label: string, amount: number, to: { name: string, query: Record<string, string> } }
+const overview = computed(() => {
+    const result: Record<string, { links: Metric[], caption: string, error: boolean }> = {}
+    if (!plans.value || !data.value) return result
+    const { periods, facts, transactions, mains } = data.value
+    const resolved = periods.map(p => ({ ...resolvePulse(p, plans.value![1]), main: mains.get(p._id) }))
+    for (const account of active.value) {
+        const matches = resolved.filter(({ period: p }) => p.accountId === account.id &&
+            pulseIso(p.from_date) <= asOf.value && asOf.value <= pulseIso(p.to_date))
+        const row = matches[0]
+        const p = row?.period
+        const links: Metric[] = []
+        const origin = { origin: 'accounts', asOf: asOf.value }
+        const caption = p ? p.from_date + ' — ' + p.to_date : 'С начала месяца'
+        const error = !!row?.error || !!(p && overlappingPeriod(resolved.map(r => r.period), p))
+        result[account.id] = { links, caption, error }
+        if (error) continue
+        if (row && p) {
+            const query = { ...origin, pulse: p._id }
+            const pulse = { name: PAGES.Pulse, query }
+            const view = buildPulseView({ document: p, facts, transactions, todayIso: asOf.value,
+                mainValues: { total_budget: row.amount ?? row.main?.total_budget ?? 0, weekend_plan: row.main?.weekend_plan ?? 0 } })
+            links.push({ label: 'Бюджет', amount: view.budget, to: p.allocation
+                ? { name: PAGES.Plan, query: { ...query, period: p.allocation.periodId } } : pulse })
+            links.push({ label: p.source === 'manual' ? 'Вручную' : 'Из Трат', amount: view.summary.spentTotal,
+                to: p.source === 'manual' ? pulse : { name: PAGES.Expenses, query } })
+            links.push({ label: 'Остаток Пульса', amount: view.summary.totalRemaining, to: pulse })
+            if (view.current) links.push({ label: 'План на день', amount: view.current.plan, to: pulse })
+        } else {
+            const days = pulseDays(account.id, [], transactions)
+            const detail = spendingBreakdown(days, monthToDate(account.id, asOf.value), asOf.value)
+            links.push({ label: 'Из Трат', amount: detail.total, to: { name: PAGES.Expenses, query: { ...origin, account: account.id } } })
+        }
+    }
+    return result
+})
 const savingsError = ref(false)
 const total = computed(() => roundMoney(rows.value?.reduce((sum, row) => sum + row.balance, 0) ?? 0))
 
 onMounted(async () => {
     void directory.init().then(() => { ready.value = true }).catch(() => { failed.value = true })
     try {
-        const db = app.userDb!
-        const [settings, periods] = await Promise.all([db.fetchBudgetSettings(), db.fetchBudgetPeriods()])
-        rows.value = calcSavingsOverview(periods, settings?.savingsAccounts ?? [], [], today)
+        plans.value = await loadPlans()
     } catch {
         savingsError.value = true
+        overviewFailed.value = true
     }
+    try { data.value = await loadData() } catch { overviewFailed.value = true }
 })
 </script>
 
 <style scoped>
+.metric { display: inline-grid; text-align: right; color: #076452; min-width: 94px; text-decoration: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.metric:hover { text-decoration: underline; }
+.metric small { color: #627871; font-size: 11px; }
+.line .caption { margin-right: 8px; white-space: nowrap; }
 .accounts-page { padding: 14px 18px; max-width: 1100px; color: #233f39; }
 section { background: white; border: 1px solid #dce6e3; border-radius: 12px; margin-bottom: 18px; overflow: auto; }
 header, .line { display: flex; align-items: center; gap: 10px; padding: 6px 18px; }

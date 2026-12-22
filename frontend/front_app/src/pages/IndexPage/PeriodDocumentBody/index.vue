@@ -50,7 +50,12 @@
                     </q-chip>
                 </template>
                 <div class="stat-grid">
-                    <div class="stat-tile"><span>Потрачено</span><strong class="money-blur">{{ formatMoney(totals.spent) }}</strong></div>
+                    <div class="stat-tile"><span>Потрачено</span>
+                        <strong v-if="manual" class="money-blur">{{ formatMoney(totals.spent) }}</strong>
+                        <router-link v-else class="source-link money-blur" :to="spendingLink()" aria-label="Состав расходов периода">
+                            {{ formatMoney(totals.spent) }} ↗
+                        </router-link>
+                    </div>
                     <div class="stat-tile"><span>Осталось</span><strong class="money-blur">{{ formatMoney(totals.remaining) }}</strong></div>
                     <div class="stat-tile"><span>Дней</span><strong>{{ totals.days }}</strong></div>
                     <div class="stat-tile"><span>Выходных / будних</span><strong>{{ totals.weekends }} / {{ totals.weekdays }}</strong></div>
@@ -66,7 +71,9 @@
                 <q-card-section class="card-title-section">
                     <div class="text-subtitle1 card-title-text">
                         <span>Календарь</span>
-                        <span class="calendar-dates">{{ document.from_date }} – {{ document.to_date }}</span>
+                        <router-link v-if="document.datesId" class="calendar-dates source-link" :to="budgetLink(document.datesId)"
+                            title="Открыть период Распределений">{{ document.from_date }} – {{ document.to_date }} ↗</router-link>
+                        <span v-else class="calendar-dates">{{ document.from_date }} – {{ document.to_date }}</span>
                         <q-space />
                         <q-btn v-if="manual" flat dense no-caps size="sm" label="Сверить с Тратами" @click="compare" />
                         <q-btn icon="calendar_month" flat round dense size="sm" aria-label="Изменить период" @click="emit('edit')" />
@@ -79,7 +86,7 @@
                         <template #body="props">
                             <q-tr :props="props" :class="{
                                 'is-weekend': props.row.date.isWeekend(),
-                                'is-today': props.row.date.isToday(),
+                                'is-today': props.row.date.iso === currentDate.iso,
                             }">
                                 <q-td :key="PeriodDocCalendarColumn.date_friendly" :props="props">
                                     {{ props.row.date.friendly }}
@@ -125,7 +132,8 @@
                     </q-chip>
                 </template>
                 <div class="params-form">
-                    <q-btn v-if="linkedBudget !== undefined" flat no-caps color="primary" @click="emit('edit')">
+                    <q-btn v-if="linkedBudget !== undefined && document.allocation" flat no-caps color="primary"
+                        :to="budgetLink(document.allocation.periodId)" icon-right="sym_o_arrow_outward">
                         Из Распределений · <span class="money-blur">{{ formatMoney(linkedBudget) }}</span>
                     </q-btn>
                     <MoneyInput v-else v-model="periodBudget" label="Бюджет периода" />
@@ -150,7 +158,7 @@
                 </div>
                 <q-list separator>
                     <q-item v-for="(item,i) in days[detailDate]?.parts" :key="i" clickable
-                        :to="{ name: PAGES.Expenses, query: { transaction: item.id, day: item.bankDate } }">
+                        :to="spendingLink(item.id, detailDate)">
                         <q-item-section>{{ item.title }}
                             <q-item-label caption>По банку {{ displayDate(item.bankDate) }}</q-item-label>
                         </q-item-section>
@@ -213,6 +221,8 @@ import { calculatePeriod } from 'src/domain/period_calc';
 import ManualFactInput from './ManualFactInput.vue'
 import { pulseValue, type PulseDays } from 'src/domain/pulseFacts'
 import { displayDate } from 'src/components/DateInput/date'
+import { useRoute } from 'vue-router'
+import { isIsoDate } from 'src/domain/budget/periods'
 import { PAGES } from 'src/router/models'
 import { useQuasar } from 'quasar';
 import app from 'src/services/app';
@@ -235,7 +245,14 @@ const paramsOpen = ref($q.screen.gt.sm)
 const manual = computed(() => document.source === 'manual')
 const rowKey = (row: PeriodDocCalendarRow) => row.date.iso
 const detailDate = ref('')
-const reviewLink = (day: string) => ({ name: PAGES.Expenses, query: { day, review: '1' } })
+const route = useRoute()
+const asOf = typeof route.query.asOf === 'string' && isIsoDate(route.query.asOf) ? route.query.asOf : ''
+const context = { pulse: document._id, asOf: asOf || undefined, via: route.query.origin, returnPeriod: route.query.period }
+const budgetLink = (period: string) => ({ name: PAGES.Plan, query: { period, ...context } })
+const spendingLink = (transaction?: string, accrual?: string) => ({
+    name: PAGES.Expenses, query: { ...context, transaction, accrual },
+})
+const reviewLink = (day: string) => ({ name: PAGES.Expenses, query: { day, review: '1', ...context } })
 const db = app.userDb!
 const changeDay = async (date: string, value: number | null, rev?: string) => {
     try {
@@ -279,7 +296,7 @@ const copyDays = async () => {
 }
 
 const calendarRows = shallowRef<PeriodDocCalendarRow[]>([])  // Строки календаря
-const currentDate = ref<AppDate>(AppDate.today())  // Текущая дата
+const currentDate = ref<AppDate>(asOf ? AppDate.fromFriendlyFormat(displayDate(asOf)) : AppDate.today())  // Текущая дата
 
 const documentMainDBValues = useDocumentMainValuesRef(document)  // Основные значения документа
 /** Редактируемые значения периода для формы параметров */
@@ -394,6 +411,7 @@ const recalcDocumentCalcValues = () => {
 
 /** Пересчитывает период, если наступил новый день */
 const refreshDateIfNeeded = () => {
+    if (asOf) return
     const today = AppDate.today()
     if (today.iso === currentDate.value.iso) return
 
@@ -468,7 +486,7 @@ const cockpit = computed(() => {
 
     if (periodStatus.value === 'current') {
         return {
-            title: 'Сегодня',
+            title: asOf ? 'На выбранную дату' : 'Сегодня',
             subtitle: currentDate.value.friendly,
             statusLabel: todayStats.value.remaining < 0 ? 'перерасход' : 'в рамках плана',
             statusNegative: todayStats.value.remaining < 0,
@@ -542,6 +560,8 @@ const cockpit = computed(() => {
 </script>
 
 <style lang="scss" scoped>
+.source-link { color: $primary; text-decoration: none; font-weight: 600; }
+.source-link:hover { text-decoration: underline; }
 .daily-amount {
     border: 0; border-radius: 4px; font: inherit; text-align: right; color: #184b40;
     padding: 3px 6px; font-variant-numeric: tabular-nums;

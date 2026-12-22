@@ -76,6 +76,12 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         })
     }
 
+    async fetchPulseParameters() {
+        const rows = await this._findByType<PeriodDocumentMainValuesDBData>(
+            UserDBDataType.document_main_values, { limit: Number.MAX_SAFE_INTEGER })
+        return new Map(rows.map(row => [row.document_id, row]))
+    }
+
     /** Получает основные значения документа периода */
     async fetchPeriodDocumentMainValues(documentId: string) {
         return this._findOneOrNull<PeriodDocumentMainValuesDBData>({

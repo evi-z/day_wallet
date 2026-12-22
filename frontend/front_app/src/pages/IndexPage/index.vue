@@ -10,6 +10,10 @@
                 Периодов без счёта или источника — {{ unassigned }}. Они сохранены отдельно и не участвуют в расчёте.
             </div>
             <div class="pulse-toolbar">
+                <q-btn v-if="route.query.origin === 'accounts'" flat dense no-caps icon="sym_o_arrow_back" label="Счета"
+                    :to="{ name: PAGES.Accounts, query: { asOf: route.query.asOf } }" />
+                <q-btn v-if="route.query.origin === 'plan'" flat dense no-caps icon="sym_o_arrow_back" label="Распределения"
+                    :to="{ name: PAGES.Plan, query: { period: route.query.period, pulse: target } }" />
                 <q-btn-dropdown flat dense no-caps color="primary" icon="sym_o_account_balance_wallet"
                     :label="account?.name ?? 'Счёт'">
                     <q-list dense>
@@ -62,6 +66,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
 import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
@@ -75,6 +80,9 @@ import PulsePeriodDialog from './PulsePeriodDialog.vue'
 import PeriodDocumentBody from './PeriodDocumentBody/index.vue'
 
 const $q = useQuasar()
+const route = useRoute()
+const target = typeof route.query.pulse === 'string' ? route.query.pulse : ''
+let initial = true
 const db = app.userDb!
 const directory = useExpenseAccounts()
 const { accounts } = directory
@@ -107,7 +115,7 @@ const choose = (id: string) => {
         tabs.value.find(p => pulseIso(p.from_date) <= today && pulseIso(p.to_date) >= today) ??
         tabs.value.at(-1))?._id ?? ''
 }
-watch(selected, id => { if (id) localStorage.setItem(key + ':' + accountId.value, id) })
+watch(selected, id => { if (id && id !== target) localStorage.setItem(key + ':' + accountId.value, id) })
 const addAccount = () => accountEditor.value?.open(undefined, choose)
 let generation = 0
 const reload = async () => {
@@ -121,6 +129,14 @@ const reload = async () => {
         budgets.value = plans
         facts.value = manual
         transactions.value = journal
+        if (initial && target) {
+            const requested = periods.value.find(p => p._id === target && p.source && accounts.value.some(a => a.id === p.accountId))
+            if (requested) {
+                accountId.value = requested.accountId
+                selected.value = requested._id
+            } else $q.notify({ type: 'warning', message: 'Запрошенный Пульс недоступен. Показан сохранённый выбор.' })
+        }
+        initial = false
         if (!current.value || !account.value)
             choose(account.value?.id ?? accounts.value.find(a => !a.archived)?.id ?? accounts.value[0]?.id ?? '')
         failed.value = false
