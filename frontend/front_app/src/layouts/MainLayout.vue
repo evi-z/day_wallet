@@ -17,7 +17,7 @@
 
                 <q-space />
 
-                <q-btn flat dense no-caps :icon="syncIcon" :color="syncColor"
+                <q-btn flat dense no-caps @click="showConflicts = !!conflicts.length" :icon="syncIcon" :color="syncColor"
                     :label="$q.screen.gt.sm ? syncLabel : undefined" class="app-header__sync">
                     <q-tooltip>{{ syncTooltip }}</q-tooltip>
                 </q-btn>
@@ -35,6 +35,7 @@
             </q-toolbar>
         </q-header>
 
+        <SyncConflicts v-model="showConflicts" />
         <q-drawer v-if="isDesktop" v-model="drawerVisible" show-if-above :mini="mini" :width="216"
             :mini-width="56" class="app-drawer" :breakpoint="0">
             <div class="app-drawer__inner" :class="{ 'app-drawer__inner--mini': mini }">
@@ -88,9 +89,12 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { PAGES } from 'src/router/models';
+import { conflicts } from 'src/services/database/conflicts'
+import SyncConflicts from 'src/components/SyncConflicts.vue'
 import app from 'src/services/app';
 import { APP_MODE, SYNC_STATUS } from 'src/services/app/models';
 
+const showConflicts = ref(false)
 const $q = useQuasar();
 const $router = useRouter();
 const route = useRoute();
@@ -123,6 +127,7 @@ const mobileNav = [
 const currentSection = computed(() => route.meta.title || 'Day Wallet');
 
 const syncIcon = computed(() => {
+    if (conflicts.value.length) return 'sym_o_warning';
     if (isLocal.value) return 'sym_o_offline_bolt';
     switch (app.state.syncStatus) {
         case SYNC_STATUS.syncing:
@@ -138,6 +143,7 @@ const syncIcon = computed(() => {
 });
 
 const syncColor = computed(() => {
+    if (conflicts.value.length) return 'negative';
     if (isLocal.value) return 'grey-7';
     if (app.state.syncStatus === SYNC_STATUS.error) return 'negative';
     if (app.state.syncStatus === SYNC_STATUS.syncing || app.state.syncStatus === SYNC_STATUS.connecting) return 'warning';
@@ -145,6 +151,7 @@ const syncColor = computed(() => {
 });
 
 const syncLabel = computed(() => {
+    if (conflicts.value.length) return 'Конфликт версий';
     if (isLocal.value) return 'Локальный режим';
     switch (app.state.syncStatus) {
         case SYNC_STATUS.syncing:
@@ -160,6 +167,7 @@ const syncLabel = computed(() => {
 });
 
 const syncTooltip = computed(() => {
+    if (conflicts.value.length) return 'Есть разные версии данных. Проверьте изменения с других устройств.';
     if (isLocal.value) return 'Данные хранятся только в этом браузере';
     if (app.state.syncStatus === SYNC_STATUS.error) {
         return `Ошибка синхронизации: ${app.state.syncError || 'неизвестная ошибка'}`;

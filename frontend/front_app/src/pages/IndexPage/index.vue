@@ -47,6 +47,9 @@
                 <q-btn v-else-if="!account.archived" unelevated no-caps color="primary" label="Создать период" @click="editor?.show()" />
                 <q-btn v-else flat no-caps :to="{ name: PAGES.Accounts }" label="Открыть архив счетов" />
             </div>
+            <div v-else-if="pulseConflict(current, conflicts)" class="text-negative q-pa-md" role="alert">
+                Конфликт синхронизации. Расчёт приостановлен. Проверьте версии в верхней панели.
+            </div>
             <div v-else-if="linked?.error" class="text-negative q-pa-md">
                 {{ linked.error }} <q-btn flat no-caps label="Изменить связь" @click="editor?.show(current)" />
             </div>
@@ -70,7 +73,8 @@ import { useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
 import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
-import { resolvePulse, overlappingPeriod, pulseDays, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
+import { conflicts } from 'src/services/database/conflicts'
+import { pulseConflict, resolvePulse, overlappingPeriod, pulseDays, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
 import { todayIso } from 'src/domain/budget/periods'
 import type { BudgetPeriodDBData, PeriodDocumentDBData, SpendingTransactionDBData } from 'src/models/database'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'

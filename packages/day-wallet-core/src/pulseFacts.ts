@@ -78,3 +78,30 @@ export const monthToDate = (accountId: string, asOf: string): PulsePeriod => ({
     from_date: (asOf.slice(0, 8) + '01').split('-').reverse().join('.'),
     to_date: asOf.split('-').reverse().join('.'),
 })
+
+/** Все живые версии, включая выбранную CouchDB. При перемещении расхода важны обе даты и оба счёта. */
+export type SyncRevision = {
+    _id: string, _rev: string, type: string, document_id?: string, accountId?: string,
+    date?: string, title?: string, name?: string, label?: string, amount?: number | null,
+    total_budget?: number, weekend_plan?: number, from_date?: string, to_date?: string,
+}
+
+export function pulseConflict(p: PulsePeriod, versions: SyncRevision[]) {
+    const start = pulseIso(p.from_date)
+    const end = pulseIso(p.to_date)
+    const within = (date?: string) => !!date && start <= date && date <= end
+    return versions.some(v => {
+        switch (v.type) {
+            case 'document': return v._id === p._id || (v.accountId === p.accountId &&
+                !!v.from_date && !!v.to_date && pulseIso(v.from_date) <= end && start <= pulseIso(v.to_date))
+            case 'document_main_values': return v.document_id === p._id
+            case 'budget_period':
+                // Любой новый старт может сдвинуть конец связанного периода.
+                return v._id === p.allocation?.periodId || (!!p.datesId && (v._id === p.datesId || within(v.date)))
+            case 'pulse_fact': return p.source === 'manual' && v.accountId === p.accountId && within(v.date)
+            case 'spending_transaction':
+                return p.source === 'spending' && Object.keys(pulseDays(p.accountId, [], [v as unknown as SpendingTransactionData])).some(within)
+            default: return false
+        }
+    })
+}

@@ -22,7 +22,7 @@
                     <button class="name" @click="dialog?.open(account)">{{ account.name }}</button>
                     <q-space />
                     <template v-if="overview[account.id]">
-                        <span v-if="overview[account.id]!.error" class="text-negative text-caption">Проверьте периоды Пульса</span>
+                        <span v-if="overview[account.id]!.error" class="text-negative text-caption">Проверьте версии и периоды</span>
                         <template v-else>
                             <span class="caption">{{ overview[account.id]!.caption }}</span>
                             <router-link v-for="link in overview[account.id]!.links" :key="link.label"
@@ -96,7 +96,9 @@ import { formatMoney } from 'src/domain/budget/format'
 import { useRoute, useRouter } from 'vue-router'
 import DateInput from 'src/components/DateInput/DateInput.vue'
 import { buildPulseView } from 'src/domain/pulseView'
-import { overlappingPeriod, pulseDays, pulseIso, resolvePulse, spendingBreakdown, monthToDate } from 'src/domain/pulseFacts'
+import { useLedgerChanges } from 'src/services/database/live'
+import { conflicts } from 'src/services/database/conflicts'
+import { pulseConflict, overlappingPeriod, pulseDays, pulseIso, resolvePulse, spendingBreakdown, monthToDate } from 'src/domain/pulseFacts'
 import { todayIso, isIsoDate } from 'src/domain/budget/periods'
 import { PAGES } from 'src/router/models'
 import app from 'src/services/app'
@@ -146,7 +148,7 @@ const overview = computed(() => {
         const links: Metric[] = []
         const origin = { origin: 'accounts', asOf: asOf.value }
         const caption = p ? p.from_date + ' — ' + p.to_date : 'С начала месяца'
-        const error = !!row?.error || !!(p && overlappingPeriod(resolved.map(r => r.period), p))
+        const error = pulseConflict(p ?? monthToDate(account.id, asOf.value), conflicts.value) || !!row?.error || !!(p && overlappingPeriod(resolved.map(r => r.period), p))
         result[account.id] = { links, caption, error }
         if (error) continue
         if (row && p) {
@@ -171,15 +173,20 @@ const overview = computed(() => {
 const savingsError = ref(false)
 const total = computed(() => roundMoney(rows.value?.reduce((sum, row) => sum + row.balance, 0) ?? 0))
 
-onMounted(async () => {
+let generation = 0
+async function refreshOverview() {
+    const request = ++generation
+    const [budget, ledger] = await Promise.allSettled([loadPlans(), loadData()])
+    if (request !== generation) return
+    plans.value = budget.status === 'fulfilled' ? budget.value : undefined
+    data.value = ledger.status === 'fulfilled' ? ledger.value : undefined
+    savingsError.value = !plans.value
+    overviewFailed.value = !data.value || !plans.value
+}
+useLedgerChanges(id => !id.startsWith('_'), refreshOverview, () => { overviewFailed.value = savingsError.value = true })
+onMounted(() => {
     void directory.init().then(() => { ready.value = true }).catch(() => { failed.value = true })
-    try {
-        plans.value = await loadPlans()
-    } catch {
-        savingsError.value = true
-        overviewFailed.value = true
-    }
-    try { data.value = await loadData() } catch { overviewFailed.value = true }
+    void refreshOverview()
 })
 </script>
 

@@ -13,6 +13,9 @@
                 <q-btn flat dense no-caps label="Все Траты" :to="{ name: PAGES.Expenses }" />
             </div>
             <div v-if="!loading && contextError" class="text-negative q-pa-md">{{ contextError }}</div>
+            <div v-else-if="breakdown && focus && pulseConflict(focus, conflicts)" class="text-negative q-pa-md">
+                Конфликт синхронизации. Проверьте версии в верхней панели.
+            </div>
             <AccountBreakdown v-else-if="!loading && breakdown && focus" :period="focus" :transactions="transactions"
                 :name="focusName" :today="cutoff" :day="accrual" @edit="openTransactionById" />
             <template v-if="!breakdown && !contextError">
@@ -114,7 +117,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import AccountBreakdown from 'src/components/Spending/AccountBreakdown.vue'
-import { pulseDays, pulseIso, resolvePulse, overlappingPeriod, monthToDate, type PulsePeriod } from 'src/domain/pulseFacts'
+import { useLedgerChanges } from 'src/services/database/live'
+import { conflicts } from 'src/services/database/conflicts'
+import { pulseConflict, pulseDays, pulseIso, resolvePulse, overlappingPeriod, monthToDate, type PulsePeriod } from 'src/domain/pulseFacts'
 import { useRoute } from 'vue-router'
 import { selectedExpenseAccountIds } from 'src/domain/accounts'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
@@ -336,6 +341,22 @@ const loadTransactions = async () => {
 }
 
 const lastEdit = ref<SpendingTransactionDBData>()
+useLedgerChanges(id => id.startsWith('spending_tx:'), async () => {
+    await pending
+    const snapshot = transactions.value
+    const docs = await app.userDb!.fetchSpendingTransactions()
+    if (snapshot !== transactions.value) return
+    const revisions = new Map(docs.map(d => [d._id, d._rev]))
+    if (docs.length === snapshot.length && snapshot.every(d => revisions.get(d._id) === d._rev)) return
+    lastEdit.value = undefined
+    transactions.value = docs
+    if (editingTransaction.value && editorOpen.value) {
+        const previous = snapshot.find(d => d.id === editingTransaction.value?.id)
+        if (previous && revisions.get(previous._id) !== previous._rev) {
+            $q.notify({ type: 'warning', message: 'Операция изменилась на другом устройстве. Откройте её заново.' })
+        }
+    }
+}, () => $q.notify({ type: 'negative', message: 'Не удалось обновить операции. Перезагрузите страницу.' }))
 // Соседние ячейки могут измениться до ответа PouchDB. Всегда пишем с последней ревизией.
 let pending = Promise.resolve()
 const persistDecision = (transaction: SpendingTransactionData, decision: SpendingDecision,
@@ -389,6 +410,11 @@ const openTransactionById = (transactionId: string) => {
 const handleSaveDecision = async (decision: SpendingDecision, comment: string) => {
     if (!editingTransaction.value) return
     const transaction = editingTransaction.value
+    const latest = transactions.value.find(t => t.id === transaction.id)
+    if (!latest || latest._rev !== (transaction as SpendingTransactionDBData)._rev) {
+        $q.notify({ type: 'warning', message: 'Операция изменилась. Откройте её заново.' })
+        return
+    }
     const saved = await persistDecision(transaction, decision, comment)
     if (saved && editingTransaction.value === transaction) editorOpen.value = false
 }
@@ -398,7 +424,8 @@ const handleDeleteTransaction = async (transactionId: string) => {
     if (index < 0) return
     const doc = transactions.value[index]!
     try {
-        await app.userDb!.removeSpendingTransaction(doc._id)
+        if (doc._rev !== (editingTransaction.value as SpendingTransactionDBData | null)?._rev) throw new Error('Операция изменилась')
+        await app.userDb!.removeSpendingTransaction(doc)
         transactions.value.splice(index, 1)
         if (lastEdit.value?.id === transactionId) lastEdit.value = undefined
         editorOpen.value = false

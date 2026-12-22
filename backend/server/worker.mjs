@@ -2,7 +2,7 @@ import readline from 'node:readline'
 import {
     buildBudgetPeriodView,
     buildBudgetSummary,
-    buildPulseView, resolvePulse, planPulseChange, overlappingPeriod,
+    buildPulseView, pulseConflict, resolvePulse, planPulseChange, overlappingPeriod,
     buildSavingsHistory,
     buildSavingsOverview,
     calcPeriodTotals,
@@ -52,10 +52,11 @@ const ops = {
             }),
         }
     },
-    'pulse.resolve': ({ documents, budgets }) => {
+    'pulse.resolve': ({ documents, budgets, conflicts = [] }) => {
         const rows = documents.map(doc => resolvePulse(doc, budgets))
         const periods = rows.map(row => row.period)
         for (const row of rows) {
+            row.conflict = pulseConflict(row.period, conflicts)
             if (overlappingPeriod(periods, row.period)) row.error = 'Пересечение периодов Пульса'
         }
         return rows

@@ -9,21 +9,12 @@ type PeriodDocRelationMetadataFields = typeof PERIOD_DOC_RELATION_METADATA_FIELD
 
 /** Используется для слежения за основными значениями документа */
 export const useDocumentMainValuesRef = (document: PeriodDocumentDBData) => {
-    const bindToRemote = app.userDb!.isSyncActive ? app.userDb! : undefined
+    const db = app.userDb!
+    const bindToRemote = db.isSyncActive ? db : undefined
     return useDatabaseDocumentRef<PeriodDocumentMainValuesDBData, PeriodDocRelationMetadataFields>({
-        initFn: async () => {
-            let values = await app.userDb!.fetchPeriodDocumentMainValues(document._id)
-            if (!values) {  // Если нет основных значений, то создаём их
-                await app.userDb!.setPeriodDocumentMainValues(document._id, DefaultPeriodDocumentMainValues).then(async res => {
-                    values = await app.userDb!.getByIdOrNull<PeriodDocumentMainValuesDBData>(res.id)
-                })
-            }
-
-            return values!
-        },
-        saveFn: async (values) => {
-            return app.userDb!.setPeriodDocumentMainValues(document._id, values)
-        },
+        initFn: async () => await db.fetchPeriodDocumentMainValues(document._id)
+            ?? db.initPulseParameters(document._id, DefaultPeriodDocumentMainValues),
+        saveFn: values => db.db.put(values),
         additionalMetadataFields: PERIOD_DOC_RELATION_METADATA_FIELDS,
         bindToRemote
     })

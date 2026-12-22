@@ -78,3 +78,17 @@ test('правка во время записи сохраняется посл�
     assert.equal(server.notes, 'new local note')
     assert.equal(server.label, 'Remote label')
 })
+
+test('Выбор по устаревшему списку версий не удаляет новое изменение', async () => {
+    const { keepVersion } = await import('../src/services/database/conflicts.ts')
+    const current = { _id: 'pulse_fact:life:2026-11-18', type: 'pulse_fact', _rev: '2-a', amount: 700 }
+    const shown = [current, { ...current, _rev: '2-b', amount: 800 }]
+    let writes = 0
+    const db = {
+        get: async () => ({ ...current, _conflicts: ['2-b', '2-c'] }),
+        put: async () => { writes++ },
+        remove: async () => { writes++ },
+    } as unknown as PouchDB.Database
+    await assert.rejects(keepVersion(db, current, shown), /Версии изменились/)
+    assert.equal(writes, 0)
+})

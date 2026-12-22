@@ -92,14 +92,15 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         })
     }
 
-    /** Устанавливает (создаёт или обновляет) основные значения документа периода */
-    async setPeriodDocumentMainValues(documentId: string, values: PeriodDocumentMainValuesData) {
-        return this.fetchPeriodDocumentMainValues(documentId).then(doc => {
-            return this._createOrUpdateTypeDocument(doc, UserDBDataType.document_main_values, {
-                document_id: documentId,
-                ...values,
-            } as PeriodDocumentMainValuesData & { document_id: string })
-        })
+    /** Два устройства при первом открытии должны создать один и тот же документ. */
+    async initPulseParameters(documentId: string, values: PeriodDocumentMainValuesData) {
+        const id = 'pulse_params:' + documentId
+        try {
+            await this.db.put({ _id: id, type: UserDBDataType.document_main_values, document_id: documentId, ...values })
+        } catch (error) {
+            if ((error as { status?: number }).status !== 409) throw error
+        }
+        return this.db.get<PeriodDocumentMainValuesDBData>(id)
     }
 
     /** Получает все периоды бюджетирования в порядке следования */
@@ -302,7 +303,7 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
     }
 
     /** Удаляет операцию раздела «Траты» */
-    async removeSpendingTransaction(documentId: string) {
-        return this.removeDocumentById(documentId)
+    async removeSpendingTransaction(doc: SpendingTransactionDBData) {
+        return this.db.remove(doc)
     }
 }

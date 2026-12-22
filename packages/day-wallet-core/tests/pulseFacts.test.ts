@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    buildPulseView, monthToDate, spendingBreakdown, overlappingPeriod, priorPeriod, pulseDays, pulseTotal, simulateExpense,
+    buildPulseView, pulseConflict, monthToDate, spendingBreakdown, overlappingPeriod, priorPeriod, pulseDays, pulseTotal, simulateExpense,
     type PulsePeriod, type SpendingTransactionData,
 } from '../src/index.ts'
 
@@ -91,4 +91,27 @@ test('Без Пульса расходы счёта ограничены нач�
     assert.equal(period.from_date, '01.11.2026')
     assert.equal(period.to_date, '02.11.2026')
     assert.equal(spendingBreakdown(pulseDays('life', [], [purchase]), period, date).total, 1200)
+})
+
+test('При переносе конфликтной операции проверяются обе версии, счёт, дата и источник', () => {
+    const period = { ...document, source: 'spending' as const }
+    const tx = { ...refund, _id: 'spending_tx:r', _rev: '2-one', type: 'spending_transaction' }
+    const moved = { ...tx, _rev: '2-two', decision: { state: 'resolved', parts: [
+        { action: 'compensation', accountId: 'other', accrualDate: '2026-11-02', amount: 1300 },
+    ] } }
+    assert.equal(pulseConflict(period, [moved]), false)
+    assert.equal(pulseConflict(period, [moved, tx]), true)
+    assert.equal(pulseConflict({ ...period, accountId: 'other' }, [moved, tx]), true)
+    assert.equal(pulseConflict({ ...period, accountId: 'third' }, [moved, tx]), false)
+    assert.equal(pulseConflict(document, [moved, tx]), false)
+    assert.equal(pulseConflict({ ...period, to_date: '01.11.2026' }, [tx]), false)
+})
+
+test('Конфликт параметров относится к конкретному Пульсу, конфликт факта — только к ручному периоду', () => {
+    const params = { _id: 'main', _rev: '2-alt', type: 'document_main_values', document_id: document._id }
+    const fact = { _id: 'fact', _rev: '2-alt', type: 'pulse_fact', accountId: 'life', date }
+    assert.equal(pulseConflict(document, [params]), true)
+    assert.equal(pulseConflict({ ...document, _id: 'dec' }, [params]), false)
+    assert.equal(pulseConflict(document, [fact]), true)
+    assert.equal(pulseConflict({ ...document, source: 'spending' }, [fact]), false)
 })

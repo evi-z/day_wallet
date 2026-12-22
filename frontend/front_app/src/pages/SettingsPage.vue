@@ -64,6 +64,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
+import { conflicts } from 'src/services/database/conflicts'
 import app from 'src/services/app';
 import { APP_MODE, SYNC_STATUS } from 'src/services/app/models';
 import { exportUserData, importUserData } from 'src/services/data_transfer';
@@ -90,6 +91,7 @@ onMounted(async () => {
 });
 
 const syncIcon = computed(() => {
+    if (conflicts.value.length) return 'sym_o_warning';
     if (isLocal.value) return 'sym_o_offline_bolt';
     switch (app.state.syncStatus) {
         case SYNC_STATUS.syncing:
@@ -105,6 +107,7 @@ const syncIcon = computed(() => {
 });
 
 const syncColor = computed(() => {
+    if (conflicts.value.length) return 'negative';
     if (isLocal.value) return 'grey-7';
     if (app.state.syncStatus === SYNC_STATUS.error) return 'negative';
     if (app.state.syncStatus === SYNC_STATUS.syncing || app.state.syncStatus === SYNC_STATUS.connecting) return 'warning';
@@ -112,6 +115,7 @@ const syncColor = computed(() => {
 });
 
 const syncLabel = computed(() => {
+    if (conflicts.value.length) return 'Конфликт версий';
     if (isLocal.value) return 'Локальный режим';
     switch (app.state.syncStatus) {
         case SYNC_STATUS.syncing:
@@ -127,6 +131,7 @@ const syncLabel = computed(() => {
 });
 
 const syncHint = computed(() => {
+    if (conflicts.value.length) return 'Есть разные версии данных. Проверьте изменения с других устройств.';
     if (isLocal.value) return 'Облако не используется';
     if (app.state.syncStatus === SYNC_STATUS.error) {
         return app.state.syncError || 'Неизвестная ошибка';

@@ -1,3 +1,4 @@
+import { watchConflicts } from 'src/services/database/conflicts'
 import { AppUser } from "src/models/user"
 import { AppDatabaseService } from "src/services/database/service_cls/app_db"
 import { UserDatabaseService } from "src/services/database/service_cls/user_db"
@@ -16,6 +17,19 @@ class AppService {
 
     state: AppState
 
+    private stopWatching?: () => void
+    private readonly offline = () => {
+        if (this.user) {
+            this.state.syncStatus = SYNC_STATUS.error
+            this.state.syncError = 'Нет сети. Изменения сохранены на этом устройстве.'
+        }
+    }
+    private readonly online = () => {
+        if (!this.user || !this.userDb) return
+        if (!this.userDb.isSyncActive) void this._initRemoteUserDB()
+        else this.state.syncStatus = SYNC_STATUS.syncing
+    }
+
     private constructor() {
         this.state = useAppState()
     }
@@ -28,6 +42,7 @@ class AppService {
         /** Инициализирует пользователя и его БД */
 
         // Не оставляем синхронизацию предыдущей учётки работать после смены пользователя
+        this.stopWatching?.()
         this.userDb?.stopSyncWithRemote()
 
         try {
@@ -46,13 +61,19 @@ class AppService {
         ))
 
         if (this.state.mode === APP_MODE.remote) {
+            this.stopWatching = watchConflicts(this.userDb.db, error => {
+                this.state.syncStatus = SYNC_STATUS.error
+                this.state.syncError = this._formatSyncError(error)
+            })
             await this._initRemoteUserDB()
         }
     }
 
     private async _initRemoteUserDB() {
+        const db = this.userDb!
         try {
             const userInfo = await api.auth.fetchUserInfo()
+            if (this.userDb !== db || db.isSyncActive) return
 
             // Создаём подключение к удалённой БД
             // В dev режиме используется proxy (/db -> localhost:5984)
@@ -85,6 +106,8 @@ class AppService {
             // Запускаем синхронизацию
             await this.userDb!.initSyncWithRemote(remoteDB, {
                 onStatus: (status, detail) => {
+                    if (db !== this.userDb) return
+                    if (!navigator.onLine) return this.offline()
                     this.state.syncStatus = status
                     this.state.syncError = status === SYNC_STATUS.error
                         ? this._formatSyncError(detail)
@@ -93,6 +116,7 @@ class AppService {
             })
 
         } catch (error) {
+            if (db !== this.userDb) return
             console.error('Error in remote DB initialization:', error)
             this.state.syncStatus = SYNC_STATUS.error
             this.state.syncError = this._formatSyncError(error)
@@ -110,6 +134,8 @@ class AppService {
     }
 
     async init() {
+        window.addEventListener('offline', this.offline)
+        window.addEventListener('online', this.online)
         initPouchDB()  /** Инициализировать раньше всех BD (!) */
         this.appDb = new AppDatabaseService()
         await this._initUserAndUserDb()
@@ -122,6 +148,7 @@ class AppService {
     }
 
     async logout() {
+        this.stopWatching?.()
         this.userDb?.stopSyncWithRemote()
         await this.appDb!.removeUserData()
         this.user = null

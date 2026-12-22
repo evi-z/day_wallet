@@ -187,3 +187,25 @@ def test_budget_boundaries_are_shared_by_detail_list_and_summary(client, seeded)
     assert detail["period"]["endDate"] == "2026-11-12"
     summary = client.get("/api/v1/budget/summary", headers=headers, params={"as_of": "2026-12-18"}).json()
     assert summary["currentPeriodId"] is None
+
+
+def test_pulse_conflict_exposes_marker_and_rejects_ambiguous_calculations(client, seeded, monkeypatch):
+    couch = client.app.state.fake_couch
+    db = couch.dbs[seeded["db_name"]]
+    day = db["pulse_fact:life:2026-11-15"]
+    day["_conflicts"] = ["2-remote"]
+    monkeypatch.setattr(couch, "get_doc_revision",
+                        lambda name, doc_id, rev: {**db[doc_id], "_rev": rev, "amount": 3000}, raising=False)
+    headers = auth(seeded["auth_token"])
+    params = {"as_of": "2026-11-15"}
+    listing = client.get("/api/v1/pulse/periods", headers=headers).json()
+    assert listing["periods"][0]["sync_conflict"] is True
+    for path in ["pulse-doc-1", "daily-budget"]:
+        response = client.get("/api/v1/pulse/" + path, headers=headers, params=params)
+        assert response.status_code == 409, response.text
+    write = client.patch("/api/v1/pulse/pulse-doc-1/days/2026-11-15", headers=headers,
+                         json={"amount": 800, "expected_rev": day["_rev"]})
+    assert write.status_code == 409
+    assert day["amount"] == 2098
+    db["pulse-doc-1"]["source"] = "spending"
+    assert client.get("/api/v1/pulse/daily-budget", headers=headers, params=params).status_code == 200

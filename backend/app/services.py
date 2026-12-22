@@ -67,13 +67,14 @@ def _budget_revisions(bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _pulse_docs(docs: list[dict], worker: CoreWorker) -> list[dict[str, Any]]:
+def _pulse_docs(docs: list[dict], worker: CoreWorker, conflicts: list[dict]) -> list[dict[str, Any]]:
     documents = _find_docs(docs, "document")
     mains = {doc.get("document_id"): doc for doc in _find_docs(docs, "document_main_values")}
     facts = _find_docs(docs, "pulse_fact")
     transactions = _find_docs(docs, "spending_transaction")
     result = []
     rows = worker.call("pulse.resolve", {
+        "conflicts": conflicts,
         "documents": [d for d in documents if d.get("accountId") and d.get("source") in ("manual", "spending")],
         "budgets": _find_docs(docs, "budget_period"),
     })
@@ -89,6 +90,7 @@ def _pulse_docs(docs: list[dict], worker: CoreWorker) -> list[dict[str, Any]]:
             "document": doc,
             "mainValues": main,
             "link_error": row["error"],
+            "sync_conflict": row["conflict"],
             "facts": [f for f in facts if f.get("accountId") == account and start <= f["date"] <= end],
             "transactions": transactions if doc["source"] == "spending" else [],
         })
@@ -96,6 +98,8 @@ def _pulse_docs(docs: list[dict], worker: CoreWorker) -> list[dict[str, Any]]:
 
 
 def _pulse_input(pulse: dict[str, Any], today: str | None = None) -> dict[str, Any]:
+    if pulse.get("sync_conflict"):
+        raise ConflictError("Конфликт синхронизации. Проверьте версии данных Пульса перед расчётом.")
     if pulse.get("link_error"):
         raise ValidationError(pulse["link_error"])
     return {**pulse, **({"todayIso": today} if today else {})}
@@ -421,8 +425,25 @@ def get_budget_summary(couch: CouchDBClient, worker: CoreWorker, principal: Prin
 
 
 def _pulse_list(couch: CouchDBClient, worker: CoreWorker, principal: Principal) -> list[dict[str, Any]]:
-    docs = couch.get_all_docs(principal.db_name)
-    return _pulse_docs(docs, worker)
+    return _read_pulses(couch, worker, principal)[1]
+
+
+def _read_pulses(couch: CouchDBClient, worker: CoreWorker, principal: Principal) -> tuple[list[dict], list[dict]]:
+    docs = couch.get_all_docs(principal.db_name, include_conflicts=True)
+    conflicts = []
+    for doc in docs:
+        revisions = doc.pop("_conflicts", [])
+        if not revisions or doc.get("type") not in {
+            "document", "document_main_values", "budget_period", "pulse_fact", "spending_transaction",
+        }:
+            continue
+        conflicts.append(doc)
+        for rev in revisions:
+            version = couch.get_doc_revision(principal.db_name, doc["_id"], rev)
+            if version is None:
+                raise ConflictError("Версии данных изменились, повторите запрос")
+            conflicts.append(version)
+    return docs, _pulse_docs(docs, worker, conflicts)
 
 
 def _find_pulse(pulses: list[dict[str, Any]], pulse_id: str) -> dict[str, Any]:
@@ -435,8 +456,7 @@ def _find_pulse(pulses: list[dict[str, Any]], pulse_id: str) -> dict[str, Any]:
 def get_pulse_periods(couch: CouchDBClient, worker: CoreWorker, principal: Principal, as_of: str | None = None) -> dict:
     principal.require("pulse:read")
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
-    docs = couch.get_all_docs(principal.db_name)
-    pulses = _pulse_docs(docs, worker)
+    docs, pulses = _read_pulses(couch, worker, principal)
     directory = next((d for d in docs if d.get("_id") == "expense_accounts"), {})
     names = {a["id"]: a["name"] for a in directory.get("accounts", [])}
     items = []
@@ -456,6 +476,7 @@ def get_pulse_periods(couch: CouchDBClient, worker: CoreWorker, principal: Princ
             "allocation": doc.get("allocation"),
             "auto_next": bool(doc.get("autoNext")),
             "link_error": pulse["link_error"] or None,
+            "sync_conflict": pulse["sync_conflict"],
             "has_manual_facts": any(f.get("amount") is not None for f in pulse["facts"]),
             "main_values_rev": _rev(pulse.get("mainValues")),
         })

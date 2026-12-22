@@ -72,9 +72,9 @@ export function DBWithRemoteSync<TBase extends Constructor<BaseDatabaseService>>
                     })
                 }
             }).on('paused', (info) => {
-                /** Обмен завершил текущую пачку изменений */
-                const pending = (info as { pending?: number } | undefined)?.pending
-                this._notifySyncStatus(pending ? 'syncing' : 'synced')
+                // При retry пауза с ошибкой означает ожидание повторной попытки.
+                if (info) this._notifySyncStatus('error', info)
+                else this._notifySyncStatus('synced')
             }).on('active', () => {
                 this._notifySyncStatus('syncing')
             }).on('error', (err) => {
@@ -85,6 +85,7 @@ export function DBWithRemoteSync<TBase extends Constructor<BaseDatabaseService>>
         }
 
         stopSyncWithRemote() {
+            this._syncStatusListener = undefined
             if (this._syncHandler) {
                 this._syncHandler.cancel()
                 this._syncHandler = undefined
