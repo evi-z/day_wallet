@@ -269,7 +269,7 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
     if name == "get_budget_summary":
         return services.get_budget_summary(couch, worker, principal, args.get("view"), args.get("as_of"))
     if name == "list_pulse_periods":
-        return services.get_pulse_periods(couch, principal, args.get("as_of"))
+        return services.get_pulse_periods(couch, worker, principal, args.get("as_of"))
     if name == "get_pulse_period":
         return services.get_pulse_period(couch, worker, principal, args.get("pulse_id", ""), args.get("as_of"))
     if name == "get_daily_budget":

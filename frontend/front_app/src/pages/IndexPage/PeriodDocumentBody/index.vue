@@ -125,7 +125,10 @@
                     </q-chip>
                 </template>
                 <div class="params-form">
-                    <MoneyInput v-model="periodBudget" label="Бюджет периода" />
+                    <q-btn v-if="linkedBudget !== undefined" flat no-caps color="primary" @click="emit('edit')">
+                        Из Распределений · <span class="money-blur">{{ formatMoney(linkedBudget) }}</span>
+                    </q-btn>
+                    <MoneyInput v-else v-model="periodBudget" label="Бюджет периода" />
                     <MoneyInput v-model="weekendPlan" label="План на выходные" />
                     <div class="params-summary">
                         <div>Будни: <span class="money-blur">{{ formatMoney(params.initialPlan) }}</span> / день</div>
@@ -219,9 +222,10 @@ const initCurrentPagination = ref({ rowsPerPage: 0 })
 interface Props {
     document: PeriodDocumentDBData
     days: PulseDays
+    linkedBudget: number | undefined
 }
 
-const { document, days } = defineProps<Props>()
+const { document, days, linkedBudget } = defineProps<Props>()
 
 const emit = defineEmits<{ edit: [], refresh: [] }>()
 const $q = useQuasar()
@@ -280,7 +284,7 @@ const currentDate = ref<AppDate>(AppDate.today())  // Текущая дата
 const documentMainDBValues = useDocumentMainValuesRef(document)  // Основные значения документа
 /** Редактируемые значения периода для формы параметров */
 const periodBudget = computed({
-    get: () => Number(documentMainDBValues.value.total_budget) || 0,
+    get: () => linkedBudget ?? (Number(documentMainDBValues.value.total_budget) || 0),
     set: (value: number) => { documentMainDBValues.value.total_budget = value },
 })
 
@@ -348,7 +352,7 @@ const recalcDocumentCalcValues = () => {
             friendly: row.date.friendly,
             isWeekend: row.date.isWeekend(),
         })),
-        budget: documentMainDBValues.value.total_budget,
+        budget: periodBudget.value,
         weekendPlan: documentMainDBValues.value.weekend_plan,
         facts,
         todayIso: currentDate.value.iso,

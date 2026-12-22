@@ -1,11 +1,10 @@
-import { overlappingPeriod, pulseFactId, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
+import { planPulseChange, resolvePulse, type AllocationPeriod, overlappingPeriod, pulseFactId, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
 import { isIsoDate } from 'src/domain/budget/periods'
 import { accountColors, type ExpenseAccount } from 'src/domain/accounts'
 import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
 import type { SpendingSettingsData, SpendingTransactionData } from 'src/domain/spending/types'
 import { sortBudgetPeriods } from 'src/domain/budget/periods'
-import { createBudgetId } from 'src/domain/budget/defaults'
 import { createSpendingTransactionDocId } from 'src/domain/spending/defaults'
 import { BaseTypeDatabaseService } from './base'
 import { DBWithRemoteSync } from './mixins'
@@ -34,7 +33,11 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         if (!data.accountId || !isIsoDate(start) || !isIsoDate(end) || start > end ||
             !['manual', 'spending'].includes(data.source)) throw new Error('Некорректный период')
         if (original?.accountId && original.accountId !== data.accountId) throw new Error('Счёт изменился')
-        const periods = await this.fetchPeriodDocuments()
+        const budgets = await this.fetchBudgetPeriods()
+        const periods = (await this.fetchPeriodDocuments()).map(p => resolvePulse(p, budgets).period)
+        const check = resolvePulse(data, budgets)
+        if (check.error || check.period.from_date !== data.from_date || check.period.to_date !== data.to_date)
+            throw new Error('Проверьте связь с Распределениями')
         if (overlappingPeriod(periods, { ...data, ...(original ? { _id: original._id } : {}) }))
             throw new Error('Периоды одного счёта пересекаются')
         if (!original) return this._createAuditTypeDocument(UserDBDataType.document, data)
@@ -59,9 +62,10 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
     }
 
     async savePulseFact(period: PeriodDocumentDBData, date: string, amount: number | null, rev?: string) {
-        const periods = await this.fetchPeriodDocuments()
+        const budgets = await this.fetchBudgetPeriods()
+        const periods = (await this.fetchPeriodDocuments()).map(p => resolvePulse(p, budgets).period)
         const current = periods.find(p => p._id === period._id)
-        if (!current || current._rev !== period._rev || current.source !== 'manual' ||
+        if (!current || resolvePulse(current, budgets).error || current._rev !== period._rev || current.source !== 'manual' ||
             !isIsoDate(date) || date < pulseIso(current.from_date) || date > pulseIso(current.to_date) ||
             overlappingPeriod(periods, current) || (amount !== null && !Number.isFinite(amount)))
             throw new Error('Проверьте источник и границы периода')
@@ -96,20 +100,38 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
     async fetchBudgetPeriods() {
         // Сортировка в памяти: pouchdb-find требует готового индекса,
         // а порядок периодов — предметное правило приложения, а не запроса.
-        const docs = await this._findByType<BudgetPeriodDBData>(UserDBDataType.budget_period)
+        const docs = await this._findByType<BudgetPeriodDBData>(UserDBDataType.budget_period, { limit: Number.MAX_SAFE_INTEGER })
         return sortBudgetPeriods(docs)
     }
 
-    /** Создаёт новый финансовый период бюджетирования */
-    async createBudgetPeriod(data: BudgetPeriodData) {
-        const now = new Date().toISOString()
-        return this.db.put({
-            _id: `budget_period:${createBudgetId()}`,
-            type: UserDBDataType.budget_period,
-            ...data,
-            created_at: now,
-            updated_at: now,
+    async pulseImpact(change: AllocationPeriod | null, id: string) {
+        const [before, docs] = await Promise.all([this.fetchBudgetPeriods(), this.fetchPeriodDocuments()])
+        const affected = docs.find(p => p.datesId === id || p.allocation?.periodId === id)
+        if (!change && affected) throw new Error('Сначала отвяжите период в Пульсе «' + affected.name + '».')
+        const after: AllocationPeriod[] = before.filter(b => b._id !== id)
+        if (change) after.push(change)
+        const created = change && !before.some(b => b._id === id) ? change : undefined
+        const plan = planPulseChange(docs, after, created)
+        if (plan.error) throw new Error(plan.error)
+        const moved = docs.flatMap(d => {
+            const old = resolvePulse(d, before).period
+            const updated = resolvePulse(d, after).period
+            return old.from_date === updated.from_date && old.to_date === updated.to_date ? [] : [{ old, updated }]
         })
+        return { moved, next: plan.next }
+    }
+
+    async createBudgetPeriod(data: BudgetPeriodData, id: string) {
+        const now = new Date().toISOString()
+        const doc = { ...data, _id: id, type: UserDBDataType.budget_period, created_at: now, updated_at: now }
+        const { next } = await this.pulseImpact(doc, id)
+        const result = await this.db.put(doc)
+        try {
+            for (const pulse of next) await this._createAuditTypeDocument(UserDBDataType.document, pulse)
+        } catch {
+            throw new Error('Распределения сохранены. Проверьте в Пульсе, какие периоды не удалось создать.')
+        }
+        return result
     }
 
     /** Сохраняет существующий период бюджетирования */
@@ -122,6 +144,7 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
 
     /** Удаляет период бюджетирования */
     async removeBudgetPeriod(documentId: string) {
+        await this.pulseImpact(null, documentId)
         return this.removeDocumentById(documentId)
     }
 

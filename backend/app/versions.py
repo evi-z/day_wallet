@@ -447,10 +447,22 @@ def _rollback_plan(version: dict, current: dict | None) -> dict:
     }
 
 
+def _checked_rollback_plan(couch: CouchDBClient, principal: Principal, version: dict, current: dict | None) -> dict:
+    plan = _rollback_plan(version, current)
+    if plan["action"] == "delete" and current and current.get("type") == "budget_period":
+        for doc in couch.get_all_docs(principal.db_name):
+            if doc.get("type") == "document" and current["_id"] in (
+                doc.get("datesId"), (doc.get("allocation") or {}).get("periodId"),
+            ):
+                plan["can_apply"] = False
+                plan["conflicts"].append({"reason": "linked_pulse", "pulse_id": doc["_id"]})
+    return plan
+
+
 def preview_rollback(conn, couch: CouchDBClient, principal: Principal, version_id: str) -> dict:
     version = _load_version(conn, principal, version_id)
     current = couch.get_doc(principal.db_name, version["doc_id"])
-    plan = _rollback_plan(version, current)
+    plan = _checked_rollback_plan(couch, principal, version, current)
     return {
         "version_id": version_id,
         "document_id": version["doc_id"],
@@ -477,7 +489,7 @@ def apply_rollback(
 ) -> dict:
     version = _load_version(conn, principal, version_id)
     current = couch.get_doc(principal.db_name, version["doc_id"])
-    plan = _rollback_plan(version, current)
+    plan = _checked_rollback_plan(couch, principal, version, current)
     if dry_run:
         return {
             "version_id": version_id,

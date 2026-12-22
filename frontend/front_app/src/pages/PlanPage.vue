@@ -91,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { confirmPulseImpact } from 'src/services/pulseImpact'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import InnerLoading from 'src/components/InnerLoading/index.vue';
@@ -481,21 +482,28 @@ const handleCreate = async (payload: { label: string, date: string, plannedEndDa
             incomeName: payload.incomeName,
             incomeAmount: payload.incomeAmount,
         })
-        await app.userDb!.createBudgetPeriod(data)
+        const id = "budget_period:" + createBudgetId()
+        if (!await confirmPulseImpact({ ...data, _id: id }, id)) return
+        await app.userDb!.createBudgetPeriod(data, id)
         await loadPeriods()
         tab.value = 'allocations'
         createOpen.value = false
     } catch (error) {
         console.error('Не удалось создать период бюджета:', error)
-        $q.notify({ type: 'negative', message: 'Не удалось создать период' })
+        $q.notify({ type: 'negative', message: error instanceof Error ? error.message : 'Не удалось создать период' })
     } finally {
         creating.value = false
     }
 }
 
 const handleDelete = async (docId: string) => {
-    await app.userDb!.removeBudgetPeriod(docId)
-    await loadPeriods()
+    if (!await confirmPulseImpact(null, docId)) return
+    try {
+        await app.userDb!.removeBudgetPeriod(docId)
+        await loadPeriods()
+    } catch (error) {
+        $q.notify({ type: 'negative', message: error instanceof Error ? error.message : 'Не удалось удалить период' })
+    }
 }
 
 const askSameNameChoice = (names: string[]) => new Promise<'link' | 'create' | 'cancel'>(resolve => {

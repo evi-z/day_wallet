@@ -178,6 +178,7 @@
 </template>
 
 <script setup lang="ts">
+import { confirmPulseImpact } from 'src/services/pulseImpact'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import MoneyInput from 'src/components/MoneyInput/index.vue';
@@ -377,6 +378,7 @@ const endDate = computed(() => periodBounds(period.value, props.periods.filter(p
 const saveDates = async ({ date, plannedEndDate, label }: { date: string, plannedEndDate: string, label: string }) => {
     savingDates.value = true
     try {
+        if (!await confirmPulseImpact({ ...period.value, _id: props.docId, date, plannedEndDate, label }, props.docId)) return
         Object.assign(period.value, { date, plannedEndDate, label })
         await nextTick()
         await periodRef.flush()

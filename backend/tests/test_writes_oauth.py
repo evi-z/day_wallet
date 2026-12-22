@@ -430,3 +430,32 @@ def test_pulse_fact_survives_boundary_change_and_new_period(client, seeded):
     view = client.get("/api/v1/pulse/replacement", headers=session).json()
     assert [day["fact"] for day in view["days"][:3]] == [0, 2098, None]
     assert view["days"][0]["factRev"] == response.json()["new_rev"]
+
+
+def test_pulse_linked_dates_budget_and_successor(client, seeded):
+    headers = auth(seeded["auth_token"])
+    db = client.app.state.fake_couch.dbs[seeded["db_name"]]
+    nov = "budget_period:demo-2026-11"
+    period = db["pulse-doc-1"]
+    period.update(datesId=nov, allocation={"periodId": nov, "ids": ["cat-health", "cat-pillow"]}, autoNext=True)
+    created = client.post("/api/v1/budget/periods", headers=headers, json={
+        "label": "Декабрь", "date": "2026-12-10", "fromPeriodId": nov,
+    })
+    assert created.status_code == 200, created.text
+    data = created.json()
+    new_id, = data["pulse_ids"]
+    view = client.get("/api/v1/pulse/pulse-doc-1", headers=headers).json()
+    assert view["document"]["fromDate"] == "15.11.2026"
+    assert view["document"]["toDate"] == "09.12.2026"
+    assert view["budget"] == 35000
+    assert db["pulse-main-1"]["total_budget"] == 42000
+    new = client.get("/api/v1/pulse/" + new_id, headers=headers).json()
+    assert new["budget"] == 0
+    assert new["document"]["fromDate"] == "10.12.2026"
+    assert db[new_id]["allocation"]["periodId"] == data["document_id"]
+    rollback = client.post("/api/v1/versions/" + data["version_id"] + "/rollback",
+                           headers=headers, json={"dry_run": True})
+    assert rollback.json()["can_apply"] is False, rollback.text
+    assert rollback.json()["conflicts"][0]["reason"] == "linked_pulse"
+    period.update(datesId=None, allocation=None)
+    assert client.get("/api/v1/pulse/pulse-doc-1", headers=headers).status_code == 422  # overlap

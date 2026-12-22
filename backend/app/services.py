@@ -67,21 +67,28 @@ def _budget_revisions(bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _pulse_docs(docs: list[dict]) -> list[dict[str, Any]]:
+def _pulse_docs(docs: list[dict], worker: CoreWorker) -> list[dict[str, Any]]:
     documents = _find_docs(docs, "document")
     mains = {doc.get("document_id"): doc for doc in _find_docs(docs, "document_main_values")}
     facts = _find_docs(docs, "pulse_fact")
     transactions = _find_docs(docs, "spending_transaction")
     result = []
-    for doc in documents:
-        account = doc.get("accountId")
-        if not account or doc.get("source") not in ("manual", "spending"):
-            continue
+    rows = worker.call("pulse.resolve", {
+        "documents": [d for d in documents if d.get("accountId") and d.get("source") in ("manual", "spending")],
+        "budgets": _find_docs(docs, "budget_period"),
+    })
+    for row in rows:
+        doc = row["period"]
+        account = doc["accountId"]
+        main = mains.get(doc["_id"])
+        if "amount" in row:
+            main = {**(main or {}), "total_budget": row["amount"]}
         start = _friendly_to_iso(doc["from_date"])
         end = _friendly_to_iso(doc["to_date"])
         result.append({
             "document": doc,
-            "mainValues": mains.get(doc["_id"]),
+            "mainValues": main,
+            "link_error": row["error"],
             "facts": [f for f in facts if f.get("accountId") == account and start <= f["date"] <= end],
             "transactions": transactions if doc["source"] == "spending" else [],
         })
@@ -89,6 +96,8 @@ def _pulse_docs(docs: list[dict]) -> list[dict[str, Any]]:
 
 
 def _pulse_input(pulse: dict[str, Any], today: str | None = None) -> dict[str, Any]:
+    if pulse.get("link_error"):
+        raise ValidationError(pulse["link_error"])
     return {**pulse, **({"todayIso": today} if today else {})}
 
 
@@ -411,9 +420,9 @@ def get_budget_summary(couch: CouchDBClient, worker: CoreWorker, principal: Prin
     }
 
 
-def _pulse_list(couch: CouchDBClient, principal: Principal) -> list[dict[str, Any]]:
+def _pulse_list(couch: CouchDBClient, worker: CoreWorker, principal: Principal) -> list[dict[str, Any]]:
     docs = couch.get_all_docs(principal.db_name)
-    return _pulse_docs(docs)
+    return _pulse_docs(docs, worker)
 
 
 def _find_pulse(pulses: list[dict[str, Any]], pulse_id: str) -> dict[str, Any]:
@@ -423,11 +432,11 @@ def _find_pulse(pulses: list[dict[str, Any]], pulse_id: str) -> dict[str, Any]:
     return pulse
 
 
-def get_pulse_periods(couch: CouchDBClient, principal: Principal, as_of: str | None = None) -> dict:
+def get_pulse_periods(couch: CouchDBClient, worker: CoreWorker, principal: Principal, as_of: str | None = None) -> dict:
     principal.require("pulse:read")
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
     docs = couch.get_all_docs(principal.db_name)
-    pulses = _pulse_docs(docs)
+    pulses = _pulse_docs(docs, worker)
     directory = next((d for d in docs if d.get("_id") == "expense_accounts"), {})
     names = {a["id"]: a["name"] for a in directory.get("accounts", [])}
     items = []
@@ -443,6 +452,10 @@ def get_pulse_periods(couch: CouchDBClient, principal: Principal, as_of: str | N
             "account_id": doc["accountId"],
             "account_name": names.get(doc["accountId"]),
             "expense_source": doc["source"],
+            "dates_period_id": doc.get("datesId"),
+            "allocation": doc.get("allocation"),
+            "auto_next": bool(doc.get("autoNext")),
+            "link_error": pulse["link_error"] or None,
             "has_manual_facts": any(f.get("amount") is not None for f in pulse["facts"]),
             "main_values_rev": _rev(pulse.get("mainValues")),
         })
@@ -460,7 +473,7 @@ def get_pulse_periods(couch: CouchDBClient, principal: Principal, as_of: str | N
 def get_pulse_period(couch: CouchDBClient, worker: CoreWorker, principal: Principal, pulse_id: str, as_of: str | None = None) -> dict:
     principal.require("pulse:read")
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
-    pulse = _find_pulse(_pulse_list(couch, principal), pulse_id)
+    pulse = _find_pulse(_pulse_list(couch, worker, principal), pulse_id)
     result = worker.call("pulse.view", _pulse_input(pulse, today))
     return {
         "read_at": now_iso(),
@@ -472,7 +485,7 @@ def get_pulse_period(couch: CouchDBClient, worker: CoreWorker, principal: Princi
 def get_daily_budget(couch: CouchDBClient, worker: CoreWorker, principal: Principal, as_of: str | None = None, account_id: str | None = None) -> dict:
     principal.require("pulse:read")
     today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
-    pulses = _pulse_list(couch, principal)
+    pulses = _pulse_list(couch, worker, principal)
     selected = None
     for pulse in pulses:
         doc = pulse["document"]
@@ -594,7 +607,7 @@ def simulate_expense_service(couch: CouchDBClient, worker: CoreWorker, principal
     principal.require("pulse:read")
     amount = _finite_number(amount, "amount")
     today = _validate_iso_date(date_iso).isoformat() if date_iso else today_iso()
-    pulse = _find_pulse(_pulse_list(couch, principal), pulse_id)
+    pulse = _find_pulse(_pulse_list(couch, worker, principal), pulse_id)
     result = worker.call("simulate.expense", {**_pulse_input(pulse, today), "amount": amount, "isoDate": today})
     return {
         "simulated": True,
@@ -982,6 +995,13 @@ def create_budget_period(
         "created_at": now,
         "updated_at": now,
     }
+    plan = worker.call("pulse.plan", {
+        "documents": _find_docs(docs, "document"), "budgets": bundle["periods"], "created": doc,
+    })
+    if plan["error"]:
+        raise ValidationError(plan["error"])
+    if plan["next"]:
+        principal.require("pulse:write")
     view = worker.call("budget.period", {
         "period": doc,
         "periods": bundle["periods"],
@@ -998,11 +1018,21 @@ def create_budget_period(
         after_doc=doc,
         create=True,
     )
+    pulse_ids = []
+    for pulse in plan["next"]:
+        pulse_id = str(uuid.uuid4())
+        write_doc_with_version(
+            conn, couch, principal, doc_id=pulse_id, operation="pulse.period.create", target=pulse_id,
+            before_doc=None, after_doc={**pulse, "_id": pulse_id, "type": "document",
+                                       "created_at": now, "updated_at": now}, create=True,
+        )
+        pulse_ids.append(pulse_id)
     _audit(conn, principal, "budget.period.create", period_id, {
         "label": label, "date": parsed_date.isoformat(), "from_period_id": from_period_id, "new_rev": result["rev"],
     })
     view["period"]["rev"] = result["rev"]
     return {
+        "pulse_ids": pulse_ids,
         "created": True,
         "document_id": period_id,
         "new_rev": result["rev"],
@@ -1103,7 +1133,7 @@ def set_daily_expense(
     principal.require("pulse:write")
     amount = _finite_number(amount, "amount")
     iso_date = _validate_iso_date(date_value).isoformat() if "T" not in date_value and "-" in date_value else _friendly_to_iso(date_value)
-    pulses = _pulse_list(couch, principal)
+    pulses = _pulse_list(couch, worker, principal)
     pulse = _find_pulse(pulses, pulse_id)
     if pulse["document"]["source"] != "manual":
         raise ValidationError("Период получает расходы из Трат. Ручная запись недоступна.")

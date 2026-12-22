@@ -4,6 +4,9 @@ import type { SpendingTransactionData } from './spending/types.ts'
 export type PulseSource = 'manual' | 'spending'
 export type PulseFact = { accountId: string, date: string, amount: number | null, _rev?: string }
 export type PulsePeriod = {
+    datesId?: string | null
+    allocation?: { periodId: string, ids: string[] } | null
+    autoNext?: boolean
     _id?: string, accountId: string, source: PulseSource, name: string, from_date: string, to_date: string
 }
 export const pulseFactId = (accountId: string, date: string) => `pulse_fact:${accountId}:${date}`

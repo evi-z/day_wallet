@@ -43,15 +43,18 @@
                 <q-btn v-else-if="!account.archived" unelevated no-caps color="primary" label="Создать период" @click="editor?.show()" />
                 <q-btn v-else flat no-caps :to="{ name: PAGES.Accounts }" label="Открыть архив счетов" />
             </div>
+            <div v-else-if="linked?.error" class="text-negative q-pa-md">
+                {{ linked.error }} <q-btn flat no-caps label="Изменить связь" @click="editor?.show(current)" />
+            </div>
             <div v-else-if="overlappingPeriod(tabs, current)" class="text-negative q-pa-md">
                 Периоды счёта пересекаются. Измените границы перед расчётом.
             </div>
             <div v-else class="pulse-panels">
-                <PeriodDocumentBody :key="current._id + current._rev" :document="current" :days="days"
+                <PeriodDocumentBody :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
                     @edit="editor?.show(current)" @refresh="reload()" />
             </div>
             <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
-                :periods="tabs" @saved="saved" />
+                :periods="tabs" :budgets="budgets" @saved="saved" />
         </template>
         <ExpenseAccountDialog ref="accountEditor" :directory="directory" />
     </q-page>
@@ -62,9 +65,9 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useQuasar } from 'quasar'
 import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
-import { overlappingPeriod, pulseDays, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
+import { resolvePulse, overlappingPeriod, pulseDays, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
 import { todayIso } from 'src/domain/budget/periods'
-import type { PeriodDocumentDBData, SpendingTransactionDBData } from 'src/models/database'
+import type { BudgetPeriodDBData, PeriodDocumentDBData, SpendingTransactionDBData } from 'src/models/database'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
 import app from 'src/services/app'
 import { PAGES } from 'src/router/models'
@@ -79,7 +82,10 @@ const editor = ref<InstanceType<typeof PulsePeriodDialog>>()
 const accountEditor = ref<InstanceType<typeof ExpenseAccountDialog>>()
 const loading = ref(true)
 const failed = ref(false)
-const periods = shallowRef<PeriodDocumentDBData[]>([])
+const raw = shallowRef<PeriodDocumentDBData[]>([])
+const budgets = shallowRef<BudgetPeriodDBData[]>([])
+const periods = computed(() => raw.value.map(p => resolvePulse(p, budgets.value).period))
+const linked = computed(() => current.value && resolvePulse(current.value, budgets.value))
 const facts = shallowRef<PulseFact[]>([])
 const transactions = shallowRef<SpendingTransactionDBData[]>([])
 const key = 'dw-pulse-' + (app.user?.db_name ?? 'local')
@@ -107,11 +113,12 @@ let generation = 0
 const reload = async () => {
     const request = ++generation
     try {
-        const [docs, manual, journal] = await Promise.all([
-            db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(),
+        const [docs, manual, journal, plans] = await Promise.all([
+            db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchBudgetPeriods(),
         ])
         if (request !== generation) return
-        periods.value = docs
+        raw.value = docs
+        budgets.value = plans
         facts.value = manual
         transactions.value = journal
         if (!current.value || !account.value)
@@ -146,7 +153,7 @@ const start = async () => {
     try {
         feed = db.db.changes<{ type?: string }>({ live: true, since: 'now', include_docs: true })
             .on('change', change => {
-                if (!change.deleted && !['pulse_fact','spending_transaction','document'].includes(change.doc?.type ?? '')) return
+                if (!change.deleted && !['pulse_fact','spending_transaction','document','budget_period'].includes(change.doc?.type ?? '')) return
                 clearTimeout(timer)
                 timer = setTimeout(reload, 60)
             }).on('error', () => { failed.value = true })
