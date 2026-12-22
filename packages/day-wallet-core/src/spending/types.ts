@@ -7,14 +7,7 @@
  * подключаются отдельными этапами и не меняют эту модель.
  */
 
-/** Карман — условный бюджет («Жизнь», «Операционка»), а не банковский счёт. */
-export type SpendingPocket = {
-    id: string
-    name: string
-    /** Архив скрывает карман из выбора, но сохраняет историю операций */
-    archived?: boolean
-    createdAt: string
-}
+export type { ExpenseAccount } from '../accounts.ts'
 
 export type SpendingViewMode = 'table' | 'daily'
 
@@ -22,9 +15,8 @@ export type SpendingArticle = { id: string; name: string; archived?: boolean }
 
 export type SpendingSettingsData = {
     articles?: SpendingArticle[]
-    pockets: SpendingPocket[]
-    /** Выбранные карманы; порядок задаёт колонки сводки */
-    selectedPocketIds: string[]
+    /** Нет фильтра — все активные. Пустой список — только без счёта. */
+    selectedAccountIds?: string[]
     /** Последний открытый режим: журнал или сводка по дням */
     viewMode?: SpendingViewMode
 }
@@ -51,8 +43,8 @@ export type SpendingPart = {
     amount: number
     /** Дата зачёта в формате YYYY-MM-DD */
     accrualDate: string
-    /** Карман (бюджет); отсутствие означает «Без счёта» */
-    pocketId?: string
+    /** Счёт (бюджет); отсутствие означает «Без счёта» */
+    accountId?: string
     /** Описательная статья, не влияет на математику */
     articleId?: string
 }

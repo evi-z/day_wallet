@@ -52,7 +52,7 @@ def main() -> None:
         payload = json.loads((ROOT / "demo" / "synthetic_data.json").read_text(encoding="utf-8"))
         docs = payload["docs"]
         if args.spending_only:
-            docs = [doc for doc in docs if str(doc.get("type", "")).startswith("spending_")]
+            docs = [doc for doc in docs if doc.get("type") == "expense_accounts" or str(doc.get("type", "")).startswith("spending_")]
         for doc in docs:
             existing = couch.get_doc(db_name, doc["_id"])
             if existing:

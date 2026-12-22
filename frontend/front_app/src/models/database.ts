@@ -1,3 +1,4 @@
+import type { ExpenseAccount } from 'src/domain/accounts'
 import { PeriodDocInitDataFieldsMap } from "./period_doc"
 import type { BudgetPeriodData, BudgetSettingsData, BudgetTemplateData } from "src/domain/budget/types"
 import type { SpendingSettingsData, SpendingTransactionData } from "src/domain/spending/types"
@@ -22,7 +23,8 @@ export const UserDBDataType = {  /** Типы данных для БД поль�
     budget_period: 'budget_period',  // Финансовый период бюджетирования
     budget_settings: 'budget_settings',  // Настройки бюджетирования (сберегательные счета)
     budget_template: 'budget_template',  // Шаблон статей для новых периодов
-    spending_settings: 'spending_settings',  // Настройки раздела «Траты» (карманы, выбор пользователя)
+    expense_accounts: 'expense_accounts',
+    spending_settings: 'spending_settings',  // Настройки раздела «Траты»
     spending_transaction: 'spending_transaction',  // Банковское движение и решение в «Тратах»
 } as const
 
@@ -74,3 +76,5 @@ export type SpendingSettingsDBData = UserDBAuditData<SpendingSettingsData>
 
 /** Операция раздела «Траты»: банковское движение и решение */
 export type SpendingTransactionDBData = UserDBAuditData<SpendingTransactionData>
+
+export type ExpenseAccountsDBData = UserDBAuditData<{ accounts: ExpenseAccount[] }>

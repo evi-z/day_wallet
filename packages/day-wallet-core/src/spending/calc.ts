@@ -1,7 +1,7 @@
 import type {
     SpendingPart,
     SpendingPartAction,
-    SpendingPocket,
+    ExpenseAccount,
     SpendingTransactionData,
 } from './types.ts'
 
@@ -123,8 +123,8 @@ export type SpendingSummaryBucket = {
 
 export type SpendingSummaryDay = {
     date: string
-    pockets: Record<string, SpendingSummaryBucket>
-    withoutPocket: SpendingSummaryBucket
+    accounts: Record<string, SpendingSummaryBucket>
+    withoutAccount: SpendingSummaryBucket
     income: number
     incomeParts: SpendingSummaryPart[]
     unreviewedDebits: number
@@ -143,14 +143,15 @@ export type SpendingSummaryTotals = {
 }
 
 export type SpendingSummary = {
-    pocketIds: string[]
-    pockets: Array<{
+    accountIds: string[]
+    accounts: Array<{
         id: string
         name: string
+        color: string
         archived?: boolean
         bucket: SpendingSummaryBucket
     }>
-    withoutPocket: SpendingSummaryBucket
+    withoutAccount: SpendingSummaryBucket
     income: number
     incomeParts: SpendingSummaryPart[]
     unreviewedDebits: number
@@ -187,16 +188,16 @@ export type SpendingSummaryOptions = {
     from?: string
     to?: string
     /**
-     * Карманы, которые попадут в сводку, в нужном порядке.
-     * Без списка берутся все активные карманы.
+     * Счета, которые попадут в сводку, в нужном порядке.
+     * Без списка берутся все активные счета.
      */
-    pocketIds?: string[]
+    accountIds?: string[]
 }
 
-const createSummaryDay = (date: string, pocketIds: string[]): SpendingSummaryDay => ({
+const createSummaryDay = (date: string, accountIds: string[]): SpendingSummaryDay => ({
     date,
-    pockets: Object.fromEntries(pocketIds.map(id => [id, emptySpendingBucket()])),
-    withoutPocket: emptySpendingBucket(),
+    accounts: Object.fromEntries(accountIds.map(id => [id, emptySpendingBucket()])),
+    withoutAccount: emptySpendingBucket(),
     income: 0,
     incomeParts: [],
     unreviewedDebits: 0,
@@ -213,13 +214,13 @@ const createSummaryDay = (date: string, pocketIds: string[]): SpendingSummaryDay
  */
 export const calcSpendingSummary = (
     transactions: SpendingTransactionData[],
-    pockets: SpendingPocket[],
+    accounts: ExpenseAccount[],
     options: SpendingSummaryOptions = {},
 ): SpendingSummary => {
-    const pocketById = new Map(pockets.map(pocket => [pocket.id, pocket]))
-    const selectedIds = options.pocketIds
-        ? [...new Set(options.pocketIds)].filter(id => pocketById.has(id))
-        : pockets.filter(pocket => pocket.archived !== true).map(pocket => pocket.id)
+    const accountById = new Map(accounts.map(account => [account.id, account]))
+    const selectedIds = options.accountIds
+        ? [...new Set(options.accountIds)].filter(id => accountById.has(id))
+        : accounts.filter(account => account.archived !== true).map(account => account.id)
     const selectedSet = new Set(selectedIds)
 
     const daysMap = new Map<string, SpendingSummaryDay>()
@@ -264,10 +265,10 @@ export const calcSpendingSummary = (
                 incomePartsAll.push(summaryPart)
                 continue
             }
-            const pocketKey = part.pocketId ?? ''
-            if (pocketKey && !selectedSet.has(pocketKey)) continue
+            const accountKey = part.accountId ?? ''
+            if (accountKey && !selectedSet.has(accountKey)) continue
             const day = getDay(part.accrualDate)
-            const bucket = pocketKey ? day.pockets[pocketKey]! : day.withoutPocket
+            const bucket = accountKey ? day.accounts[accountKey]! : day.withoutAccount
             applyPartToBucket(bucket, part)
             bucket.parts.push(summaryPart)
         }
@@ -293,9 +294,9 @@ export const calcSpendingSummary = (
     }
 
     const days = [...daysMap.values()].sort((left, right) => right.date.localeCompare(left.date))
-    const pocketBuckets = new Map<string, SpendingSummaryBucket>()
-    for (const id of selectedIds) pocketBuckets.set(id, emptySpendingBucket())
-    const withoutPocket = emptySpendingBucket()
+    const accountBuckets = new Map<string, SpendingSummaryBucket>()
+    for (const id of selectedIds) accountBuckets.set(id, emptySpendingBucket())
+    const withoutAccount = emptySpendingBucket()
     const incomeParts: SpendingSummaryPart[] = []
 
     let expenses = 0
@@ -306,8 +307,8 @@ export const calcSpendingSummary = (
 
     for (const day of days) {
         for (const id of selectedIds) {
-            const target = pocketBuckets.get(id)!
-            const source = day.pockets[id] ?? emptySpendingBucket()
+            const target = accountBuckets.get(id)!
+            const source = day.accounts[id] ?? emptySpendingBucket()
             target.expenses = roundSpendingMoney(target.expenses + source.expenses)
             target.compensations = roundSpendingMoney(target.compensations + source.compensations)
             target.net = roundSpendingMoney(target.expenses - target.compensations)
@@ -315,33 +316,34 @@ export const calcSpendingSummary = (
             expenses = roundSpendingMoney(expenses + source.expenses)
             compensations = roundSpendingMoney(compensations + source.compensations)
         }
-        withoutPocket.expenses = roundSpendingMoney(withoutPocket.expenses + day.withoutPocket.expenses)
-        withoutPocket.compensations = roundSpendingMoney(withoutPocket.compensations + day.withoutPocket.compensations)
-        withoutPocket.net = roundSpendingMoney(withoutPocket.expenses - withoutPocket.compensations)
-        withoutPocket.parts.push(...day.withoutPocket.parts)
-        expenses = roundSpendingMoney(expenses + day.withoutPocket.expenses)
-        compensations = roundSpendingMoney(compensations + day.withoutPocket.compensations)
+        withoutAccount.expenses = roundSpendingMoney(withoutAccount.expenses + day.withoutAccount.expenses)
+        withoutAccount.compensations = roundSpendingMoney(withoutAccount.compensations + day.withoutAccount.compensations)
+        withoutAccount.net = roundSpendingMoney(withoutAccount.expenses - withoutAccount.compensations)
+        withoutAccount.parts.push(...day.withoutAccount.parts)
+        expenses = roundSpendingMoney(expenses + day.withoutAccount.expenses)
+        compensations = roundSpendingMoney(compensations + day.withoutAccount.compensations)
         income = roundSpendingMoney(income + day.income)
         incomeParts.push(...day.incomeParts)
         unreviewedDebits = roundSpendingMoney(unreviewedDebits + day.unreviewedDebits)
         unreviewedCredits = roundSpendingMoney(unreviewedCredits + day.unreviewedCredits)
     }
 
-    const pocketEntries = selectedIds
+    const accountEntries = selectedIds
         .map(id => {
-            const pocket = pocketById.get(id)!
+            const account = accountById.get(id)!
             return {
                 id,
-                name: pocket.name,
-                ...(pocket.archived ? { archived: true } : {}),
-                bucket: pocketBuckets.get(id)!,
+                name: account.name,
+                color: account.color,
+                ...(account.archived ? { archived: true } : {}),
+                bucket: accountBuckets.get(id)!,
             }
         })
 
     return {
-        pocketIds: selectedIds,
-        pockets: pocketEntries,
-        withoutPocket,
+        accountIds: selectedIds,
+        accounts: accountEntries,
+        withoutAccount,
         income,
         incomeParts,
         unreviewedDebits,

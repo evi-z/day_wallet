@@ -318,9 +318,10 @@ export const calcSavingsOverview = (
     return accounts.map(account => {
         const { balance, history } = calcSavingsBalance(throughToday, account)
         const allocated = roundMoney(history.reduce((sum, item) => sum + item.allocated, 0))
+        const delta = roundMoney(history.reduce((sum, item) => sum + item.delta, 0))
         const actual = actuals.get(account.id)
         const difference = actual === undefined ? undefined : roundMoney(actual - balance)
-        return { account, allocated, balance, actual, difference }
+        return { account, allocated, delta, balance, actual, difference }
     })
 }
 

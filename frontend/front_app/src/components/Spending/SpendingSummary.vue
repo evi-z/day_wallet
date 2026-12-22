@@ -1,32 +1,32 @@
 <template>
     <div class="summary">
         <div class="summary-stats">
-            <button v-for="pocket in summary.pockets" :key="pocket.id" type="button" class="stat-card"
-                :class="{ 'stat-card--inactive': !hasBucket(pocket.bucket) }"
-                :disabled="!hasBucket(pocket.bucket)"
-                :aria-label="`${pocket.name}: итог ${formatMoney(pocket.bucket.net)}`"
-                @click="openBucket(pocket.name, pocket.bucket)">
+            <button v-for="account in summary.accounts" :key="account.id" type="button" class="stat-card"
+                :class="{ 'stat-card--inactive': !hasBucket(account.bucket) }"
+                :disabled="!hasBucket(account.bucket)"
+                :aria-label="`${account.name}: итог ${formatMoney(account.bucket.net)}`"
+                @click="openBucket(account.name, account.bucket)">
                 <div class="stat-card__name">
-                    {{ pocket.name }}
-                    <q-badge v-if="pocket.archived" flat color="grey-6">архив</q-badge>
+                    <q-icon name="circle" size="9px" :style="{ color: account.color }" /> {{ account.name }}
+                    <q-badge v-if="account.archived" flat color="grey-6">архив</q-badge>
                 </div>
-                <div class="stat-card__main money-blur">{{ formatMoney(pocket.bucket.net) }}</div>
+                <div class="stat-card__main money-blur">{{ formatMoney(account.bucket.net) }}</div>
                 <div class="stat-card__sub">
-                    Расходы <span class="money-blur">{{ formatMoney(pocket.bucket.expenses) }}</span>
-                    · Компенсации <span class="money-blur">{{ formatMoney(pocket.bucket.compensations) }}</span>
+                    Расходы <span class="money-blur">{{ formatMoney(account.bucket.expenses) }}</span>
+                    · Компенсации <span class="money-blur">{{ formatMoney(account.bucket.compensations) }}</span>
                 </div>
             </button>
 
             <button type="button" class="stat-card"
-                :class="{ 'stat-card--inactive': !hasBucket(summary.withoutPocket) }"
-                :disabled="!hasBucket(summary.withoutPocket)"
-                :aria-label="`Без счёта: итог ${formatMoney(summary.withoutPocket.net)}`"
-                @click="openBucket('Без счёта', summary.withoutPocket)">
+                :class="{ 'stat-card--inactive': !hasBucket(summary.withoutAccount) }"
+                :disabled="!hasBucket(summary.withoutAccount)"
+                :aria-label="`Без счёта: итог ${formatMoney(summary.withoutAccount.net)}`"
+                @click="openBucket('Без счёта', summary.withoutAccount)">
                 <div class="stat-card__name">Без счёта</div>
-                <div class="stat-card__main money-blur">{{ formatMoney(summary.withoutPocket.net) }}</div>
+                <div class="stat-card__main money-blur">{{ formatMoney(summary.withoutAccount.net) }}</div>
                 <div class="stat-card__sub">
-                    Расходы <span class="money-blur">{{ formatMoney(summary.withoutPocket.expenses) }}</span>
-                    · Компенсации <span class="money-blur">{{ formatMoney(summary.withoutPocket.compensations) }}</span>
+                    Расходы <span class="money-blur">{{ formatMoney(summary.withoutAccount.expenses) }}</span>
+                    · Компенсации <span class="money-blur">{{ formatMoney(summary.withoutAccount.compensations) }}</span>
                 </div>
             </button>
 
@@ -63,7 +63,7 @@
                     <thead>
                         <tr>
                             <th>Дата</th>
-                            <th v-for="pocket in summary.pockets" :key="pocket.id">{{ pocket.name }}</th>
+                            <th v-for="account in summary.accounts" :key="account.id">{{ account.name }}</th>
                             <th>Без счёта</th>
                             <th>
                                 <SpendingColumnLabel label="Поступления"
@@ -71,28 +71,28 @@
                             </th>
                             <th>
                                 <SpendingColumnLabel label="К разбору"
-                                    hint="Неразобранные списания и поступления; в итоги по карманам не входят" />
+                                    hint="Неразобранные списания и поступления; в итоги по счетам не входят" />
                             </th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="day in summary.days" :key="day.date">
                             <td class="day-cell" :title="formatDayTitle(day.date)">{{ formatDayShort(day.date) }}</td>
-                            <td v-for="pocket in summary.pockets" :key="pocket.id" class="amount-cell"
-                                :data-label="pocket.name">
-                                <button v-if="hasBucket(day.pockets[pocket.id] ?? emptyBucket)"
+                            <td v-for="account in summary.accounts" :key="account.id" class="amount-cell"
+                                :data-label="account.name">
+                                <button v-if="hasBucket(day.accounts[account.id] ?? emptyBucket)"
                                     type="button" class="cell-btn money-blur"
-                                    :aria-label="`${pocket.name}, ${formatDayTitle(day.date)}: ${formatMoney((day.pockets[pocket.id] ?? emptyBucket).net)}`"
-                                    @click="openDayBucket(day.date, pocket.name, day.pockets[pocket.id] ?? emptyBucket)">
-                                    {{ formatMoney((day.pockets[pocket.id] ?? emptyBucket).net) }}
+                                    :aria-label="`${account.name}, ${formatDayTitle(day.date)}: ${formatMoney((day.accounts[account.id] ?? emptyBucket).net)}`"
+                                    @click="openDayBucket(day.date, account.name, day.accounts[account.id] ?? emptyBucket)">
+                                    {{ formatMoney((day.accounts[account.id] ?? emptyBucket).net) }}
                                 </button>
                                 <span v-else class="cell-empty">—</span>
                             </td>
                             <td class="amount-cell" data-label="Без счёта">
-                                <button v-if="hasBucket(day.withoutPocket)" type="button" class="cell-btn money-blur"
-                                    :aria-label="`Без счёта, ${formatDayTitle(day.date)}: ${formatMoney(day.withoutPocket.net)}`"
-                                    @click="openDayBucket(day.date, 'Без счёта', day.withoutPocket)">
-                                    {{ formatMoney(day.withoutPocket.net) }}
+                                <button v-if="hasBucket(day.withoutAccount)" type="button" class="cell-btn money-blur"
+                                    :aria-label="`Без счёта, ${formatDayTitle(day.date)}: ${formatMoney(day.withoutAccount.net)}`"
+                                    @click="openDayBucket(day.date, 'Без счёта', day.withoutAccount)">
+                                    {{ formatMoney(day.withoutAccount.net) }}
                                 </button>
                                 <span v-else class="cell-empty">—</span>
                             </td>
@@ -118,18 +118,18 @@
                     <tfoot>
                         <tr>
                             <td class="day-cell">Итого</td>
-                            <td v-for="pocket in summary.pockets" :key="pocket.id" class="amount-cell"
-                                :data-label="pocket.name">
-                                <button v-if="hasBucket(pocket.bucket)" type="button" class="cell-btn money-blur"
-                                    @click="openBucket(pocket.name, pocket.bucket)">
-                                    {{ formatMoney(pocket.bucket.net) }}
+                            <td v-for="account in summary.accounts" :key="account.id" class="amount-cell"
+                                :data-label="account.name">
+                                <button v-if="hasBucket(account.bucket)" type="button" class="cell-btn money-blur"
+                                    @click="openBucket(account.name, account.bucket)">
+                                    {{ formatMoney(account.bucket.net) }}
                                 </button>
                                 <span v-else class="cell-empty">—</span>
                             </td>
                             <td class="amount-cell" data-label="Без счёта">
-                                <button v-if="hasBucket(summary.withoutPocket)" type="button" class="cell-btn money-blur"
-                                    @click="openBucket('Без счёта', summary.withoutPocket)">
-                                    {{ formatMoney(summary.withoutPocket.net) }}
+                                <button v-if="hasBucket(summary.withoutAccount)" type="button" class="cell-btn money-blur"
+                                    @click="openBucket('Без счёта', summary.withoutAccount)">
+                                    {{ formatMoney(summary.withoutAccount.net) }}
                                 </button>
                                 <span v-else class="cell-empty">—</span>
                             </td>
@@ -152,7 +152,7 @@
                 </table>
             </div>
             <div class="summary-note">
-                Расходы и компенсации считаются по датам зачёта. Неразобранные суммы в итоги по карманам не входят;
+                Расходы и компенсации считаются по датам зачёта. Неразобранные суммы в итоги по счетам не входят;
                 при сверке с исходной таблицей неразобранные списания входят в её общий расход.
             </div>
         </q-card>
@@ -214,7 +214,7 @@
                                 <div class="composition-item__meta">
                                     {{ formatShortDate(part.part.accrualDate) }}
                                     · {{ SPENDING_ACTION_LABELS[part.part.action] }}
-                                    · {{ part.part.pocketId ? (pocketNameById.get(part.part.pocketId) ?? 'Карман недоступен') : 'Без счёта' }}
+                                    · {{ part.part.accountId ? (accountNameById.get(part.part.accountId) ?? 'Счёт недоступен') : 'Без счёта' }}
                                     <template v-if="part.part.articleId"> · {{ articles.find(a => a.id === part.part.articleId)?.name }}</template>
                                     <template v-if="part.transactionComment"> · {{ part.transactionComment }}</template>
                                 </div>
@@ -274,7 +274,7 @@ const compositionParts = computed<SpendingSummaryPart[]>(() => {
     return []
 })
 
-const pocketNameById = computed(() => new Map(props.summary.pockets.map(pocket => [pocket.id, pocket.name])))
+const accountNameById = computed(() => new Map(props.summary.accounts.map(account => [account.id, account.name])))
 
 const hasBucket = (bucket: SpendingSummaryBucket): boolean => bucket.parts.length > 0
 

@@ -56,9 +56,9 @@
                                     <MoneyInput :model-value="part.amount" dense outlined class="part-amount budget-field"
                                         aria-label="Сумма части"
                                         @update:model-value="value => part.amount = Math.abs(Number(value) || 0)" />
-                                    <q-select :model-value="part.pocketId ?? ''" :options="pocketOptions"
-                                        emit-value map-options dense outlined label="Карман" class="part-pocket"
-                                        @update:model-value="value => changePocket(part, value)" />
+                                    <q-select :model-value="part.accountId ?? ''" :options="accountOptions"
+                                        emit-value map-options dense outlined label="Счёт" class="part-account" :disable="part.action === 'income'"
+                                        @update:model-value="value => changeAccount(part, value)" />
                                     <q-select :model-value="part.articleId ?? ''" :options="articleOptions(part)"
                                         dense outlined emit-value map-options label="Статья" class="part-article"
                                         @update:model-value="value => changeArticle(part, value)" />
@@ -116,7 +116,7 @@
                     </template>
 
                     <div v-else-if="mode === 'review'" class="state-hint">
-                        Операция останется в фильтре «К разбору» и не попадёт в итоги по карманам
+                        Операция останется в фильтре «К разбору» и не попадёт в итоги по счетам
                     </div>
                     <div v-else-if="mode === 'transfer'" class="state-hint">
                         Перевод себе исключает обе стороны перемещения денег из расходов
@@ -165,7 +165,7 @@ import type {
     SpendingPart,
     SpendingArticle,
     SpendingPartAction,
-    SpendingPocket,
+    ExpenseAccount,
     SpendingTransactionData,
 } from 'src/domain/spending/types'
 import {
@@ -181,10 +181,10 @@ const props = defineProps<{
     transaction: SpendingTransactionData | null
     articles: SpendingArticle[]
     createArticle: (select: (id: string) => void) => void
-    pockets: SpendingPocket[]
-    defaultPocketId?: string
+    accounts: ExpenseAccount[]
+    defaultAccountId?: string
     initialAction?: SpendingPartAction | 'split' | null
-    ensurePocket: (name: string) => string
+    createAccount: (select: (id: string) => void) => void
 }>()
 
 const emit = defineEmits<{
@@ -211,16 +211,15 @@ const actionOptions = SPENDING_PART_ACTIONS.map(action => ({
     value: action,
 }))
 
-const pocketOptions = computed(() => {
-    const ordered = [...props.pockets].sort((left, right) =>
-        Number(!!left.archived) - Number(!!right.archived) || left.name.localeCompare(right.name, 'ru'))
+const accountOptions = computed(() => {
     return [
-        ...ordered.map(pocket => ({
-            label: pocket.archived ? `${pocket.name} (архив)` : pocket.name,
-            value: pocket.id,
+        ...props.accounts.map(account => ({
+            label: account.archived ? `${account.name} (архив)` : account.name,
+            value: account.id,
+            disable: !!account.archived,
         })),
         { label: 'Без счёта', value: '' },
-        { label: '+ Новый карман…', value: '__new__' },
+        { label: '+ Новый счёт…', value: '__new__' },
     ]
 })
 
@@ -241,7 +240,7 @@ const clonePart = (part: SpendingPart): SpendingPart => ({ ...part })
 const createSuggestedPart = (
     transaction: SpendingTransactionData,
     action?: SpendingPartAction,
-    pocketId = props.defaultPocketId,
+    accountId = props.defaultAccountId,
 ): SpendingPart => {
     const resolvedAction = action ?? suggestSpendingAction(transaction.amount)
     return {
@@ -249,7 +248,7 @@ const createSuggestedPart = (
         action: resolvedAction,
         amount: transactionMagnitude(transaction),
         accrualDate: transaction.date,
-        ...(resolvedAction !== 'income' && pocketId ? { pocketId } : {}),
+        ...(resolvedAction !== 'income' && accountId ? { accountId } : {}),
     }
 }
 
@@ -313,14 +312,14 @@ const addPart = () => {
     if (!props.transaction) return
     const last = parts.value[parts.value.length - 1]
     const action = last?.action ?? suggestSpendingAction(props.transaction.amount)
-    const pocketId = last?.pocketId ?? props.defaultPocketId
+    const accountId = last ? props.accounts.find(a => a.id === last.accountId && !a.archived)?.id : props.defaultAccountId
     const amount = remainder.value > 0.004 ? remainder.value : 0
     parts.value.push({
         id: createSpendingId('part'),
         action,
         amount,
         accrualDate: last?.accrualDate ?? props.transaction.date,
-        ...(action !== 'income' && pocketId ? { pocketId } : {}),
+        ...(action !== 'income' && accountId ? { accountId } : {}),
     })
 }
 
@@ -341,30 +340,13 @@ const changeArticle = (part: SpendingPart, id: string) => {
     else delete part.articleId
 }
 
-const changePocket = (part: SpendingPart, value: string) => {
+const changeAccount = (part: SpendingPart, value: string) => {
     if (value === '__new__') {
-        $q.dialog({
-            title: 'Новый карман',
-            prompt: {
-                model: '',
-                label: 'Название',
-                isValid: (name: string) => {
-                    const trimmed = String(name).trim()
-                    if (!trimmed) return false
-                    return !props.pockets.some(pocket =>
-                        pocket.name.trim().toLowerCase() === trimmed.toLowerCase())
-                },
-            },
-            cancel: { label: 'Отмена', flat: true },
-            ok: { label: 'Создать', color: 'primary', flat: true },
-            persistent: true,
-        }).onOk((name: string) => {
-            part.pocketId = props.ensurePocket(String(name).trim())
-        })
+        props.createAccount(id => { part.accountId = id })
         return
     }
-    if (!value) delete part.pocketId
-    else part.pocketId = value
+    if (!value) delete part.accountId
+    else part.accountId = value
 }
 
 const canSave = computed(() => {
@@ -389,8 +371,8 @@ const buildDecision = (): SpendingDecision => {
             amount: roundSpendingMoney(Math.max(0, Number(part.amount) || 0)),
             accrualDate: part.accrualDate,
         }
-        const pocketId = part.pocketId?.trim()
-        if (pocketId) result.pocketId = pocketId
+        const accountId = part.accountId?.trim()
+        if (accountId && part.action !== 'income') result.accountId = accountId
         if (part.articleId) result.articleId = part.articleId
         return result
     })
@@ -681,7 +663,7 @@ h2 {
         grid-column: auto;
     }
 
-    .part-pocket {
+    .part-account {
         grid-column: 1 / 2;
     }
 

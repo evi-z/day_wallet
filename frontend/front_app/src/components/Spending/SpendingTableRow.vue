@@ -13,9 +13,11 @@
             </button>
         </td>
         <td>
-            <button v-if="split" class="cell" :title="pocketNames" @click="emit('edit',tx,'split')">{{ pocketNames }}</button>
-            <button v-else-if="part && part.action !== 'income'" class="cell pick" data-field="pocket"
-                @click="openMenu('pocket',$event)">{{ pocketNames }}</button>
+            <button v-if="split" class="cell" :title="accountNames" @click="emit('edit',tx,'split')">{{ accountNames }}</button>
+            <button v-else-if="part && part.action !== 'income'" class="cell pick" data-field="account"
+                @click="openMenu('account',$event)">
+                <span v-if="currentAccount" class="dot" :style="{ background: currentAccount.color }" />{{ accountNames }}
+            </button>
             <span v-else class="empty">—</span>
         </td>
         <template v-for="field in fields" :key="field">
@@ -47,11 +49,11 @@
 <script setup lang="ts">
 import DatePanel from 'src/components/DateInput/DatePanel.vue'
 import { computed, nextTick, ref, shallowRef } from 'vue'
-import { useQuasar, type QMenu } from 'quasar'
+import { type QMenu } from 'quasar'
 import { SPENDING_MOVEMENT_KIND_LABELS, spendingDecisionStateLabel } from 'src/domain/spending/labels'
 import { transactionHasSignMismatch, isSpendingIsoDate } from 'src/domain/spending/calc'
 import { chooseDecision, complex, optionalColumns, type Choice, type Column } from 'src/domain/spending/table'
-import type { SpendingTransactionData as Tx, SpendingArticle, SpendingPocket, SpendingDecision } from 'src/domain/spending/types'
+import type { SpendingTransactionData as Tx, SpendingArticle, ExpenseAccount, SpendingDecision } from 'src/domain/spending/types'
 import { formatSignedMoney, formatShortDate } from './format'
 
 const props = defineProps<{
@@ -59,16 +61,16 @@ const props = defineProps<{
     visible: Record<Column, boolean>
     articles: SpendingArticle[]
     createArticle: (select: (id: string) => void) => void
-    pockets: SpendingPocket[]
+    accounts: ExpenseAccount[]
     primary?: string
-    ensurePocket: (name: string) => string
+    createAccount: (select: (id: string) => void) => void
 }>()
 const emit = defineEmits<{
     focus: [id: string]
     edit: [tx: Tx, action?: 'split']
     save: [tx: Tx, decision: SpendingDecision, comment?: string]
 }>()
-const $q = useQuasar()
+
 const state = computed(() => props.tx.decision.state)
 const split = computed(() => complex(props.tx))
 const part = computed(() => split.value ? undefined : props.tx.decision.parts?.[0])
@@ -78,8 +80,9 @@ const label = computed(() => state.value === 'partial' ? 'Частично' :
     split.value ? (props.tx.decision.parts?.length === 1 ? 'С остатком' : 'Разделено · ' + props.tx.decision.parts?.length)
         : spendingDecisionStateLabel(props.tx))
 const mismatch = computed(() => transactionHasSignMismatch(props.tx))
-const pocketNames = computed(() => [...new Set(props.tx.decision.parts?.map(p =>
-    props.pockets.find(item => item.id === p.pocketId)?.name ?? 'Без счёта'))].join(', '))
+const currentAccount = computed(() => props.accounts.find(a => a.id === part.value?.accountId))
+const accountNames = computed(() => [...new Set(props.tx.decision.parts?.map(p =>
+    p.accountId ? props.accounts.find(item => item.id === p.accountId)?.name ?? 'Счёт недоступен' : 'Без счёта'))].join(', '))
 
 const fields = ['article','date','comment'] as const
 type Field = typeof fields[number]
@@ -152,14 +155,14 @@ const moveFocus = (e: KeyboardEvent, target: HTMLElement) => {
 
 const anchor = shallowRef<HTMLElement | null>(null)
 const popup = ref<QMenu>()
-const menu = ref<'decision' | 'pocket' | 'article' | 'date'>('decision')
+const menu = ref<'decision' | 'account' | 'article' | 'date'>('decision')
 const selected = computed(() => menu.value === 'decision' ? part.value?.action ?? state.value :
-    menu.value === 'article' ? part.value?.articleId ?? '' : part.value?.pocketId ?? '')
+    menu.value === 'article' ? part.value?.articleId ?? '' : part.value?.accountId ?? '')
 const options = computed(() => {
-    if (menu.value === 'pocket') return [
+    if (menu.value === 'account') return [
         { value: '', label: 'Без счёта' },
-        ...props.pockets.filter(p => !p.archived).map(p => ({ value: p.id, label: p.name })),
-        { value: 'new', label: '+ Новый карман' },
+        ...props.accounts.filter(p => !p.archived).map(p => ({ value: p.id, label: p.name })),
+        { value: 'new', label: '+ Новый счёт' },
     ]
     if (menu.value === 'article') return [
         { value: '', label: 'Без статьи' },
@@ -201,11 +204,11 @@ const menuKey = (e: KeyboardEvent) => {
     const buttons = Array.from((e.currentTarget as HTMLElement).querySelectorAll('button'))
     buttons[(buttons.indexOf(e.target as HTMLButtonElement) + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]?.focus()
 }
-const setPocket = (id: string) => {
+const setAccount = (id: string) => {
     if (!part.value) return
     const updated = { ...part.value }
-    if (id) updated.pocketId = id
-    else delete updated.pocketId
+    if (id) updated.accountId = id
+    else delete updated.accountId
     emit('save', props.tx, { ...props.tx.decision, parts: [updated] })
 }
 const choose = (value: string) => {
@@ -227,14 +230,13 @@ const choose = (value: string) => {
         const decision = chooseDecision(props.tx, value as Choice, props.primary)
         emit('save', props.tx, decision)
     } else if (value === 'new') {
-        $q.dialog({ title: 'Новый карман', prompt: { model: '', label: 'Название',
-            isValid: (name: string) => !!name.trim() && !props.pockets.some(p => p.name.toLowerCase() === name.trim().toLowerCase()) },
-            cancel: 'Отмена', ok: 'Создать' }).onOk((name: string) => setPocket(props.ensurePocket(name)))
-    } else if (selected.value !== value) setPocket(value)
+        props.createAccount(setAccount)
+    } else if (selected.value !== value) setAccount(value)
 }
 </script>
 
 <style scoped lang="scss">
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .cell, .editable textarea {
     display: block; width: 100%; height: 33px; padding: 0 9px; border: 0; background: transparent;
     text-align: left; font: inherit; color: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;

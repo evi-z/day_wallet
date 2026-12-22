@@ -1,6 +1,5 @@
 import type {
     SpendingDecision,
-    SpendingPocket,
     SpendingSettingsData,
 } from './types.ts'
 
@@ -14,31 +13,13 @@ export const createSpendingTransactionDocId = (id: string): string => `spending_
 
 export const createReviewDecision = (): SpendingDecision => ({ state: 'review' })
 
-export const createLifePocket = (id = createSpendingId('pocket')): SpendingPocket => ({
-    id,
-    name: 'Жизнь',
-    createdAt: new Date().toISOString(),
+export const createDefaultSpendingSettings = (): SpendingSettingsData => ({
+    articles: [],
+    viewMode: 'table',
 })
 
-export const createDefaultSpendingSettings = (): SpendingSettingsData => {
-    const life = createLifePocket()
-    return {
-        pockets: [life],
-        selectedPocketIds: [life.id],
-        viewMode: 'table',
-    }
-}
-
-export const normalizeSpendingSettings = (settings: Partial<SpendingSettingsData> | null | undefined): SpendingSettingsData => {
-    const pockets = Array.isArray(settings?.pockets) ? settings.pockets : []
-    const pocketIds = new Set(pockets.map(pocket => pocket.id))
-    const selected = Array.isArray(settings?.selectedPocketIds)
-        ? settings.selectedPocketIds.filter(id => pocketIds.has(id))
-        : []
-    return {
-        pockets,
-        articles: settings?.articles ?? [],
-        selectedPocketIds: [...new Set(selected)],
-        viewMode: settings?.viewMode === 'daily' ? 'daily' : 'table',
-    }
-}
+export const normalizeSpendingSettings = (settings: Partial<SpendingSettingsData> | null | undefined): SpendingSettingsData => ({
+    articles: settings?.articles ?? [],
+    selectedAccountIds: Array.isArray(settings?.selectedAccountIds) ? [...new Set(settings.selectedAccountIds)] : undefined,
+    viewMode: settings?.viewMode === 'daily' ? 'daily' : 'table',
+})

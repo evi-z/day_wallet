@@ -33,7 +33,7 @@
             </colgroup>
             <thead><tr>
                 <th>Операция</th><th class="text-right">Сумма банка</th><th v-if="prefs.visible.kind">Тип движения</th>
-                <th>Учёт</th><th>Карман</th><th v-if="prefs.visible.article">Статья</th>
+                <th>Учёт</th><th>Счёт</th><th v-if="prefs.visible.article">Статья</th>
                 <th v-if="prefs.visible.date">Дата зачёта</th><th v-if="prefs.visible.comment">Комментарий</th><th aria-label="Действия" />
             </tr></thead>
             <tbody v-for="day in days" :key="day.date">
@@ -52,7 +52,7 @@
                 <template v-if="!closed.has(day.date)">
                     <SpendingTableRow v-for="tx in day.items" :key="tx.id" :tx="tx" :articles="articles" :create-article="createArticle"
                         :visible="prefs.visible"
-                        :pockets="pockets" :primary="primary" :ensure-pocket="ensurePocket"
+                        :accounts="accounts" :primary="primary" :create-account="createAccount"
                         @edit="edit" @focus="focusRow" @save="save" />
                     <tr class="subtotal"><td :colspan="span">
                         <div class="totals">
@@ -82,7 +82,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { groupDays, optionalColumns } from 'src/domain/spending/table'
 import type { SpendingSummary } from 'src/domain/spending/calc'
 import { isUnreviewedTransaction } from 'src/domain/spending/calc'
-import type { SpendingTransactionData as Tx, SpendingArticle, SpendingDecision, SpendingPocket } from 'src/domain/spending/types'
+import type { SpendingTransactionData as Tx, SpendingArticle, SpendingDecision, ExpenseAccount } from 'src/domain/spending/types'
 import { formatMoney } from 'src/domain/budget/format'
 import { formatShortDate, formatSignedMoney } from './format'
 import SpendingTableRow from './SpendingTableRow.vue'
@@ -92,9 +92,9 @@ const props = defineProps<{
     summary: SpendingSummary
     articles: SpendingArticle[]
     createArticle: (select: (id: string) => void) => void
-    pockets: SpendingPocket[]
+    accounts: ExpenseAccount[]
     primary?: string
-    ensurePocket: (name: string) => string
+    createAccount: (select: (id: string) => void) => void
     emptyText: string
     filtered: boolean
     undoable: boolean

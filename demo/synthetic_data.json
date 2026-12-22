@@ -303,7 +303,7 @@
             "action": "expense",
             "amount": 1200,
             "accrualDate": "2026-11-28",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           }
         ]
@@ -330,7 +330,7 @@
             "action": "expense",
             "amount": 650,
             "accrualDate": "2026-12-01",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           }
         ]
@@ -382,7 +382,7 @@
             "action": "expense",
             "amount": 890,
             "accrualDate": "2026-12-02",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -408,7 +408,7 @@
             "action": "compensation",
             "amount": 150,
             "accrualDate": "2026-12-02",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -434,14 +434,14 @@
             "action": "expense",
             "amount": 3200,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           },
           {
             "id": "demo-part-007",
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -518,14 +518,14 @@
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           },
           {
             "id": "demo-part-009",
             "action": "expense",
             "amount": 800,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -551,7 +551,7 @@
             "action": "compensation",
             "amount": 1200,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           }
         ]
       },
@@ -577,7 +577,7 @@
             "action": "expense",
             "amount": 540,
             "accrualDate": "2026-12-06",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -603,7 +603,7 @@
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-06",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -646,7 +646,7 @@
             "action": "expense",
             "amount": 320,
             "accrualDate": "2026-12-07",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -674,7 +674,7 @@
             "action": "expense",
             "amount": 700,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -700,7 +700,7 @@
             "action": "compensation",
             "amount": 350,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -726,7 +726,7 @@
             "action": "expense",
             "amount": 900,
             "accrualDate": "2026-12-09",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ],
         "remainder": "review"
@@ -753,7 +753,7 @@
             "action": "compensation",
             "amount": 200,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -796,7 +796,7 @@
             "action": "expense",
             "amount": 800,
             "accrualDate": "2026-12-10",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           }
         ]
@@ -823,14 +823,14 @@
             "action": "expense",
             "amount": 1600,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           },
           {
             "id": "demo-part-020",
             "action": "expense",
             "amount": 800,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           }
         ]
       },
@@ -965,7 +965,7 @@
             "action": "expense",
             "amount": 450,
             "accrualDate": "2026-12-14",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1016,14 +1016,14 @@
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-15",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           },
           {
             "id": "demo-part-027",
             "action": "expense",
             "amount": 500,
             "accrualDate": "2026-12-15",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           }
         ]
       },
@@ -1049,7 +1049,7 @@
             "action": "expense",
             "amount": 780,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1075,14 +1075,14 @@
             "action": "expense",
             "amount": 2000,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           },
           {
             "id": "demo-part-030",
             "action": "expense",
             "amount": 1000,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1125,7 +1125,7 @@
             "action": "compensation",
             "amount": 350,
             "accrualDate": "2026-12-17",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1151,7 +1151,7 @@
             "action": "expense",
             "amount": 650,
             "accrualDate": "2026-12-18",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1177,7 +1177,7 @@
             "action": "expense",
             "amount": 200,
             "accrualDate": "2026-12-19",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1220,7 +1220,7 @@
             "action": "expense",
             "amount": 1200,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-ops",
+            "accountId": "pocket-ops",
             "articleId": "transport"
           }
         ]
@@ -1281,7 +1281,7 @@
             "action": "expense",
             "amount": 217,
             "accrualDate": "2026-12-01",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -1309,7 +1309,7 @@
             "action": "expense",
             "amount": 254,
             "accrualDate": "2026-12-01",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1335,14 +1335,14 @@
             "action": "expense",
             "amount": 146,
             "accrualDate": "2026-12-01",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           },
           {
             "id": "demo-part-038",
             "action": "expense",
             "amount": 145,
             "accrualDate": "2026-12-01",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           }
         ]
       },
@@ -1368,7 +1368,7 @@
             "action": "expense",
             "amount": 328,
             "accrualDate": "2026-12-02",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1411,7 +1411,7 @@
             "action": "expense",
             "amount": 402,
             "accrualDate": "2026-12-02",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "home"
           }
         ]
@@ -1438,7 +1438,7 @@
             "action": "compensation",
             "amount": 211,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1481,7 +1481,7 @@
             "action": "expense",
             "amount": 513,
             "accrualDate": "2026-12-03",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           }
         ]
@@ -1508,7 +1508,7 @@
             "action": "expense",
             "amount": 550,
             "accrualDate": "2026-12-04",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -1552,7 +1552,7 @@
             "action": "expense",
             "amount": 624,
             "accrualDate": "2026-12-04",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1578,7 +1578,7 @@
             "action": "expense",
             "amount": 661,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -1605,7 +1605,7 @@
             "action": "expense",
             "amount": 349,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           },
           {
@@ -1613,7 +1613,7 @@
             "action": "expense",
             "amount": 349,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-ops",
+            "accountId": "pocket-ops",
             "articleId": "transport"
           }
         ]
@@ -1641,7 +1641,7 @@
             "action": "expense",
             "amount": 735,
             "accrualDate": "2026-12-05",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1684,7 +1684,7 @@
             "action": "expense",
             "amount": 809,
             "accrualDate": "2026-12-06",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1710,7 +1710,7 @@
             "action": "compensation",
             "amount": 354,
             "accrualDate": "2026-12-06",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1753,7 +1753,7 @@
             "action": "expense",
             "amount": 920,
             "accrualDate": "2026-12-07",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1779,7 +1779,7 @@
             "action": "expense",
             "amount": 957,
             "accrualDate": "2026-12-07",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "home"
           }
         ]
@@ -1823,7 +1823,7 @@
             "action": "expense",
             "amount": 1031,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -1850,7 +1850,7 @@
             "action": "expense",
             "amount": 1068,
             "accrualDate": "2026-12-08",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1876,14 +1876,14 @@
             "action": "expense",
             "amount": 553,
             "accrualDate": "2026-12-09",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           },
           {
             "id": "demo-part-056",
             "action": "expense",
             "amount": 552,
             "accrualDate": "2026-12-09",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           }
         ]
       },
@@ -1909,7 +1909,7 @@
             "action": "expense",
             "amount": 1142,
             "accrualDate": "2026-12-09",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -1954,7 +1954,7 @@
             "action": "expense",
             "amount": 1216,
             "accrualDate": "2026-12-10",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -1980,7 +1980,7 @@
             "action": "compensation",
             "amount": 497,
             "accrualDate": "2026-12-10",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2023,7 +2023,7 @@
             "action": "expense",
             "amount": 1327,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2049,7 +2049,7 @@
             "action": "expense",
             "amount": 1364,
             "accrualDate": "2026-12-11",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2092,7 +2092,7 @@
             "action": "expense",
             "amount": 1438,
             "accrualDate": "2026-12-12",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2118,7 +2118,7 @@
             "action": "expense",
             "amount": 1475,
             "accrualDate": "2026-12-12",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           }
         ]
@@ -2145,7 +2145,7 @@
             "action": "expense",
             "amount": 756,
             "accrualDate": "2026-12-12",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           },
           {
@@ -2153,7 +2153,7 @@
             "action": "expense",
             "amount": 756,
             "accrualDate": "2026-12-12",
-            "pocketId": "pocket-ops",
+            "accountId": "pocket-ops",
             "articleId": "transport"
           }
         ]
@@ -2180,7 +2180,7 @@
             "action": "expense",
             "amount": 1549,
             "accrualDate": "2026-12-13",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2223,7 +2223,7 @@
             "action": "expense",
             "amount": 1623,
             "accrualDate": "2026-12-13",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "transport"
           }
         ]
@@ -2250,7 +2250,7 @@
             "action": "compensation",
             "amount": 240,
             "accrualDate": "2026-12-14",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2293,7 +2293,7 @@
             "action": "expense",
             "amount": 1734,
             "accrualDate": "2026-12-14",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2319,7 +2319,7 @@
             "action": "expense",
             "amount": 1771,
             "accrualDate": "2026-12-15",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2362,7 +2362,7 @@
             "action": "expense",
             "amount": 1845,
             "accrualDate": "2026-12-15",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2388,7 +2388,7 @@
             "action": "expense",
             "amount": 1882,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "home"
           }
         ]
@@ -2415,14 +2415,14 @@
             "action": "expense",
             "amount": 960,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           },
           {
             "id": "demo-part-074",
             "action": "expense",
             "amount": 959,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-ops"
+            "accountId": "pocket-ops"
           }
         ]
       },
@@ -2448,7 +2448,7 @@
             "action": "expense",
             "amount": 1956,
             "accrualDate": "2026-12-16",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           }
         ]
@@ -2492,7 +2492,7 @@
             "action": "expense",
             "amount": 2030,
             "accrualDate": "2026-12-17",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2518,7 +2518,7 @@
             "action": "compensation",
             "amount": 383,
             "accrualDate": "2026-12-17",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2561,7 +2561,7 @@
             "action": "expense",
             "amount": 2141,
             "accrualDate": "2026-12-18",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2587,7 +2587,7 @@
             "action": "expense",
             "amount": 2178,
             "accrualDate": "2026-12-18",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2630,7 +2630,7 @@
             "action": "expense",
             "amount": 2252,
             "accrualDate": "2026-12-19",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2656,7 +2656,7 @@
             "action": "expense",
             "amount": 2289,
             "accrualDate": "2026-12-19",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2682,7 +2682,7 @@
             "action": "expense",
             "amount": 1163,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "food"
           },
           {
@@ -2690,7 +2690,7 @@
             "action": "expense",
             "amount": 1163,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-ops",
+            "accountId": "pocket-ops",
             "articleId": "food"
           }
         ]
@@ -2718,7 +2718,7 @@
             "action": "expense",
             "amount": 2363,
             "accrualDate": "2026-12-20",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "home"
           }
         ]
@@ -2762,7 +2762,7 @@
             "action": "expense",
             "amount": 237,
             "accrualDate": "2026-12-21",
-            "pocketId": "pocket-life",
+            "accountId": "pocket-life",
             "articleId": "home"
           }
         ]
@@ -2789,7 +2789,7 @@
             "action": "compensation",
             "amount": 126,
             "accrualDate": "2026-12-21",
-            "pocketId": "pocket-life"
+            "accountId": "pocket-life"
           }
         ]
       },
@@ -2915,21 +2915,29 @@
       "updated_at": "2026-12-21T09:00:00.000Z"
     },
     {
-      "_id": "spending_settings",
-      "type": "spending_settings",
-      "pockets": [
+      "_id": "expense_accounts",
+      "type": "expense_accounts",
+      "accounts": [
         {
           "id": "pocket-life",
           "name": "Жизнь",
+          "color": "#147d69",
           "createdAt": "2026-12-01T00:00:00.000Z"
         },
         {
           "id": "pocket-ops",
           "name": "Операционка",
+          "color": "#3970c3",
           "createdAt": "2026-12-01T00:00:00.000Z"
         }
       ],
-      "selectedPocketIds": [
+      "created_at": "2026-12-01T00:00:00.000Z",
+      "updated_at": "2026-12-21T09:00:00.000Z"
+    },
+    {
+      "_id": "spending_settings",
+      "type": "spending_settings",
+      "selectedAccountIds": [
         "pocket-life",
         "pocket-ops"
       ],

@@ -3,24 +3,6 @@
         <InnerLoading :showing="state.loading" />
 
         <div class="pulse-toolbar">
-            <q-btn-dropdown class="pulse-account" flat dense no-caps icon="sym_o_wallet"
-                :label="$q.screen.gt.xs ? 'Жизнь' : undefined" :hide-dropdown-icon="!$q.screen.gt.xs">
-                <q-list dense>
-                    <q-item clickable v-close-popup>
-                        <q-item-section>Жизнь</q-item-section>
-                        <q-item-section side>
-                            <q-icon name="sym_o_check" size="16px" color="primary" />
-                        </q-item-section>
-                    </q-item>
-                    <q-separator />
-                    <q-item disabled>
-                        <q-item-section class="text-grey-6">Другие счета — позже</q-item-section>
-                    </q-item>
-                </q-list>
-            </q-btn-dropdown>
-
-            <q-separator vertical class="pulse-toolbar__sep" />
-
             <q-tabs v-model="state.currentTab" dense no-caps align="left" class="pulse-tabs"
                 active-color="primary" indicator-color="primary" :mobile-arrows="false">
                 <q-tab v-for="tab in documentTabs" :key="tab._id" :name="tab._id" :label="tab.name">
@@ -159,17 +141,6 @@ const handleAddPeriod = () => {
     align-items: center;
     gap: 2px;
     min-height: 34px;
-}
-
-.pulse-account {
-    flex: 0 0 auto;
-    font-weight: 500;
-    color: #374151;
-}
-
-.pulse-toolbar__sep {
-    height: 18px;
-    margin: 0 6px;
 }
 
 .pulse-tabs {

@@ -1,34 +1,31 @@
 <template>
     <q-dialog :model-value="modelValue" @update:model-value="value => emit('update:modelValue', value)">
-        <q-card class="pockets-dialog">
+        <q-card class="articles-dialog">
             <q-card-section class="dialog-head">
                 <div>
-                    <h2>{{ articles ? 'Статьи расходов' : 'Карманы' }}</h2>
-                    <div v-if="articles" class="dialog-hint">Архивные статьи остаются в истории и скрываются при выборе.</div>
-                    <div v-else class="dialog-hint">
-                        Карман — это условный бюджет, например «Жизнь» или «Операционка». Архив сохраняет историю операций
-                    </div>
+                    <h2>Статьи расходов</h2>
+                    <div class="dialog-hint">Архивные статьи остаются в истории и скрываются при выборе.</div>
                 </div>
                 <q-btn flat round dense icon="sym_o_close" aria-label="Закрыть" v-close-popup />
             </q-card-section>
             <q-separator />
-            <q-card-section class="pockets-body">
-                <div v-if="!entries.length" class="pockets-empty">{{ articles ? 'Пока нет статей' : 'Пока нет ни одного кармана' }}</div>
-                <div v-for="pocket in ordered" :key="pocket.id" class="pocket-row" :class="{ 'pocket-row--archived': pocket.archived }">
-                    <div class="pocket-row__name">
-                        <span>{{ pocket.name }}</span>
-                        <q-badge v-if="pocket.archived" flat color="grey-6">архив</q-badge>
+            <q-card-section class="articles-body">
+                <div v-if="!entries.length" class="articles-empty">Пока нет статей</div>
+                <div v-for="article in ordered" :key="article.id" class="article-row" :class="{ 'article-row--archived': article.archived }">
+                    <div class="article-row__name">
+                        <span>{{ article.name }}</span>
+                        <q-badge v-if="article.archived" flat color="grey-6">архив</q-badge>
                     </div>
-                    <div class="pocket-row__actions">
-                        <q-btn flat dense no-caps size="sm" label="Переименовать" @click="rename(pocket)" />
-                        <q-btn flat dense no-caps size="sm" :label="pocket.archived ? 'Вернуть' : 'В архив'"
-                            :color="pocket.archived ? 'primary' : 'grey-7'"
-                            @click="emit('archive', pocket, !pocket.archived)" />
+                    <div class="article-row__actions">
+                        <q-btn flat dense no-caps size="sm" label="Переименовать" @click="rename(article)" />
+                        <q-btn flat dense no-caps size="sm" :label="article.archived ? 'Вернуть' : 'В архив'"
+                            :color="article.archived ? 'primary' : 'grey-7'"
+                            @click="emit('archive', article, !article.archived)" />
                     </div>
                 </div>
             </q-card-section>
             <q-card-actions align="right" class="dialog-actions">
-                <q-btn outline no-caps color="primary" icon="sym_o_add" :label="articles ? 'Новая статья' : 'Новый карман'" @click="add" />
+                <q-btn outline no-caps color="primary" icon="sym_o_add" label="Новая статья" @click="add" />
                 <q-btn flat no-caps label="Готово" v-close-popup />
             </q-card-actions>
         </q-card>
@@ -38,11 +35,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useQuasar } from 'quasar'
-import type { SpendingArticle, SpendingPocket } from 'src/domain/spending/types'
+import type { SpendingArticle } from 'src/domain/spending/types'
 
-type Entry = SpendingArticle | SpendingPocket
+type Entry = SpendingArticle
 const props = defineProps<{
-    articles?: boolean
     modelValue: boolean
     entries: Entry[]
 }>()
@@ -51,7 +47,7 @@ const emit = defineEmits<{
     'update:modelValue': [value: boolean]
     add: [name: string]
     rename: [id: string, name: string]
-    archive: [pocket: Entry, archived: boolean]
+    archive: [article: Entry, archived: boolean]
 }>()
 
 const $q = useQuasar()
@@ -61,8 +57,8 @@ const ordered = computed(() => [...props.entries].sort((left, right) =>
 const validName = (name: string, excludeId?: string): string | null => {
     const trimmed = name.trim()
     if (!trimmed) return 'Введите название'
-    if (props.entries.some(pocket => pocket.id !== excludeId
-        && pocket.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+    if (props.entries.some(article => article.id !== excludeId
+        && article.name.trim().toLowerCase() === trimmed.toLowerCase())) {
         return 'Такое название уже есть'
     }
     return null
@@ -70,7 +66,7 @@ const validName = (name: string, excludeId?: string): string | null => {
 
 const add = () => {
     $q.dialog({
-        title: props.articles ? 'Новая статья' : 'Новый карман',
+        title: 'Новая статья',
         prompt: {
             model: '',
             label: 'Название',
@@ -82,23 +78,23 @@ const add = () => {
     }).onOk((value: string) => emit('add', value.trim()))
 }
 
-const rename = (pocket: Entry) => {
+const rename = (article: Entry) => {
     $q.dialog({
-        title: props.articles ? 'Название статьи' : 'Название кармана',
+        title: 'Название статьи',
         prompt: {
-            model: pocket.name,
+            model: article.name,
             label: 'Название',
-            isValid: (value: string) => !validName(value, pocket.id),
+            isValid: (value: string) => !validName(value, article.id),
         },
         cancel: { label: 'Отмена', flat: true },
         ok: { label: 'Сохранить', color: 'primary', flat: true },
         persistent: true,
-    }).onOk((value: string) => emit('rename', pocket.id, value.trim()))
+    }).onOk((value: string) => emit('rename', article.id, value.trim()))
 }
 </script>
 
 <style lang="scss" scoped>
-.pockets-dialog {
+.articles-dialog {
     width: 480px;
     max-width: 94vw;
     border-radius: 12px;
@@ -125,20 +121,20 @@ h2 {
     line-height: 1.4;
 }
 
-.pockets-body {
+.articles-body {
     max-height: 52dvh;
     overflow: auto;
     padding: 6px 10px;
 }
 
-.pockets-empty {
+.articles-empty {
     padding: 22px 8px;
     color: #64748b;
     font-size: 13px;
     text-align: center;
 }
 
-.pocket-row {
+.article-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -147,11 +143,11 @@ h2 {
     border-bottom: 1px solid #edf0f3;
 }
 
-.pocket-row:last-child {
+.article-row:last-child {
     border-bottom: 0;
 }
 
-.pocket-row__name {
+.article-row__name {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -160,11 +156,11 @@ h2 {
     color: #1f2937;
 }
 
-.pocket-row--archived .pocket-row__name {
+.article-row--archived .article-row__name {
     color: #94a3b8;
 }
 
-.pocket-row__actions {
+.article-row__actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -177,13 +173,13 @@ h2 {
 }
 
 @media (max-width: 599px) {
-    .pocket-row {
+    .article-row {
         align-items: flex-start;
         flex-direction: column;
         gap: 2px;
     }
 
-    .pocket-row__actions {
+    .article-row__actions {
         justify-content: flex-start;
     }
 }

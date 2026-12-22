@@ -18,10 +18,10 @@ export const chooseDecision = (tx: Tx, choice: Choice, primary?: string): Spendi
     const existing = tx.decision.parts?.[0]
     const part = existing ? { ...existing, action: choice } : {
         id: createSpendingId('part'), action: choice, amount: transactionMagnitude(tx),
-        accrualDate: tx.date, ...(primary ? { pocketId: primary } : {}),
+        accrualDate: tx.date, ...(primary ? { accountId: primary } : {}),
     }
-    if (choice === 'income') delete part.pocketId
-    else if (existing?.action === 'income' && primary) part.pocketId = primary
+    if (choice === 'income') delete part.accountId
+    else if (existing?.action === 'income' && primary) part.accountId = primary
     return { state: 'resolved', parts: [part] }
 }
 
@@ -39,13 +39,13 @@ export function groupDays(rows: Tx[], summary: SpendingSummary, descending: bool
     return [...groups].sort(([a], [b]) => descending ? b.localeCompare(a) : a.localeCompare(b))
         .map(([date, items]) => {
             const day = totals.get(date)
-            const buckets = summary.pockets.map(p => ({ name: p.name, bucket: day?.pockets[p.id] }))
-            buckets.push({ name: 'Без счёта', bucket: day?.withoutPocket })
+            const buckets = summary.accounts.map(p => ({ name: p.name, bucket: day?.accounts[p.id] }))
+            buckets.push({ name: 'Без счёта', bucket: day?.withoutAccount })
             const breakdown = buckets.flatMap(({ name, bucket }) => bucket?.parts.length
                 ? [{ name, net: bucket.net }] : [])
             const incoming = buckets.flatMap(b => b.bucket?.parts ?? []).filter(p => p.transactionDate !== date)
             const outgoing = items.flatMap(tx => tx.decision.parts ?? []).filter(p =>
-                p.accrualDate !== date && p.action !== 'income' && (!p.pocketId || summary.pocketIds.includes(p.pocketId)))
+                p.accrualDate !== date && p.action !== 'income' && (!p.accountId || summary.accountIds.includes(p.accountId)))
             return {
                 date, items, breakdown, incoming, outgoing,
                 net: roundSpendingMoney(breakdown.reduce((n, b) => n + b.net, 0)),
@@ -66,7 +66,7 @@ export function mergeInlineDecision(base: SpendingDecision, next: SpendingDecisi
     if (!before || !after || !latest || before.id !== after.id || after.id !== latest.id ||
         [base, next, saved].some(d => d.parts?.length !== 1 || d.state !== 'resolved' || d.remainder)) return next
     const merged = { ...latest }
-    for (const key of ['articleId', 'pocketId', 'accrualDate', 'amount', 'action'] as const) {
+    for (const key of ['articleId', 'accountId', 'accrualDate', 'amount', 'action'] as const) {
         if (before[key] === after[key]) continue
         if (after[key] === undefined) delete merged[key]
         else Object.assign(merged, { [key]: after[key] })

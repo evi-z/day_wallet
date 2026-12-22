@@ -312,7 +312,7 @@ test('сбережения: факт складывается по счёту н
         { id: 'b', accountId: account.id, placementId: 'bank', amount: 140000.12 },
         { id: 'c', accountId: 'other', placementId: 'bank', amount: 500 },
     ], '2026-12-21')
-    assert.deepEqual(row, { account, allocated: 10000, balance: 195000, actual: 190000.27, difference: -4999.73 })
+    assert.deepEqual(row, { account, allocated: 10000, delta: -15000, balance: 195000, actual: 190000.27, difference: -4999.73 })
     assert.equal(calcPeriodTotals(current).freeTotal, 20000)
 })
 

@@ -152,6 +152,8 @@ import type {
 } from 'src/domain/budget/types';
 import type { BudgetPeriodDBData } from 'src/models/database';
 
+import { useRoute } from 'vue-router'
+const route = useRoute()
 const $q = useQuasar()
 
 const loading = ref(true)
@@ -367,6 +369,7 @@ const handleVisibilityChange = () => {
 }
 
 onMounted(async () => {
+    if (route.query.tab === 'savings') tab.value = 'savings'
     window.addEventListener('pagehide', flushDrafts)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     dateTimer = setInterval(() => { currentDate.value = todayIso() }, 60_000)

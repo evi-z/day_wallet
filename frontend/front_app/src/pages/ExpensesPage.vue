@@ -8,25 +8,25 @@
                     <button :aria-pressed="viewMode === 'daily'" @click="setViewMode('daily')">Сводка</button>
                 </div>
                 <DateInput compact label="Период" :model-value="fromDate" :end="toDate" @range="setPeriod" />
-                <button class="pocket-picker" aria-haspopup="true" :title="'Карманы в итогах · ' + pocketCaption">
+                <button class="account-picker" aria-haspopup="true" :title="'Счета в итогах · ' + accountCaption">
                     <q-icon name="sym_o_account_balance_wallet" size="16px" />
-                    <span class="ellipsis">{{ pocketCaption }}</span>
+                    <span class="ellipsis">{{ accountCaption }}</span>
                     <q-icon name="sym_o_expand_more" size="16px" />
-                    <q-menu :offset="[0,6]" @hide="pocketQuery = ''">
-                        <div class="pocket-menu">
-                            <div class="menu-heading">Карманы в итогах</div>
-                            <q-input v-if="pockets.length > 6" v-model="pocketQuery" dense outlined clearable
-                                placeholder="Найти карман" class="q-mb-sm" />
+                    <q-menu :offset="[0,6]" @hide="accountQuery = ''">
+                        <div class="account-menu">
+                            <div class="menu-heading">Счета в итогах</div>
+                            <q-input v-if="accounts.length > 6" v-model="accountQuery" dense outlined clearable
+                                placeholder="Найти счёт" class="q-mb-sm" />
                             <div class="row justify-between">
                                 <q-btn flat dense no-caps color="primary" label="Все активные"
-                                    @click="setPocketSelection(true)" />
-                                <q-btn flat dense no-caps label="Снять выбор" @click="setPocketSelection(false)" />
+                                    @click="setAccountSelection(true)" />
+                                <q-btn flat dense no-caps label="Снять выбор" @click="setAccountSelection(false)" />
                             </div>
-                            <div class="pocket-list">
-                                <q-checkbox v-for="pocket in matchingPockets" :key="pocket.id" dense
-                                    :model-value="selectedPocketIds.includes(pocket.id)" @update:model-value="togglePocket(pocket.id)"
-                                    :label="pocket.name + (pocket.archived ? ' · архив' : '')" />
-                                <div v-if="!matchingPockets.length" class="hint">Нет карманов</div>
+                            <div class="account-list">
+                                <q-checkbox v-for="account in matchingAccounts" :key="account.id" dense
+                                    :model-value="selectedAccountIds.includes(account.id)" @update:model-value="toggleAccount(account.id)"
+                                    :label="account.name + (account.archived ? ' · архив' : '')" />
+                                <div v-if="!matchingAccounts.length" class="hint">Нет счетов</div>
                             </div>
                             <div class="hint">Суммы без счёта входят в итог всегда. Выбор не скрывает строки таблицы.</div>
                         </div>
@@ -39,13 +39,13 @@
                     <q-menu anchor="bottom right" self="top right" :offset="[0,6]">
                         <div class="settings-menu">
                             <div class="menu-heading">Справочники</div>
-                            <button v-close-popup @click="pocketsOpen = true"><q-icon name="sym_o_account_balance_wallet" /><span>Карманы</span></button>
+                            <button v-close-popup @click="$router.push({ name: PAGES.Accounts })"><q-icon name="sym_o_account_balance_wallet" /><span>Счета</span></button>
                             <button v-close-popup @click="articlesOpen = true"><q-icon name="sym_o_label" /><span>Статьи расходов</span></button>
                             <q-separator class="q-my-sm" />
-                            <label class="menu-heading">Карман для новых расходов
-                                <select :value="primaryPocketId ?? ''" @change="setDefault">
+                            <label class="menu-heading">Счёт для новых расходов
+                                <select :value="primaryAccountId ?? ''" @change="setDefault">
                                     <option value="">Без счёта</option>
-                                    <option v-for="p in activePockets" :key="p.id" :value="p.id">{{ p.name }}</option>
+                                    <option v-for="p in activeAccounts" :key="p.id" :value="p.id">{{ p.name }}</option>
                                 </select>
                             </label>
                             <div class="hint">Подставляется при выборе «Расход» или «Компенсация». В строке можно выбрать другой.</div>
@@ -56,7 +56,7 @@
 
             <template v-if="!loading">
                 <SpendingTable v-if="viewMode === 'table'" :rows="journalTransactions" :summary="summary"
-                    :articles="articles" :create-article="createArticle" :pockets="pockets" :primary="primaryPocketId" :ensure-pocket="ensurePocket"
+                    :articles="articles" :create-article="createArticle" :accounts="accounts" :primary="primaryAccountId" :create-account="createAccount"
                     :empty-text="journalEmptyText" :filtered="statusFilter === 'review' || hideTechnical"
                     :undoable="!!lastEdit" @undo="undo" @focus="retained = $event" @edit="openEditor" @save="persistDecision">
                     <div class="segmented status" role="group" aria-label="Статус разбора">
@@ -75,10 +75,8 @@
             </template>
         </div>
 
-        <SpendingDirectoryDialog v-model="pocketsOpen" :entries="pockets"
-            @add="handleAddPocket" @rename="handleRenamePocket" @archive="handleArchivePocket" />
-
-        <SpendingDirectoryDialog v-model="articlesOpen" articles :entries="articles" @add="addArticle"
+        <ExpenseAccountDialog ref="dialog" :directory="directory" />
+        <SpendingDirectoryDialog v-model="articlesOpen" :entries="articles" @add="addArticle"
             @rename="(id,name) => updateArticle(id, { name })"
             @archive="(article,archived) => updateArticle(article.id, { archived })" />
         <SpendingManualEntryDialog v-model="manualOpen" :saving="creatingManual" :default-date="manualDefaultDate"
@@ -86,14 +84,18 @@
 
         <SpendingTransactionEditor v-model="editorOpen" :transaction="editingTransaction"
             :articles="articles" :create-article="createArticle"
-            :pockets="pockets" :default-pocket-id="primaryPocketId" :initial-action="editorAction"
-            :ensure-pocket="ensurePocket" @save="handleSaveDecision" @delete="handleDeleteTransaction" />
+            :accounts="accounts" :default-account-id="primaryAccountId" :initial-action="editorAction"
+            :create-account="createAccount" @save="handleSaveDecision" @delete="handleDeleteTransaction" />
     </q-page>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import { selectedExpenseAccountIds } from 'src/domain/accounts'
+import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
+import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
+import { PAGES } from 'src/router/models'
 import DateInput from 'src/components/DateInput/DateInput.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
 import SpendingTable from 'src/components/Spending/SpendingTable.vue'
@@ -115,7 +117,6 @@ import type {
     SpendingArticle,
     SpendingDecision,
     SpendingPartAction,
-    SpendingPocket,
     SpendingTransactionData,
     SpendingViewMode,
 } from 'src/domain/spending/types'
@@ -141,39 +142,40 @@ const rangeTouched = ref(false)
 const statusFilter = ref<'all' | 'review'>('all')
 const hideTechnical = ref(false)
 
-const pocketsOpen = ref(false)
+const directory = useExpenseAccounts()
+const dialog = ref<InstanceType<typeof ExpenseAccountDialog>>()
 const manualOpen = ref(false)
 const creatingManual = ref(false)
 const editorOpen = ref(false)
 const editingTransaction = ref<SpendingTransactionData | null>(null)
 const editorAction = ref<SpendingPartAction | 'split' | null>(null)
 
-const pockets = computed<SpendingPocket[]>(() => settingsRef.value.pockets ?? [])
-const selectedPocketIds = computed<string[]>(() => settingsRef.value.selectedPocketIds ?? [])
+const accounts = directory.accounts
+const selectedAccountIds = computed(() =>
+    selectedExpenseAccountIds(accounts.value, settingsRef.value.selectedAccountIds))
 const pageStyle = (offset: number) => ({ height: 'calc(100dvh - ' + offset + 'px)', minHeight: '0' })
 const prefsKey = 'dw-spending-' + (app.user?.db_name ?? 'local')
 const viewKey = prefsKey + '-view'
 const viewMode = ref<SpendingViewMode>(localStorage.getItem(viewKey) === 'daily' ? 'daily' : 'table')
-const pocketQuery = ref('')
-const matchingPockets = computed(() => {
-    const query = pocketQuery.value?.trim().toLowerCase() ?? ''
-    return pockets.value.filter(p => p.name.toLowerCase().includes(query))
+const accountQuery = ref('')
+const matchingAccounts = computed(() => {
+    const query = accountQuery.value?.trim().toLowerCase() ?? ''
+    return accounts.value.filter(p => p.name.toLowerCase().includes(query))
 })
-const pocketCaption = computed(() => {
-    const ids = selectedPocketIds.value
+const accountCaption = computed(() => {
+    const ids = selectedAccountIds.value
     if (!ids.length) return 'Только без счёта'
-    if (ids.length === 1) return pockets.value.find(p => p.id === ids[0])?.name ?? 'Один карман'
-    return ids.length === pockets.value.length ? 'Все карманы' : 'Карманы · ' + ids.length
+    if (ids.length === 1) return accounts.value.find(p => p.id === ids[0])?.name ?? 'Один счёт'
+    return ids.length === accounts.value.length ? 'Все счета' : 'Счета · ' + ids.length
 })
-const defaultPocket = ref(localStorage.getItem(prefsKey + '-pocket'))
-const activePockets = computed(() => pockets.value.filter(p => !p.archived))
-const primaryPocketId = computed(() => {
-    if (defaultPocket.value === '') return undefined
-    return (activePockets.value.find(p => p.id === defaultPocket.value) ?? activePockets.value[0])?.id
+const defaultAccount = ref(localStorage.getItem(prefsKey + '-account') ?? localStorage.getItem(prefsKey + '-pocket'))
+const activeAccounts = computed(() => accounts.value.filter(p => !p.archived))
+const primaryAccountId = computed(() => {
+    return activeAccounts.value.find(p => p.id === defaultAccount.value)?.id
 })
 const setDefault = (e: Event) => {
-    defaultPocket.value = (e.target as HTMLSelectElement).value
-    localStorage.setItem(prefsKey + '-pocket', defaultPocket.value)
+    defaultAccount.value = (e.target as HTMLSelectElement).value
+    localStorage.setItem(prefsKey + '-account', defaultAccount.value)
 }
 const articlesOpen = ref(false)
 const articles = computed(() => [...(settingsRef.value.articles ?? [])].sort((a,b) => a.name.localeCompare(b.name, 'ru')))
@@ -196,10 +198,10 @@ const createArticle = (select: (id: string) => void) => {
 const retained = ref('')
 watch([fromDate, toDate, statusFilter, hideTechnical, viewMode], () => { retained.value = '' })
 
-const summary = computed(() => calcSpendingSummary(transactions.value, pockets.value, {
+const summary = computed(() => calcSpendingSummary(transactions.value, accounts.value, {
     from: fromDate.value || undefined,
     to: toDate.value || undefined,
-    pocketIds: selectedPocketIds.value,
+    accountIds: selectedAccountIds.value,
 }))
 
 const journalTransactions = computed(() => listSpendingJournal(transactions.value, {
@@ -237,53 +239,29 @@ const setViewMode = (mode: SpendingViewMode) => {
     localStorage.setItem(viewKey, mode)
 }
 
-const setPocketSelection = (all: boolean) => {
-    settingsRef.value.selectedPocketIds = all ? activePockets.value.map(p => p.id) : []
+const setAccountSelection = (all: boolean) => {
+    settingsRef.value.selectedAccountIds = all ? undefined : []
 }
 
-const togglePocket = (id: string) => {
-    const current = [...selectedPocketIds.value]
+const toggleAccount = (id: string) => {
+    const current = [...selectedAccountIds.value]
     const index = current.indexOf(id)
     if (index >= 0) current.splice(index, 1)
     else current.push(id)
-    settingsRef.value.selectedPocketIds = current
+    settingsRef.value.selectedAccountIds = current
 }
 
-const ensurePocket = (name: string): string => {
-    const trimmed = name.trim()
-    const existing = pockets.value.find(pocket =>
-        pocket.name.trim().toLowerCase() === trimmed.toLowerCase())
-    if (existing) return existing.id
-    const pocket: SpendingPocket = {
-        id: createSpendingId('pocket'),
-        name: trimmed,
-        createdAt: new Date().toISOString(),
-    }
-    settingsRef.value.pockets = [...pockets.value, pocket]
-    settingsRef.value.selectedPocketIds = [...selectedPocketIds.value, pocket.id]
-    return pocket.id
-}
-
-const handleAddPocket = (name: string) => {
-    ensurePocket(name)
-}
-
-const handleRenamePocket = (id: string, name: string) => {
-    settingsRef.value.pockets = pockets.value.map(pocket =>
-        pocket.id === id ? { ...pocket, name } : pocket)
-}
-
-const handleArchivePocket = (pocket: { id: string }, archived: boolean) => {
-    settingsRef.value.pockets = pockets.value.map(item => {
-        if (item.id !== pocket.id) return item
-        const copy = { ...item }
-        if (archived) copy.archived = true
-        else delete copy.archived
-        return copy
+const createAccount = (select: (id: string) => void) => {
+    dialog.value?.open(undefined, id => {
+        select(id)
+        if (!selectedAccountIds.value.includes(id)) {
+            $q.notify({ message: 'Новый счёт не входит в выбранные итоги', actions: [
+                { label: 'Включить', color: 'white', handler: () => {
+                    if (!selectedAccountIds.value.includes(id)) toggleAccount(id)
+                } },
+            ] })
+        }
     })
-    if (archived) {
-        settingsRef.value.selectedPocketIds = selectedPocketIds.value.filter(id => id !== pocket.id)
-    }
 }
 
 const loadTransactions = async () => {
@@ -407,6 +385,7 @@ onMounted(async () => {
     window.addEventListener('pagehide', flushSettings)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     try {
+        await directory.init()
         await settingsRef.initFromDB()
     } catch (error) {
         console.error('Не удалось загрузить настройки «Трат»:', error)
@@ -464,7 +443,7 @@ onBeforeUnmount(() => {
 .status button { height: 24px; }
 .badge { padding: 1px 6px; background: #fbe9c9; color: #874409; border-radius: 12px; font-size: 11px; }
 .noise { font-size: 12px; margin: 0 4px; white-space: nowrap; }
-.pocket-picker {
+.account-picker {
     display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 210px; padding: 0 8px;
     background: #fff; border: 1px solid #cfd9d6; border-radius: 5px; height: 32px;
     cursor: pointer; font: inherit; color: #34564e;
@@ -476,7 +455,7 @@ onBeforeUnmount(() => {
 }
 .add-btn { min-height: 32px; font-size: 12px; padding: 0 12px; flex-shrink: 0; }
 .spending-settings { color: #536d67; font-size: 12px; }
-.settings-menu, .pocket-menu { width: 290px; padding: 12px; font-size: 13px; color: #29463f; }
+.settings-menu, .account-menu { width: 290px; padding: 12px; font-size: 13px; color: #29463f; }
 .menu-heading { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
 .settings-menu button {
     display: flex; align-items: center; gap: 9px; padding: 8px; background: transparent; border: 0;
@@ -485,10 +464,10 @@ onBeforeUnmount(() => {
     .q-icon { font-size: 17px; }
 }
 .settings-menu select { display: block; width: 100%; background: white; padding: 7px; color: inherit; border: 1px solid #cfd9d6; border-radius: 5px; margin-top: 6px; font-weight: 400; }
-.pocket-list { display: flex; flex-direction: column; max-height: 35vh; overflow: auto; margin: 6px 0; }
-.pocket-list .q-checkbox { padding: 7px 2px; overflow-wrap: anywhere; flex: none; }
-.pocket-list .q-checkbox:hover { background: #f0f5f3; }
-.pocket-menu :deep(.q-btn) { font-size: 12px; }
+.account-list { display: flex; flex-direction: column; max-height: 35vh; overflow: auto; margin: 6px 0; }
+.account-list .q-checkbox { padding: 7px 2px; overflow-wrap: anywhere; flex: none; }
+.account-list .q-checkbox:hover { background: #f0f5f3; }
+.account-menu :deep(.q-btn) { font-size: 12px; }
 .hint { color: #60736e; font-size: 12px; line-height: 1.5; }
 @media (max-width: 1280px) {
     .spending-toolbar { gap: 7px; padding-inline: 7px; }
@@ -499,6 +478,6 @@ onBeforeUnmount(() => {
     .add-btn :deep(.q-icon) { margin: 0; }
     .total { font-size: 0; gap: 0; }
     .total strong { font-size: 13px; }
-    .pocket-picker { padding-inline: 5px; gap: 3px; }
+    .account-picker { padding-inline: 5px; gap: 3px; }
 }
 </style>

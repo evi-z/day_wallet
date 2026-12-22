@@ -5,7 +5,7 @@ import { createDefaultSpendingSettings, normalizeSpendingSettings } from 'src/do
 
 const remoteBinding = () => (app.userDb!.isSyncActive ? app.userDb! : undefined)
 
-/** Настройки «Трат»: карманы, выбранные карманы и режим просмотра. */
+/** Настройки «Трат»: статьи, фильтр и режим просмотра. */
 export const useSpendingSettingsRef = () => {
     return useDatabaseDocumentRef<SpendingSettingsDBData>({
         initFn: async () => {
@@ -13,20 +13,8 @@ export const useSpendingSettingsRef = () => {
             if (!doc) {
                 await app.userDb!.createSpendingSettings(createDefaultSpendingSettings())
                 doc = await app.userDb!.fetchSpendingSettings()
-            } else {
-                const normalized = normalizeSpendingSettings(doc)
-                const changed = JSON.stringify(normalized) !== JSON.stringify({
-                    pockets: doc.pockets,
-                    articles: doc.articles ?? [],
-                    selectedPocketIds: doc.selectedPocketIds,
-                    viewMode: doc.viewMode,
-                })
-                if (changed) {
-                    await app.userDb!.saveSpendingSettings({ ...doc, ...normalized })
-                    doc = await app.userDb!.fetchSpendingSettings()
-                }
             }
-            return doc!
+            return { ...doc!, ...normalizeSpendingSettings(doc) }
         },
         saveFn: (doc) => app.userDb!.saveSpendingSettings(doc),
         bindToRemote: remoteBinding(),

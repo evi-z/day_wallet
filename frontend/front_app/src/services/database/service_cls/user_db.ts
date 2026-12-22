@@ -1,4 +1,5 @@
-import { BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
+import { accountColors, type ExpenseAccount } from 'src/domain/accounts'
+import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentCalendarFactValuesData, PeriodDocumentCalendarFactValuesDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
 import type { SpendingSettingsData, SpendingTransactionData } from 'src/domain/spending/types'
 import { sortBudgetPeriods } from 'src/domain/budget/periods'
@@ -181,9 +182,36 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         })
     }
 
+    async loadExpenseAccounts(): Promise<ExpenseAccountsDBData> {
+        const id = UserDBDataType.expense_accounts
+        const doc = await this.getByIdOrNull<ExpenseAccountsDBData>(id)
+        if (doc) return doc
+        // Сохраняем ID уже разобранных операций локального прототипа.
+        const old = await this.getByIdOrNull<{ pockets?: ExpenseAccount[] }>('spending_settings')
+        const accounts = (old?.pockets ?? []).map((a, i) => ({
+            ...a, color: a.color ?? accountColors[i % accountColors.length]!,
+        }))
+        const now = new Date().toISOString()
+        try {
+            await this.db.put({ _id: id, type: id, accounts, created_at: now, updated_at: now })
+        } catch (error) {
+            if ((error as { status?: number }).status !== 409) throw error
+        }
+        return this.db.get<ExpenseAccountsDBData>(id)
+    }
+
+    async saveExpenseAccounts(doc: ExpenseAccountsDBData) {
+        return this.db.put({ ...doc, updated_at: new Date().toISOString() })
+    }
+
     /** Получает настройки раздела «Траты» */
     async fetchSpendingSettings() {
-        return this.getByIdOrNull<SpendingSettingsDBData>('spending_settings')
+        const doc = await this.getByIdOrNull<SpendingSettingsDBData & {
+            selectedPocketIds?: string[], pockets?: unknown[]
+        }>('spending_settings')
+        if (!doc) return null
+        const { selectedPocketIds, pockets, ...settings } = doc
+        return { ...settings, selectedAccountIds: settings.selectedAccountIds ?? selectedPocketIds }
     }
 
     /** Сохраняет настройки раздела «Траты» */
@@ -220,6 +248,15 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
                 !!doc
                 && !(doc as { _deleted?: boolean })._deleted
                 && (doc as { type?: string }).type === UserDBDataType.spending_transaction)
+            .map(doc => {
+                for (const part of doc.decision.parts ?? []) {
+                    if ('pocketId' in part && typeof part.pocketId === 'string') {
+                        part.accountId ??= part.pocketId
+                        delete part.pocketId
+                    }
+                }
+                return doc
+            })
     }
 
     /** Создаёт операцию раздела «Траты» */
