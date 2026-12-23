@@ -27,3 +27,17 @@ export const moveExpenseAccount = (accounts: ExpenseAccount[], id: string, step:
 /** Порядок всегда задаёт справочник. Явный выбор позволяет посмотреть и архив. */
 export const selectedExpenseAccountIds = (accounts: ExpenseAccount[], ids?: string[]) =>
     accounts.filter(a => ids ? ids.includes(a.id) : !a.archived).map(a => a.id)
+
+export type ExpenseAccountReference = {
+    type?: string
+    accountId?: string
+    decision?: { parts?: { accountId?: string, pocketId?: string }[] }
+}
+
+export function expenseAccountInUse(id: string, docs: ExpenseAccountReference[]) {
+    return docs.some(doc => {
+        if (doc.type === 'document' || doc.type === 'pulse_fact') return doc.accountId === id
+        return doc.type === 'spending_transaction' &&
+            doc.decision?.parts?.some(part => (part.accountId ?? part.pocketId) === id)
+    })
+}

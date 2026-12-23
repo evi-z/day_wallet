@@ -33,5 +33,38 @@ export const useExpenseAccounts = () => {
             busy.value = false
         }
     }
-    return { accounts, init: doc.initFromDB, busy, save }
+    const canRemove = async (account: ExpenseAccount) => {
+        if (busy.value) return
+        busy.value = true
+        try {
+            const reason = await db.accountRemovalBlocker(account.id)
+            if (reason) {
+                $q.notify({ type: 'warning', message: reason })
+                return
+            }
+            if (!accounts.value.some(a => a.id === account.id && a.name === account.name)) {
+                $q.notify({ type: 'warning', message: 'Список счетов изменился. Проверьте его ещё раз.' })
+                return
+            }
+        } catch {
+            $q.notify({ type: 'negative', message: 'Не удалось проверить связи. Счёт сохранён.' })
+            return
+        } finally {
+            busy.value = false
+        }
+        return true
+    }
+    const remove = async (account: ExpenseAccount) => {
+        if (!await canRemove(account)) return
+        $q.dialog({
+            title: 'Удалить счёт «' + account.name + '»?',
+            message: 'Счёт пуст. Восстановить его из архива будет нельзя.',
+            cancel: { label: 'Отмена', flat: true },
+            ok: { label: 'Удалить', color: 'negative' },
+        }).onOk(async () => {
+            // Пока открыто подтверждение, могли прийти новые записи с другого устройства.
+            if (await canRemove(account)) await save(accounts.value.filter(a => a.id !== account.id))
+        })
+    }
+    return { accounts, init: doc.initFromDB, busy, save, remove }
 }

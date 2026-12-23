@@ -1,6 +1,6 @@
 import { planPulseChange, resolvePulse, type AllocationPeriod, overlappingPeriod, pulseFactId, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
 import { isIsoDate } from 'src/domain/budget/periods'
-import { accountColors, type ExpenseAccount } from 'src/domain/accounts'
+import { accountColors, expenseAccountInUse, type ExpenseAccountReference, type ExpenseAccount } from 'src/domain/accounts'
 import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
 import type { SpendingSettingsData, SpendingTransactionData } from 'src/domain/spending/types'
@@ -221,6 +221,20 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
             if ((error as { status?: number }).status !== 409) throw error
         }
         return this.db.get<ExpenseAccountsDBData>(id)
+    }
+
+    async accountRemovalBlocker(id: string) {
+        // Проверяем всю историю, включая оставшиеся после удаления периода факты
+        // и альтернативные версии документов, ещё не выбранные при синхронизации.
+        const { rows } = await this.db.allDocs<ExpenseAccountReference>({ include_docs: true, conflicts: true })
+        const docs = rows.flatMap(row => row.doc ? [row.doc] : [])
+        if (docs.some(doc => doc._id === 'expense_accounts' && doc._conflicts?.length))
+            return 'Сначала разрешите конфликт версий списка счетов.'
+        const versions = await Promise.all(docs.flatMap(doc =>
+            (doc._conflicts ?? []).map(rev => this.db.get<ExpenseAccountReference>(doc._id, { rev }))))
+        if (expenseAccountInUse(id, [...docs, ...versions]))
+            return 'У счёта есть периоды Пульса, дневные суммы или операции. Чтобы скрыть счёт и сохранить историю, используйте архив.'
+        return ''
     }
 
     async saveExpenseAccounts(doc: ExpenseAccountsDBData) {

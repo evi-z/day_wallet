@@ -41,6 +41,10 @@
                         :disable="busy" @click="archive(account)">
                         <q-tooltip>В архив. Операции сохранятся</q-tooltip>
                     </q-btn>
+                    <q-btn flat dense round icon="sym_o_delete" class="remove-account"
+                        :aria-label="'Удалить · ' + account.name" :disable="busy" @click="directory.remove(account)">
+                        <q-tooltip>Удалить пустой счёт</q-tooltip>
+                    </q-btn>
                 </div>
                 <details v-if="archived.length">
                     <summary>Архив · {{ archived.length }}</summary>
@@ -50,6 +54,10 @@
                         <q-space />
                         <q-btn flat dense no-caps color="primary" label="Восстановить" :disable="busy"
                             @click="archive(account)" />
+                        <q-btn flat dense round icon="sym_o_delete" class="remove-account"
+                            :aria-label="'Удалить · ' + account.name" :disable="busy" @click="directory.remove(account)">
+                            <q-tooltip>Удалить пустой счёт</q-tooltip>
+                        </q-btn>
                     </div>
                 </details>
             </template>
@@ -191,6 +199,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.remove-account:hover { color: var(--q-negative); }
 .metric { display: inline-grid; text-align: right; color: #076452; min-width: 94px; text-decoration: none; font-size: 13px; font-variant-numeric: tabular-nums; }
 .metric:hover { text-decoration: underline; }
 .metric small { color: #627871; font-size: 11px; }
