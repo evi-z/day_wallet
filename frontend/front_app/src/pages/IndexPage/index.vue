@@ -27,7 +27,7 @@
                     </q-list>
                 </q-btn-dropdown>
                 <q-tabs v-model="selected" dense no-caps align="left" class="pulse-tabs" active-color="primary">
-                    <q-tab v-for="tab in tabs" :key="tab._id" :name="tab._id" :label="tab.name"
+                    <q-tab v-for="tab in displayedTabs" :key="tab._id" :name="tab._id" :label="tab.name"
                         :title="tab.from_date + ' — ' + tab.to_date" />
                 </q-tabs>
                 <q-btn v-if="current" dense flat no-caps color="primary" icon="sym_o_tune"
@@ -35,13 +35,20 @@
                 <q-btn v-if="current" flat dense round icon="sym_o_more_vert" aria-label="Действия периода">
                     <q-menu><q-list dense>
                         <q-item clickable v-close-popup @click="editor?.show(current)"><q-item-section>Изменить период</q-item-section></q-item>
+                        <q-item clickable v-close-popup @click="visibility?.show()"><q-item-section>Видимость периодов</q-item-section></q-item>
+                        <q-separator />
                         <q-item clickable v-close-popup @click="remove(current)"><q-item-section>Удалить период</q-item-section></q-item>
                     </q-list></q-menu>
                 </q-btn>
                 <q-btn v-if="account && !account.archived && current" flat dense round icon="sym_o_add"
                     aria-label="Добавить период" @click="editor?.show()" />
             </div>
-            <div v-if="!current" class="column flex-center q-pa-xl q-gutter-sm">
+            <div v-if="!current && tabs.length" class="column flex-center q-pa-xl q-gutter-sm">
+                <div class="text-subtitle1">Все периоды скрыты</div>
+                <q-btn flat no-caps color="primary" label="Видимость периодов" @click="visibility?.show()" />
+                <q-btn v-if="!account?.archived" unelevated no-caps color="primary" label="Создать период" @click="editor?.show()" />
+            </div>
+            <div v-else-if="!current" class="column flex-center q-pa-xl q-gutter-sm">
                 <div class="text-subtitle1">{{ account ? 'На этом счёте пока нет периодов' : 'Создайте первый расходный счёт' }}</div>
                 <q-btn v-if="!account" unelevated no-caps color="primary" label="Создать счёт" @click="addAccount" />
                 <q-btn v-else-if="!account.archived" unelevated no-caps color="primary" label="Создать период" @click="editor?.show()" />
@@ -60,6 +67,8 @@
                 <PeriodDocumentBody :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
                     @edit="editor?.show(current)" @refresh="reload()" />
             </div>
+            <PulseVisibilityDialog v-if="account" :key="'visibility-' + account.id" ref="visibility"
+                :account="account.name" :periods="tabs" :hidden="hidden" @apply="applyVisibility" />
             <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
                 :periods="tabs" :budgets="budgets" @saved="saved" />
         </template>
@@ -80,6 +89,8 @@ import type { BudgetPeriodDBData, PeriodDocumentDBData, SpendingTransactionDBDat
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
 import app from 'src/services/app'
 import { PAGES } from 'src/router/models'
+import PulseVisibilityDialog from './PulseVisibilityDialog.vue'
+import { usePersistentState } from 'src/components/Budget/useBudgetPageState'
 import PulsePeriodDialog from './PulsePeriodDialog.vue'
 import PeriodDocumentBody from './PeriodDocumentBody/index.vue'
 
@@ -101,6 +112,18 @@ const linked = computed(() => current.value && resolvePulse(current.value, budge
 const facts = shallowRef<PulseFact[]>([])
 const transactions = shallowRef<SpendingTransactionDBData[]>([])
 const key = 'dw-pulse-' + (app.user?.db_name ?? 'local')
+const visibility = ref<InstanceType<typeof PulseVisibilityDialog>>()
+const { state: hidden } = usePersistentState<string[]>({
+    key: () => key + ':hidden-periods',
+    defaultValue: () => [],
+    parse: raw => {
+        try {
+            const ids: unknown = JSON.parse(raw)
+            if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) return ids
+        } catch { /* При повреждении настройки показываем все периоды. */ }
+    },
+    serialize: ids => JSON.stringify(ids),
+})
 const accountId = ref(localStorage.getItem(key) ?? '')
 const account = computed(() => accounts.value.find(a => a.id === accountId.value))
 const selected = ref('')
@@ -108,6 +131,11 @@ const unassigned = computed(() => periods.value.filter(p => !p.accountId || !['m
 const tabs = computed(() => periods.value.filter(p => p.accountId === accountId.value && !!p.accountId &&
     (p.source === 'manual' || p.source === 'spending'))
     .sort((a,b) => pulseIso(a.from_date).localeCompare(pulseIso(b.from_date))))
+const visibleTabs = computed(() => tabs.value.filter(p => !hidden.value.includes(p._id)))
+// Прямой переход из Счетов или Распределений временно открывает скрытый период.
+const displayedTabs = computed(() => selected.value === target && hidden.value.includes(target)
+    ? tabs.value.filter(p => p._id === target || !hidden.value.includes(p._id))
+    : visibleTabs.value)
 const current = computed(() => tabs.value.find(p => p._id === selected.value))
 const days = computed(() => pulseDays(accountId.value, facts.value, transactions.value))
 const choose = (id: string) => {
@@ -115,9 +143,13 @@ const choose = (id: string) => {
     localStorage.setItem(key, id)
     const saved = localStorage.getItem(key + ':' + id)
     const today = todayIso()
-    selected.value = (tabs.value.find(p => p._id === saved) ??
-        tabs.value.find(p => pulseIso(p.from_date) <= today && pulseIso(p.to_date) >= today) ??
-        tabs.value.at(-1))?._id ?? ''
+    selected.value = (visibleTabs.value.find(p => p._id === saved) ??
+        visibleTabs.value.find(p => pulseIso(p.from_date) <= today && pulseIso(p.to_date) >= today) ??
+        visibleTabs.value.at(-1))?._id ?? ''
+}
+const applyVisibility = (ids: string[]) => {
+    hidden.value = ids
+    if (!selected.value || ids.includes(selected.value)) choose(accountId.value)
 }
 watch(selected, id => { if (id && id !== target) localStorage.setItem(key + ':' + accountId.value, id) })
 const addAccount = () => accountEditor.value?.open(undefined, choose)
