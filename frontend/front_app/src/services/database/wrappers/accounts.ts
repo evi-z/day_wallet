@@ -42,7 +42,7 @@ export const useExpenseAccounts = () => {
                 $q.notify({ type: 'warning', message: reason })
                 return
             }
-            if (!accounts.value.some(a => a.id === account.id && a.name === account.name)) {
+            if (!accounts.value.some(a => a.archived && a.id === account.id && a.name === account.name)) {
                 $q.notify({ type: 'warning', message: 'Список счетов изменился. Проверьте его ещё раз.' })
                 return
             }
@@ -58,7 +58,7 @@ export const useExpenseAccounts = () => {
         if (!await canRemove(account)) return
         $q.dialog({
             title: 'Удалить счёт «' + account.name + '»?',
-            message: 'Счёт пуст. Восстановить его из архива будет нельзя.',
+            message: 'После удаления восстановить счёт будет нельзя.',
             cancel: { label: 'Отмена', flat: true },
             ok: { label: 'Удалить', color: 'negative' },
         }).onOk(async () => {

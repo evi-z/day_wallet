@@ -41,10 +41,6 @@
                         :disable="busy" @click="archive(account)">
                         <q-tooltip>В архив. Операции сохранятся</q-tooltip>
                     </q-btn>
-                    <q-btn flat dense round icon="sym_o_delete" class="remove-account"
-                        :aria-label="'Удалить · ' + account.name" :disable="busy" @click="directory.remove(account)">
-                        <q-tooltip>Удалить пустой счёт</q-tooltip>
-                    </q-btn>
                 </div>
                 <details v-if="archived.length">
                     <summary>Архив · {{ archived.length }}</summary>
@@ -54,9 +50,9 @@
                         <q-space />
                         <q-btn flat dense no-caps color="primary" label="Восстановить" :disable="busy"
                             @click="archive(account)" />
-                        <q-btn flat dense round icon="sym_o_delete" class="remove-account"
-                            :aria-label="'Удалить · ' + account.name" :disable="busy" @click="directory.remove(account)">
-                            <q-tooltip>Удалить пустой счёт</q-tooltip>
+                        <q-btn v-if="removable.has(account.id)" flat dense round icon="sym_o_delete" class="remove-account"
+                            :aria-label="'Удалить навсегда · ' + account.name" :disable="busy" @click="directory.remove(account)">
+                            <q-tooltip>Удалить навсегда</q-tooltip>
                         </q-btn>
                     </div>
                 </details>
@@ -98,7 +94,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
-import { moveExpenseAccount, type ExpenseAccount } from 'src/domain/accounts'
+import { expenseAccountInUse, moveExpenseAccount, type ExpenseAccount } from 'src/domain/accounts'
 import { calcSavingsOverview, roundMoney } from 'src/domain/budget/calc'
 import { formatMoney } from 'src/domain/budget/format'
 import { useRoute, useRouter } from 'vue-router'
@@ -139,9 +135,21 @@ const loadData = async () => {
         db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchPulseParameters(),
     ])
     const periods = docs.filter(p => p.accountId && ['manual', 'spending'].includes(p.source))
-    return { periods, facts, transactions, mains }
+    return { docs, periods, facts, transactions, mains }
 }
 const data = ref<Awaited<ReturnType<typeof loadData>>>()
+const removable = computed(() => {
+    const ids = new Set<string>()
+    if (!archived.value.length || !data.value || overviewFailed.value ||
+        conflicts.value.some(v => v._id === 'expense_accounts')) return ids
+    const { docs, facts, transactions } = data.value
+    const references = [...docs, ...facts.map(f => ({ type: 'pulse_fact', accountId: f.accountId })),
+        ...transactions, ...conflicts.value]
+    for (const account of archived.value) {
+        if (!expenseAccountInUse(account.id, references)) ids.add(account.id)
+    }
+    return ids
+})
 type Metric = { label: string, amount: number, to: { name: string, query: Record<string, string> } }
 const overview = computed(() => {
     const result: Record<string, { links: Metric[], caption: string, error: boolean }> = {}

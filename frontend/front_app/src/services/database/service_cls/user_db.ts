@@ -233,7 +233,7 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         const versions = await Promise.all(docs.flatMap(doc =>
             (doc._conflicts ?? []).map(rev => this.db.get<ExpenseAccountReference>(doc._id, { rev }))))
         if (expenseAccountInUse(id, [...docs, ...versions]))
-            return 'У счёта есть периоды Пульса, дневные суммы или операции. Чтобы скрыть счёт и сохранить историю, используйте архив.'
+            return 'У счёта есть связанные записи в Пульсе или Тратах. Счёт останется в архиве.'
         return ''
     }
 
