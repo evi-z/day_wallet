@@ -29,6 +29,10 @@ test('Перенос остатка предлагает полный или ч�
     assert.deepEqual(suggestion, { remaining: 12000, reserve: 3000, withReserve: 15000, hasReserve: true })
     assert.deepEqual(carryoverSuggestion({ funds: { limitRemaining: -500, reserve: -2 } }),
         { remaining: 0, reserve: 0, withReserve: 0, hasReserve: false })
+    assert.deepEqual(carryoverSuggestion({ funds: { limitRemaining: -500, reserve: 2000 } }),
+        { remaining: 0, reserve: 1500, withReserve: 1500, hasReserve: true })
+    assert.deepEqual(carryoverSuggestion({ funds: { limitRemaining: 5000, reserve: -2000 } }),
+        { remaining: 3000, reserve: 0, withReserve: 3000, hasReserve: false })
     const source: PulsePeriod = {
         _id: 'sep', accountId: 'life', source: 'manual', name: 'Сентябрь',
         from_date: '15.09.2026', to_date: '14.10.2026',
@@ -201,9 +205,8 @@ test('Резерв на дату удерживается до даты и не 
     }
     const before = calculatePeriod({ days, budget: 0, weekendPlan: 0, facts: {}, todayIso: '2027-01-04', activeScenario })
     assert.equal(before.summary.reservedTotal, 300)
-    assert.ok(before.plans[0]! < before.plans[3]!)
-    assert.equal(before.plans[2], 175)
-    assert.equal(before.plans[3], 250)
+    assert.deepEqual(before.plans, [140, 175, 175, 175, 175])
+    assert.equal(before.plans.slice(1).reduce((a, b) => a + b, 0) + before.summary.reservedTotal, 1000)
     const spent = calculatePeriod({
         days, budget: 0, weekendPlan: 0,
         facts: { '07.01.2027': 300 }, todayIso: '2027-01-07', activeScenario,
@@ -234,4 +237,19 @@ test('Обратный расчёт темпа и сверка остатка н
     assert.deepEqual(reconcilePulseBalance({ calculatedRemaining: 14000, knownRemaining: 13500 }),
         { calculatedRemaining: 14000, knownRemaining: 13500, adjustment: -500, matches: false })
     assert.equal(reconcilePulseBalance({ calculatedRemaining: 14000, knownRemaining: 14000 }).matches, true)
+})
+
+test('Резерв удерживается ровно один раз в своей части, в том числе на границе', () => {
+    const days = [21,22,23,24].map(n => day('2026-12-' + n))
+    const parts = [0,2].map(i => ({ id: String(i), start: days[i]!.iso, limit: 2000, weekendPlan: null }))
+    for (const index of [2,3]) {
+        const reserves = [{ id: 'r', title: 'Покупка', date: days[index]!.iso, amount: 1000 }]
+        const input = { days, budget: 4000, weekendPlan: 0, facts: {}, todayIso: '2026-12-20' }
+        const split = calculatePeriod({ ...input, activeScenario: { limit: 4000, parts, reserves } })
+        assert.deepEqual(split.plans, [1000,1000,500,500])
+        assert.equal(split.summary.reservedTotal, 1000)
+        assert.deepEqual(calculatePeriod({ ...input, activeScenario: { limit: 4000, reserves } }).plans, [750,750,750,750])
+        assert.throws(() => validatePulseScenario({ fromIso: days[0]!.iso, toIso: days[3]!.iso,
+            scenario: { limit: 4000, parts: [{ ...parts[0]!, limit: -100 }, { ...parts[1]!, limit: 4100 }] } }), /отрицательным/)
+    }
 })

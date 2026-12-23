@@ -65,12 +65,15 @@ export const resolveActiveScenario = (period: PulsePeriod, scenarios: PulseScena
 }
 
 export const carryoverSuggestion = (summary: { funds: { limitRemaining: number, reserve: number } }) => {
-    const remaining = roundMoney(Math.max(0, summary.funds.limitRemaining))
-    const reserve = roundMoney(Math.max(0, summary.funds.reserve))
+    // Перерасход лимита уже уменьшил запас. Лимит выше доступной
+    // суммы тоже не создаёт дополнительных средств для переноса.
+    const available = roundMoney(Math.max(0, summary.funds.limitRemaining + summary.funds.reserve))
+    const remaining = roundMoney(Math.min(available, Math.max(0, summary.funds.limitRemaining)))
+    const reserve = roundMoney(available - remaining)
     return {
         remaining,
         reserve,
-        withReserve: roundMoney(remaining + reserve),
+        withReserve: available,
         hasReserve: reserve > 0,
     }
 }

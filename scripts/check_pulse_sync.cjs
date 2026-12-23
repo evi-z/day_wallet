@@ -355,6 +355,10 @@ async function main() {
         // Прикидка меняет экран, но не REST и не сохраняется.
         await paramsPanel(a).getByRole('button', { name: 'Прикидка', exact: true }).click()
         await a.getByText('Прикидка · изменения не применены', { exact: false }).waitFor()
+        assert.ok(await a.locator('.pulse-toolbar').evaluate(el => el.inert))
+        assert.equal(await a.locator('.daily-input').count(), 0)
+        assert.equal(await a.locator('.adjustment-section').count(), 0)
+        assert.ok(await fieldInput(a, 'План на выходные', paramsPanel(a)).evaluate(input => input.readOnly))
         await paramsPanel(a).getByText('Оставить', { exact: true }).click()
         await fillMoney(a, 'Оставить к концу', 5000, paramsPanel(a))
         await until('preview limit on screen', async () => money(await limitText(a)) === 30000)
@@ -382,6 +386,18 @@ async function main() {
         await until('reverse estimate shown', async () => /Прогноз:.*(экономия|нехватка)/s.test(await paramsPanel(a).locator('.estimate-fields').innerText()))
         await paramsPanel(a).getByRole('button', { name: 'Разбить период', exact: true }).click()
         await a.locator('.part-select').waitFor()
+        await a.locator('.part-editor .wallet-date').click()
+        const boundary = a.locator('.date-panel input')
+        await boundary.fill('01.01.2027')
+        await boundary.press('Enter')
+        await a.locator('.date-panel').waitFor({ state: 'hidden' })
+        await fillMoney(a, 'Лимит части', 12000, a.locator('.part-editor').last())
+        await until('redistribute without changing total', async () =>
+            money(await fieldInput(a, 'Лимит части', a.locator('.part-editor').first()).inputValue()) === 18000 &&
+            money(await limitText(a)) === 30000)
+        await a.locator('.part-select').click()
+        await a.locator('.q-menu .q-item').filter({ hasText: 'Часть 2' }).click()
+        await until('calendar follows selected part', async () => await a.locator('.page-table tbody tr').count() === 14)
         await a.locator('.estimate-banner').getByRole('button', { name: 'Сохранить как сценарий', exact: true }).click()
         await until('saved scenario synced', async () => {
             const view = await read()
@@ -435,14 +451,27 @@ async function main() {
 
         // Два устройства офлайн выбирают разные основные варианты: конфликт выбора
         // разрешается явно, а сохранённые варианты не теряются.
-        const second = await b.evaluate(async ({ pulse }) => {
-            const result = await app.userDb.savePulseScenario({
-                periodId: pulse, name: 'Второй', limit: 40000, weekendPlan: null, parts: [], reserves: [],
-            })
-            return result.id
-        }, { pulse })
-        const secondId = second.slice(('pulse_scenario:' + pulse + ':').length)
+        await b.bringToFront()
+        await scenarioRow(b, 'Праздники').getByText('Показать', { exact: true }).click()
+        await fillMoney(b, 'Название варианта', 'Второй', paramsPanel(b))
+        await fillMoney(b, 'Жить на сумму', 40000, paramsPanel(b))
+        await b.locator('.estimate-banner').getByText('Сохранить как сценарий').click()
         await until('second scenario synced', async () => (await read()).scenarios.length === 2)
+        const copied = await read()
+        assert.equal(copied.active_scenario_id, holidayId)
+        assert.equal(copied.summary.funds.limit, 30000)
+        assert.equal(copied.parts[1].start, '2027-01-01')
+        const second = copied.scenarios.find(s => s.name === 'Второй')
+        assert.equal(second.limit, 40000)
+        await scenarioRow(b, 'Второй').getByText('Изменить', { exact: true }).click()
+        await fillMoney(b, 'Жить на сумму', 39000, paramsPanel(b))
+        await b.locator('.estimate-banner').getByText('Сохранить изменения').click()
+        await until('explicit edit preserves active selection', async () => {
+            const v = await read()
+            return v.scenarios.length === 2 && v.active_scenario_id === holidayId &&
+                v.scenarios.find(s => s.id === second.id)?.limit === 39000 && v.summary.funds.limit === 30000
+        })
+        const secondId = second.id.slice(('pulse_scenario:' + pulse + ':').length)
         await until('both devices see second scenario', async () => {
             await a.bringToFront()
             const one = await scenarioRow(a, 'Второй').count()
@@ -454,7 +483,7 @@ async function main() {
         await b.context().setOffline(true)
         await a.bringToFront()
         await scenarioRow(a, 'Второй').getByRole('button', { name: 'Сделать основным', exact: true }).click()
-        await until('local scenario choice A', async () => money(await limitText(a)) === 40000)
+        await until('local scenario choice A', async () => money(await limitText(a)) === 39000)
         await b.bringToFront()
         await paramsPanel(b).getByRole('button', { name: 'Вернуться к доступной сумме', exact: true }).click()
         await until('local base choice B', async () => money(await limitText(b)) === 35100)
@@ -529,6 +558,11 @@ async function main() {
         assert.equal(nextView.summary.funds.available, 34000)
         assert.equal((await read()).summary.funds.adjustments, 100)
         assert.deepEqual((await request(rest + '/savings', null, session)).totals, savingsBefore.totals)
+        await a.goto(base + '/#/?pulse=' + encodeURIComponent(nextPeriod.id))
+        await a.reload()
+        await openAdjustments(a)
+        await until('previous Pulse adjustments included in existing period', async () =>
+            (await a.locator('.carry-box').innerText()).replace(/\s/g, '').includes('34000₽'))
         console.log('PASS carryover from previous Pulse fixed in new period')
     } finally {
         await browser.close()

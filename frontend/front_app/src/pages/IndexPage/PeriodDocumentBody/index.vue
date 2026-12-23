@@ -6,7 +6,7 @@
             <q-space />
             <q-btn flat dense no-caps label="Отменить" :disable="busy" @click="cancelEstimate" />
             <q-btn flat dense no-caps color="primary" label="Сохранить как сценарий" :disable="busy || !!calcError" @click="saveEstimate" />
-            <q-btn unelevated dense no-caps color="primary" label="Применить" :disable="busy || !!calcError" @click="applyEstimate" />
+            <q-btn unelevated dense no-caps color="primary" :label="applyLabel" :disable="busy || !!calcError" @click="applyEstimate" />
         </div>
         <div class="page-container" :class="{ 'has-estimate': estimateActive }">
         <!-- Сегодня -->
@@ -90,13 +90,13 @@
                         <q-select v-if="partOptions.length > 1" :model-value="selectedPartId" @update:model-value="selectedPartId = $event"
                             :options="partOptions" dense outlined emit-value map-options options-dense class="part-select" />
                         <q-space />
-                        <q-btn v-if="manual" flat dense no-caps size="sm" label="Сверить с Тратами" @click="compare" />
-                        <q-btn icon="calendar_month" flat round dense size="sm" aria-label="Изменить период" @click="emit('edit')" />
+                        <q-btn v-if="manual && !estimateActive" flat dense no-caps size="sm" label="Сверить с Тратами" @click="compare" />
+                        <q-btn v-if="!estimateActive" icon="calendar_month" flat round dense size="sm" aria-label="Изменить период" @click="emit('edit')" />
                     </div>
                 </q-card-section>
                 <q-card-section class="no-padding card-table-section">
                     <q-table square flat class="full-height page-table" :columns="PeriodDocCalendarDataColumns"
-                        :row-key="rowKey" :rows="calendarRows" dense :rows-per-page="[0]"
+                        :row-key="rowKey" :rows="visibleCalendarRows" dense :rows-per-page="[0]"
                         v-model:pagination="initCurrentPagination" hide-bottom separator="none">
                         <template #body="props">
                             <q-tr :props="props" :class="{
@@ -113,7 +113,8 @@
                                     cell-format="currency" align-content="right" :model-value="props.row.plan" />
 
                                 <q-td :key="PeriodDocCalendarColumn.fact" :props="props" class="text-right">
-                                    <ManualFactInput v-if="manual" :date="props.row.date.iso"
+                                    <span v-if="manual && estimateActive" class="money-blur">{{ days[props.row.date.iso]?.manual == null ? '—' : formatMoney(days[props.row.date.iso]!.manual!) }}</span>
+                                    <ManualFactInput v-else-if="manual" :date="props.row.date.iso"
                                         :day="days[props.row.date.iso]" @save="changeDay" />
                                     <div v-else class="daily-readout">
                                         <q-btn v-if="days[props.row.date.iso]?.pending" flat dense round size="sm"
@@ -151,8 +152,8 @@
                         :to="budgetLink(document.allocation.periodId)" icon-right="sym_o_arrow_outward">
                         Из Распределений · <span class="money-blur">{{ formatMoney(linkedBudget) }}</span>
                     </q-btn>
-                    <MoneyInput v-else v-model="periodBudget" label="Бюджет периода" />
-                    <MoneyInput v-model="weekendPlan" label="План на выходные" />
+                    <MoneyInput v-else :readonly="estimateActive" v-model="periodBudget" label="Бюджет периода" />
+                    <MoneyInput :readonly="estimateActive" v-model="weekendPlan" label="План на выходные" />
                     <div class="params-summary">
                         <div>{{ summaryParts.length > 1 ? 'Равномерно по периоду' : 'Будни' }}: <span class="money-blur">{{ formatMoney(params.initialPlan) }}</span> / день</div>
                         <div>Выходные: <span class="money-blur">{{ formatMoney(params.weekend) }}</span> / день</div>
@@ -183,7 +184,7 @@
                         <span v-else-if="!estimateActive && summaryParts.length <= 1" class="text-caption">Равномерный расчёт</span>
                     </div>
                     <q-btn v-if="!estimateActive && activeScenarioId" flat dense no-caps size="sm" align="left" label="Вернуться к доступной сумме" :disable="busy" @click="applyBaseScenario" />
-                    <q-expansion-item v-if="scenarios.length" default-opened dense label="Сохранённые варианты" class="scenario-section">
+                    <q-expansion-item v-if="!estimateActive && scenarios.length" default-opened dense label="Сохранённые варианты" class="scenario-section">
                         <div class="scenario-list">
                             <div class="scenario-row">
                                 <span :class="{ 'scenario-active': !activeScenarioId }">По доступной сумме{{ !activeScenarioId ? ' · основной' : '' }}</span>
@@ -197,7 +198,7 @@
                                 <div class="row q-gutter-xs">
                                     <q-btn flat dense no-caps size="sm" label="Показать" :disable="busy" @click="previewScenario(scenario)" />
                                     <q-btn v-if="scenarioId(scenario) !== activeScenarioId" flat dense no-caps size="sm" color="primary" label="Сделать основным" :disable="busy" @click="applyScenario(scenario)" />
-                                    <q-btn flat dense no-caps size="sm" label="Изменить" :disable="busy" @click="previewScenario(scenario)" />
+                                    <q-btn flat dense no-caps size="sm" label="Изменить" :disable="busy" @click="previewScenario(scenario, true)" />
                                     <q-btn flat dense round size="sm" icon="sym_o_delete" aria-label="Удалить вариант" :disable="busy" @click="removeScenario(scenario)" />
                                 </div>
                             </div>
@@ -217,7 +218,9 @@
                             <q-separator />
                             <div class="row items-center"><strong class="text-caption">Подпериоды</strong><q-space /><q-btn v-if="!estimate.parts.length" flat dense no-caps size="sm" color="primary" label="Разбить период" @click="splitPeriod" /></div>
                             <div v-for="(part, index) in estimate.parts" :key="part.id" class="part-editor">
-                                <div class="row items-center q-gutter-xs"><span class="text-caption">Часть {{ index + 1 }} с {{ part.start }}</span><q-space /><q-btn flat dense round size="sm" icon="sym_o_close" aria-label="Убрать часть" @click="removePart(index)" /></div>
+                                <div class="row items-center q-gutter-xs"><span class="text-caption">Часть {{ index + 1 }}</span>
+                                    <DateInput v-if="index" :model-value="part.start" label="Начало части" @update:model-value="setPartStart(index, $event)" />
+                                    <span v-else class="text-caption">с {{ displayDate(part.start) }}</span><q-space /><q-btn flat dense round size="sm" icon="sym_o_close" aria-label="Убрать часть" @click="removePart(index)" /></div>
                                 <q-input v-model="part.title" dense outlined label="Название части" />
                                 <MoneyInput :model-value="part.limit" label="Лимит части" @update:model-value="setPartLimit(part, $event)" />
                                 <q-select :model-value="partWeekendChoice(part)" @update:model-value="setPartWeekend(part, $event)" dense outlined emit-value map-options
@@ -255,11 +258,11 @@
                             <div class="row justify-end q-gutter-xs q-mt-sm">
                                 <q-btn flat no-caps label="Отменить" :disable="busy" @click="cancelEstimate" />
                                 <q-btn flat no-caps color="primary" label="Сохранить как сценарий" :disable="busy || !!calcError" @click="saveEstimate" />
-                                <q-btn unelevated no-caps color="primary" label="Применить" :disable="busy || !!calcError" @click="applyEstimate" />
+                                <q-btn unelevated no-caps color="primary" :label="applyLabel" :disable="busy || !!calcError" @click="applyEstimate" />
                             </div>
                         </div>
                     </q-expansion-item>
-                    <q-expansion-item dense label="Поправки и перенос" class="adjustment-section">
+                    <q-expansion-item v-if="!estimateActive" dense label="Поправки и перенос" class="adjustment-section">
                         <div class="adjustment-fields">
                             <div v-for="item in adjustments" :key="item._id" class="row items-center q-gutter-xs">
                                 <span class="text-caption">{{ adjustmentLabel(item) }} · <span class="money-blur">{{ formatMoney(item.amount) }}</span></span>
@@ -366,9 +369,9 @@ import InfoCard from 'src/components/InfoCard/index.vue';
 import { useDocumentMainValuesRef } from 'src/services/database/wrappers/period_docs';
 import { adaptPulseScenarioToPeriod, calculatePeriod, pulseTargetLimit, reconcilePulseBalance, reverseDailyEstimate, validatePulseScenario, type PeriodCalcPartResult, type PeriodCalcResult, type PulseReserve, type PulseScenarioConfig, type PulseScenarioPart, type PulseTargetMode } from 'src/domain/period_calc';
 import ManualFactInput from './ManualFactInput.vue'
-import { pulseValue, pulseIso, priorPeriod, resolvePulse, type AllocationPeriod, type PulseDays, type PulseFact, type PulsePeriod } from 'src/domain/pulseFacts'
-import { carryoverSuggestion, pulseScenarioDocId, resolveActiveScenario, scenarioConfigFromDoc, validateCarryover } from 'src/domain/pulseScenarios'
-import { buildPulseView } from 'src/domain/pulseView'
+import { pulseValue, pulseIso, priorPeriod, type AllocationPeriod, type PulseDays, type PulseFact, type PulsePeriod } from 'src/domain/pulseFacts'
+import { pulseScenarioDocId, scenarioConfigFromDoc, validateCarryover } from 'src/domain/pulseScenarios'
+import { previousPulseBalance } from 'src/domain/pulseView'
 import { roundMoney } from 'src/domain/budget/calc'
 import DateInput from 'src/components/DateInput/DateInput.vue'
 import { displayDate } from 'src/components/DateInput/date'
@@ -384,8 +387,8 @@ interface Props {
     document: PeriodDocumentDBData
     days: PulseDays
     linkedBudget: number | undefined
-    adjustments: PulseAdjustmentDBData[]
-    scenarios: PulseScenarioDBData[]
+    allAdjustments: PulseAdjustmentDBData[]
+    allScenarios: PulseScenarioDBData[]
     activeScenarioId: string | null
     scenarioState?: PulseScenarioStateDBData
     periods: PeriodDocumentDBData[]
@@ -397,10 +400,12 @@ interface Props {
 }
 
 const {
-    document, days, linkedBudget, adjustments, scenarios, activeScenarioId, scenarioState,
+    document, days, linkedBudget, allAdjustments, allScenarios, activeScenarioId, scenarioState,
     budgets, mains, facts: periodFacts, transactions, periods, states,
 } = defineProps<Props>()
 
+const adjustments = computed(() => allAdjustments.filter(item => item.periodId === document._id))
+const scenarios = computed(() => allScenarios.filter(item => item.periodId === document._id))
 const emit = defineEmits<{ edit: [], refresh: [] }>()
 const $q = useQuasar()
 const totalsOpen = ref($q.screen.gt.sm)
@@ -419,6 +424,7 @@ const spendingLink = (transaction?: string, accrual?: string) => ({
 const reviewLink = (day: string) => ({ name: PAGES.Expenses, query: { day, review: '1', ...context } })
 const db = app.userDb!
 const changeDay = async (date: string, value: number | null, rev?: string) => {
+    if (estimateActive.value) return
     try {
         await db.savePulseFact(document, date, value, rev)
     } catch {
@@ -466,19 +472,22 @@ const documentMainDBValues = useDocumentMainValuesRef(document)  // Основн
 /** Редактируемые значения периода для формы параметров */
 const periodBudget = computed({
     get: () => linkedBudget ?? (Number(documentMainDBValues.value.total_budget) || 0),
-    set: (value: number) => { documentMainDBValues.value.total_budget = value },
+    set: (value: number) => { if (!estimateActive.value) documentMainDBValues.value.total_budget = value },
 })
 
 const weekendPlan = computed({
     get: () => Number(documentMainDBValues.value.weekend_plan) || 0,
-    set: (value: number) => { documentMainDBValues.value.weekend_plan = value },
+    set: (value: number) => { if (!estimateActive.value) documentMainDBValues.value.weekend_plan = value },
 })
 
 const calculation = shallowRef<PeriodCalcResult | null>(null)
 const calcError = ref('')
 const busy = ref(false)
 const estimateActive = ref(false)
+defineExpose({ estimateActive })
 const editingScenarioId = ref<string | null>(null)
+const applyLabel = computed(() => !editingScenarioId.value ? 'Применить'
+    : editingScenarioId.value === activeScenarioId ? 'Обновить основной' : 'Сохранить изменения')
 const selectedPartId = ref('all')
 const reverseDailyPlan = ref(0)
 const manualAdjustmentAmount = ref<number | null>(null)
@@ -498,7 +507,7 @@ const partWeekendOptions = [
 const scenarioId = (doc: PulseScenarioDBData) =>
     (doc._id ?? '').slice(`pulse_scenario:${document._id}:`.length)
 
-const activeScenarioDoc = computed(() => scenarios.find(scenario =>
+const activeScenarioDoc = computed(() => scenarios.value.find(scenario =>
     scenario._id === pulseScenarioDocId(document._id, activeScenarioId ?? '')))
 const activeScenarioName = computed(() => activeScenarioDoc.value?.name ?? '')
 const activeConfig = computed<PulseScenarioConfig>(() => activeScenarioDoc.value
@@ -529,7 +538,7 @@ const previewConfig = computed<PulseScenarioConfig>(() => estimateActive.value ?
     parts: estimate.value.parts,
     reserves: estimate.value.reserves,
 } : activeConfig.value)
-const adjustmentAmounts = computed(() => adjustments.map(item => item.amount))
+const adjustmentAmounts = computed(() => adjustments.value.map(item => item.amount))
 const summary = computed(() => calculation.value?.summary ?? null)
 const funds = computed(() => summary.value?.funds ?? {
     base: 0, adjustments: 0, available: 0, limit: 0, limitMode: 'available' as const,
@@ -556,24 +565,16 @@ watch(partOptions, options => {
 })
 
 const previousPeriod = computed(() => priorPeriod(periods, document.accountId, pulseIso(document.from_date)))
-const previousView = computed(() => {
-    const prev = previousPeriod.value
-    if (!prev?._id) return null
-    try {
-        const main = mains.get(prev._id)
-        const budget = resolvePulse(prev, budgets).amount ?? main?.total_budget ?? 0
-        const prevAdjustments = adjustments.filter(item => item.periodId === prev._id).map(item => item.amount)
-        const state = states.find(item => item.periodId === prev._id)
-        const active = resolveActiveScenario(prev, scenarios, state?.activeId ?? null)
-        return buildPulseView({
-            document: { ...prev, _id: prev._id }, mainValues: { total_budget: budget, weekend_plan: main?.weekend_plan ?? 0 },
-            facts: periodFacts, transactions, todayIso: pulseIso(prev.to_date),
-            adjustments: prevAdjustments, activeScenario: active ?? undefined,
-        })
-    } catch { return null }
-})
-const previousSuggestion = computed(() => previousView.value ? carryoverSuggestion(previousView.value.summary) : null)
-const carryAlready = computed(() => !!previousPeriod.value?._id && adjustments.some(item =>
+const previousSuggestion = computed(() => previousPulseBalance(previousPeriod.value, {
+    budgets, mains, adjustments: allAdjustments, scenarios: allScenarios, states, facts: periodFacts, transactions,
+}))
+watch(() => [previousPeriod.value?._id, previousSuggestion.value?.remaining, previousSuggestion.value?.reserve] as const,
+    ([id, amount, reserve], old) => {
+        if (old && id === old[0] && amount === old[1] && reserve === old[2]) return
+        carryIncludeReserve.value = false
+        carryAmount.value = amount ?? 0
+    }, { immediate: true })
+const carryAlready = computed(() => !!previousPeriod.value?._id && adjustments.value.some(item =>
     item.kind === 'carryover' && item.sourcePeriodId === previousPeriod.value?._id))
 const toggleCarryReserveFromBody = (value: boolean | null) => {
     if (!previousSuggestion.value) return
@@ -623,13 +624,13 @@ const cloneConfig = (config: PulseScenarioConfig, name: string) => {
     estimateActive.value = true
 }
 const startEstimate = () => cloneConfig(activeConfig.value, activeScenarioName.value ? `${activeScenarioName.value} — копия` : '')
-const previewScenario = (doc: PulseScenarioDBData) => {
+const previewScenario = (doc: PulseScenarioDBData, edit = false) => {
     cloneConfig(adaptPulseScenarioToPeriod({
         fromIso: pulseIso(document.from_date),
         toIso: pulseIso(document.to_date),
         scenario: scenarioConfigFromDoc(doc),
     }), doc.name)
-    editingScenarioId.value = scenarioId(doc)
+    editingScenarioId.value = edit ? scenarioId(doc) : null
 }
 const cancelEstimate = () => {
     estimateActive.value = false
@@ -669,14 +670,14 @@ const splitPeriod = () => {
         return
     }
     const total = roundMoney(funds.value.limit)
-    const first = Math.round(total / 2)
+    const first = roundMoney(total / 2)
     const middle = calendarRows.value[Math.floor(calendarRows.value.length / 2)]!
     estimate.value.limit = total
     estimate.value.targetMode = 'limit'
     estimate.value.targetAmount = total
     estimate.value.parts = [
-        { id: uniquePartId(), title: 'До середины', start: pulseIso(document.from_date), limit: first, weekendPlan: null },
-        { id: uniquePartId(), title: 'После', start: middle.date.iso, limit: roundMoney(total - first), weekendPlan: null },
+        { id: uniquePartId(), title: 'Часть 1', start: pulseIso(document.from_date), limit: first, weekendPlan: null },
+        { id: uniquePartId(), title: 'Часть 2', start: middle.date.iso, limit: roundMoney(total - first), weekendPlan: null },
     ]
 }
 const addPart = () => {
@@ -690,11 +691,24 @@ const addPart = () => {
     }
     estimate.value.parts.push({ id: uniquePartId(), title: '', start: next.date.iso, limit: 0, weekendPlan: null })
 }
+const setPartStart = (index: number, date: string) => {
+    const parts = estimate.value.parts
+    const next = parts[index + 1]
+    if (!isIsoDate(date) || date <= parts[index - 1]!.start ||
+        (next ? date >= next.start : date > pulseIso(document.to_date))) {
+        $q.notify({ type: 'warning', message: 'Выберите день внутри периода, оставив каждой части хотя бы один день.' })
+        return
+    }
+    parts[index]!.start = date
+}
 const setPartLimit = (part: PulseScenarioPart, value: number) => {
+    const parts = estimate.value.parts
+    // Переносим разницу в следующую часть, у последней — в предыдущую.
+    const index = parts.indexOf(part)
+    const other = parts[index + 1] ?? parts[index - 1]!
+    const sum = roundMoney(part.limit + other.limit)
     part.limit = roundMoney(Number(value) || 0)
-    estimate.value.limit = partsTotal.value
-    estimate.value.targetMode = 'limit'
-    estimate.value.targetAmount = partsTotal.value
+    other.limit = roundMoney(sum - part.limit)
 }
 const removePart = (index: number) => {
     const parts = estimate.value.parts.map(part => ({ ...part }))
@@ -702,6 +716,7 @@ const removePart = (index: number) => {
     const removed = parts[index]!
     const remaining = parts.filter((_, i) => i !== index)
     const recipient = remaining[Math.max(0, index - 1)]!
+    if (index === 0) recipient.start = removed.start
     recipient.limit = roundMoney((Number(recipient.limit) || 0) + removed.limit)
     if (remaining.length <= 1) {
         estimate.value.parts = []
@@ -766,7 +781,7 @@ const validateEstimate = () => {
 }
 const saveEstimateScenario = async (applyAfter: boolean) => {
     if (busy.value) return
-    if (!applyAfter && !estimate.value.name.trim()) {
+    if ((!applyAfter || editingScenarioId.value) && !estimate.value.name.trim()) {
         $q.notify({ type: 'warning', message: 'Введите название сценария' })
         return
     }
@@ -779,12 +794,13 @@ const saveEstimateScenario = async (applyAfter: boolean) => {
     busy.value = true
     try {
         const data = { ...scenarioData(), name: estimate.value.name.trim() || 'Вариант' }
-        const existing = editingScenarioId.value
-            ? scenarios.find(scenario => scenario._id === pulseScenarioDocId(document._id, editingScenarioId.value!))
+        const existing = applyAfter && editingScenarioId.value
+            ? scenarios.value.find(scenario => scenario._id === pulseScenarioDocId(document._id, editingScenarioId.value!))
             : undefined
+        if (applyAfter && editingScenarioId.value && !existing) throw new Error('Сценарий больше недоступен')
         const saved = await db.savePulseScenario(data, existing)
-        const newId = editingScenarioId.value ?? saved.id.slice(`pulse_scenario:${document._id}:`.length)
-        if (applyAfter && newId !== activeScenarioId) {
+        const newId = saved.id.slice(`pulse_scenario:${document._id}:`.length)
+        if (applyAfter && !existing) {
             await db.applyPulseScenario(document._id, newId, scenarioState)
         }
         estimateActive.value = false
@@ -907,7 +923,7 @@ documentMainDBValues.bindValuesWatcher(async () => {
 
 watch(() => days, () => recalcDocumentCalcValues())
 watch(() => [estimateActive.value, estimate.value, adjustmentAmounts.value], () => recalcDocumentCalcValues(), { deep: true })
-watch(() => [adjustments, scenarios, activeScenarioId, scenarioState], () => recalcDocumentCalcValues())
+watch(() => [scenarios.value, activeScenarioId, scenarioState], () => recalcDocumentCalcValues())
 
 let dateCheckTimer: number | undefined
 

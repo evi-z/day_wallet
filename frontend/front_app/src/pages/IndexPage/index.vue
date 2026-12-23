@@ -9,7 +9,7 @@
             <div v-if="unassigned" class="text-caption text-orange-10 q-pa-xs">
                 Периодов без счёта или источника — {{ unassigned }}. Они сохранены отдельно и не участвуют в расчёте.
             </div>
-            <div class="pulse-toolbar">
+            <div class="pulse-toolbar" :inert="body?.estimateActive">
                 <q-btn v-if="route.query.origin === 'accounts'" flat dense no-caps icon="sym_o_arrow_back" label="Счета"
                     :to="{ name: PAGES.Accounts, query: { asOf: route.query.asOf } }" />
                 <q-btn v-if="route.query.origin === 'plan'" flat dense no-caps icon="sym_o_arrow_back" label="Распределения"
@@ -65,8 +65,8 @@
                 Периоды счёта пересекаются. Измените границы перед расчётом.
             </div>
             <div v-else class="pulse-panels">
-                <PeriodDocumentBody :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount, fundingKey].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
-                    :adjustments="periodAdjustments" :scenarios="periodScenarios" :active-scenario-id="activeScenarioId" :scenario-state="activeState"
+                <PeriodDocumentBody ref="body" :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount, fundingKey].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
+                    :all-adjustments="adjustments" :all-scenarios="scenarios" :active-scenario-id="activeScenarioId" :scenario-state="activeState"
                     :periods="tabs" :budgets="budgets" :mains="mains" :facts="facts" :transactions="transactions" :states="scenarioStates"
                     @edit="editor?.show(current)" @refresh="reload()" />
             </div>
@@ -106,6 +106,7 @@ let initial = true
 const db = app.userDb!
 const directory = useExpenseAccounts()
 const { accounts } = directory
+const body = ref<InstanceType<typeof PeriodDocumentBody>>()
 const editor = ref<InstanceType<typeof PulsePeriodDialog>>()
 const accountEditor = ref<InstanceType<typeof ExpenseAccountDialog>>()
 const loading = ref(true)

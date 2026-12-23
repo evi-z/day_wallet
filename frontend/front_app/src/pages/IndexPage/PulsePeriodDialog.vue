@@ -88,8 +88,8 @@ import { displayDate } from 'src/components/DateInput/date'
 import { formatMoney } from 'src/domain/budget/format'
 import { suggestPeriodLabel, todayIso } from 'src/domain/budget/periods'
 import { allocationNodes, resolvePulse, type AllocationPeriod, overlappingPeriod, priorPeriod, pulseIso, pulseTotal, pulseValue, type PulseFact, type PulsePeriod, type PulseDays, type PulseSource } from 'src/domain/pulseFacts'
-import { carryoverSuggestion, resolveActiveScenario, validateCarryover } from 'src/domain/pulseScenarios'
-import { buildPulseView } from 'src/domain/pulseView'
+import { validateCarryover } from 'src/domain/pulseScenarios'
+import { previousPulseBalance } from 'src/domain/pulseView'
 import MoneyInput from 'src/components/MoneyInput/index.vue'
 import app from 'src/services/app'
 
@@ -147,23 +147,13 @@ const carryAmount = ref(0)
 const carryIncludeReserve = ref(false)
 const previousPeriod = computed(() => !original.value
     ? priorPeriod(props.periods, props.account.id, start.value) : undefined)
-const previousView = computed(() => {
-    const prev = previousPeriod.value
-    if (!prev?._id) return null
-    try {
-        const main = props.mains.get(prev._id)
-        const budget = resolvePulse(prev, props.budgets).amount ?? main?.total_budget ?? 0
-        const periodAdjustments = props.adjustments.filter(a => a.periodId === prev._id).map(a => a.amount)
-        const state = props.states.find(item => item.periodId === prev._id)
-        const active = resolveActiveScenario(prev, props.scenarios, state?.activeId ?? null)
-        return buildPulseView({
-            document: { ...prev, _id: prev._id }, mainValues: { total_budget: budget, weekend_plan: main?.weekend_plan ?? 0 },
-            facts: props.facts, transactions: props.transactions, todayIso: pulseIso(prev.to_date),
-            adjustments: periodAdjustments, activeScenario: active ?? undefined,
-        })
-    } catch { return null }
-})
-const carrySuggestion = computed(() => previousView.value ? carryoverSuggestion(previousView.value.summary) : null)
+const carrySuggestion = computed(() => previousPulseBalance(previousPeriod.value, props))
+watch(() => [previousPeriod.value?._id, carrySuggestion.value?.remaining, carrySuggestion.value?.reserve] as const,
+    ([id, amount, reserve], old) => {
+        if (old && id === old[0] && amount === old[1] && reserve === old[2]) return
+        carryIncludeReserve.value = false
+        carryAmount.value = amount ?? 0
+    }, { immediate: true })
 const toggleCarryReserve = (value: boolean | null) => {
     if (!carrySuggestion.value) return
     carryAmount.value = value ? carrySuggestion.value.withReserve : carrySuggestion.value.remaining
