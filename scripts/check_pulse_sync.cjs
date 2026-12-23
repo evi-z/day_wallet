@@ -46,12 +46,51 @@ async function until(label, fn) {
     }
     throw Error('Timeout: ' + label)
 }
+async function checkPeriodDialog(page) {
+    const dialog = page.locator('.q-dialog .q-card')
+    const field = index => dialog.locator('.q-select').nth(index)
+    const pick = async (index, text) => {
+        await field(index).click()
+        await page.locator('.q-menu .q-item').filter({ hasText: text }).first().click()
+    }
+    const close = async () => {
+        await dialog.getByText('Отмена', { exact: true }).click()
+        await dialog.waitFor({ state: 'hidden' })
+    }
+    const add = () => page.getByRole('button', { name: 'Добавить период', exact: true }).click()
+    await add()
+    await pick(0, 'Январь')
+    assert.match(await field(1).innerText(), /Январь/)
+    assert.ok(await dialog.getByRole('button', { name: 'Создать', exact: true }).isDisabled())
+    await pick(0, 'Вручную')
+    assert.match(await field(1).innerText(), /Вручную/)
+    await pick(0, 'Январь')
+    await pick(1, 'Вручную')
+    await pick(0, 'Октябрь')
+    assert.match(await field(1).innerText(), /Вручную/)
+    await close()
+    await add()
+    await pick(0, 'Январь')
+    await pick(2, 'Жизнь')
+    await page.keyboard.press('Escape')
+    await pick(0, 'Октябрь')
+    assert.match(await field(1).innerText(), /Январь/)
+    assert.match(await field(2).innerText(), /Жизнь/)
+    await close()
+    await page.getByRole('button', { name: 'Изменить период', exact: true }).click()
+    await pick(0, 'Январь')
+    assert.match(await field(1).innerText(), /Ноябрь/)
+    await close()
+    console.log('PASS new and saved Pulse budget choices')
+}
+
 const docs = require('../demo/synthetic_data.json').docs.filter(d =>
     ['expense_accounts', 'document', 'document_main_values', 'budget_period', 'budget_settings', 'budget_template'].includes(d.type))
 const doc = docs.find(d => d._id === pulse)
 Object.assign(doc, { source: 'spending', datesId: period, allocation: { periodId: period, ids: ['cat-pillow', 'cat-health'] } })
 const budget = docs.find(d => d._id === period)
 budget.incomes[0].allocations = { 'cat-pillow': 25000, 'cat-health': 10000 }
+docs.push({ ...budget, _id: 'budget_period:jan', label: 'Январь 2027', date: '2027-01-15', plannedEndDate: '2027-02-14' })
 const purchase = {
     _id: 'spending_tx:split', id: 'split', type: 'spending_transaction', title: 'Покупка',
     amount: -2000, kind: 'purchase', currency: 'RUB', date, decision: { state: 'partial', parts: [
@@ -131,6 +170,10 @@ async function main() {
                 return view.current.spent === spent && view.summary.spentTotal === total && view.current.pending === pending
             })
             const view = await read()
+            assert.equal(view.summary.funds.base, view.budget)
+            assert.equal(view.summary.funds.limitMode, 'available')
+            assert.equal(view.summary.funds.limitRemaining, view.summary.totalRemaining)
+            assert.equal(view.summary.funds.availableRemaining, view.summary.totalRemaining)
             const remote = await mcp('get_pulse_period', { pulse_id: pulse, as_of: date })
             for (const key of ['document', 'days', 'summary', 'current', 'budget', 'weekendPlan'])
                 assert.deepEqual(view[key], remote[key], key)
@@ -165,6 +208,7 @@ async function main() {
             console.log('PASS', label, { spent, total, pending })
         }
         await check('split and late refund', -100, -100)
+        await checkPeriodDialog(a)
         await a.evaluate(async () => {
             const tx = await db.get('spending_tx:split')
             tx.decision.parts[0].accountId = 'pocket-ops'

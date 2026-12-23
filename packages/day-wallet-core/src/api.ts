@@ -18,7 +18,7 @@ import {
 } from './budget/summary.ts'
 import { pulseDays, pulseValue, type PulseFact, type PulsePeriod } from './pulseFacts.ts'
 import type { SpendingTransactionData } from './spending/types.ts'
-import { calculatePeriod } from './pulse.ts'
+import { calculatePeriod, type PulseFunding } from './pulse.ts'
 import type {
     BudgetPeriodData,
     BudgetSavingsAccount,
@@ -354,7 +354,7 @@ const toFriendly = (iso: string): string => {
     return `${day}.${month}.${year}`
 }
 
-export type PulseDocumentInput = {
+export type PulseDocumentInput = PulseFunding & {
     document: PulsePeriod & { _id: string; _rev?: string }
     mainValues?: { total_budget?: number; weekend_plan?: number; _rev?: string } | null
     facts: PulseFact[]
@@ -385,7 +385,10 @@ export const buildPulseView = (input: PulseDocumentInput) => {
     }
     const budget = Number(input.mainValues?.total_budget ?? 0) || 0
     const weekendPlan = Number(input.mainValues?.weekend_plan ?? 0) || 0
-    const result = calculatePeriod({ days, budget, weekendPlan, facts, todayIso: todayIsoValue })
+    const result = calculatePeriod({
+        days, budget, weekendPlan, facts, todayIso: todayIsoValue,
+        adjustments: input.adjustments, activeScenario: input.activeScenario,
+    })
     const todayIndex = days.findIndex(day => day.iso === todayIsoValue)
     return {
         today: todayIsoValue,
@@ -442,6 +445,7 @@ export const simulateExpense = (input: PulseDocumentInput & { amount: number; is
     }
     const amount = roundMoney((day.fact ?? 0) + input.amount)
     const result = calculatePeriod({
+        adjustments: input.adjustments, activeScenario: input.activeScenario,
         days: before.days, budget: before.budget, weekendPlan: before.weekendPlan,
         facts: { ...before.facts, [day.friendly]: amount }, todayIso: today,
     })

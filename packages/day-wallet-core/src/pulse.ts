@@ -14,7 +14,14 @@ export type PeriodCalcDay = {
     isWeekend: boolean,
 }
 
-export type PeriodCalcInput = {
+export type PulseFunding = {
+    /** Подтверждённые поправки со знаком, отдельно от Распределений. */
+    adjustments?: readonly number[],
+    /** Без сохранённых настроек действует сценарий по доступной сумме. */
+    activeScenario?: { limit: number | null },
+}
+
+export type PeriodCalcInput = PulseFunding & {
     days: PeriodCalcDay[],
     budget: number,
     weekendPlan: number,
@@ -24,6 +31,7 @@ export type PeriodCalcInput = {
 }
 
 export type PeriodCalcSummary = {
+    funds: ReturnType<typeof pulseFunds>,
     totalDays: number,
     weekendDays: number,
     weekdayDays: number,
@@ -58,7 +66,27 @@ const toFiniteNumber = (value: unknown): number => {
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100
 
-const emptySummary = (): PeriodCalcSummary => ({
+function pulseFunds(input: PeriodCalcInput, spent: number) {
+    const base = toFiniteNumber(input.budget)
+    const adjustments = roundMoney((input.adjustments ?? []).reduce((sum, amount) => {
+        if (!Number.isFinite(amount)) throw new Error('Проверьте сумму поправки Пульса')
+        return sum + amount
+    }, 0))
+    const available = adjustments === 0 ? base : roundMoney(base + adjustments)
+    const customLimit = input.activeScenario?.limit
+    if (customLimit != null && !Number.isFinite(customLimit)) throw new Error('Проверьте лимит Пульса')
+    const limit = customLimit == null ? available : roundMoney(customLimit)
+    return {
+        base, adjustments, available, limit,
+        limitMode: customLimit == null ? 'available' as const : 'fixed' as const,
+        limitRemaining: roundMoney(limit - spent),
+        availableRemaining: roundMoney(available - spent),
+        reserve: roundMoney(available - limit),
+    }
+}
+
+const emptySummary = (input: PeriodCalcInput): PeriodCalcSummary => ({
+    funds: pulseFunds(input, 0),
     totalDays: 0,
     weekendDays: 0,
     weekdayDays: 0,
@@ -92,18 +120,11 @@ const emptySummary = (): PeriodCalcSummary => ({
 export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     const days = input.days
     const totalDays = days.length
-    const budget = toFiniteNumber(input.budget)
     const weekendPlan = toFiniteNumber(input.weekendPlan)
 
     const factOf = (day: PeriodCalcDay): number => toFiniteNumber(input.facts[day.friendly])
 
-    if (totalDays === 0) return { plans: [], summary: emptySummary() }
-
-    const weekendDays = days.filter(day => day.isWeekend).length
-    const weekdayDays = totalDays - weekendDays
-    const totalWeekendsBudget = weekendDays * weekendPlan
-    const totalWeekdaysBudget = budget - totalWeekendsBudget
-    const initialPlan = weekdayDays > 0 ? Math.round(totalWeekdaysBudget / weekdayDays) : 0
+    if (totalDays === 0) return { plans: [], summary: emptySummary(input) }
 
     const todayIndex = days.findIndex(day => day.iso === input.todayIso)
     const firstDay = days[0]!
@@ -112,6 +133,25 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     const isAfterPeriod = todayIndex === -1 && input.todayIso > lastDay.iso
     /** Последний день, который уже наступил (включительно) */
     const cutoffIndex = todayIndex !== -1 ? todayIndex : (isAfterPeriod ? totalDays - 1 : -1)
+
+    let spentTotal = 0
+    let spentOnWeekends = 0
+    let spentOnWeekdays = 0
+    for (let index = 0; index <= cutoffIndex; index++) {
+        const day = days[index]!
+        const fact = factOf(day)
+        spentTotal += fact
+        if (day.isWeekend) spentOnWeekends += fact
+        else spentOnWeekdays += fact
+    }
+
+    const funds = pulseFunds(input, spentTotal)
+    const { limit } = funds
+    const weekendDays = days.filter(day => day.isWeekend).length
+    const weekdayDays = totalDays - weekendDays
+    const totalWeekendsBudget = weekendDays * weekendPlan
+    const totalWeekdaysBudget = limit - totalWeekendsBudget
+    const initialPlan = weekdayDays > 0 ? Math.round(totalWeekdaysBudget / weekdayDays) : 0
 
     const plans: number[] = new Array(totalDays).fill(0)
     let lastWeekdayPlan = initialPlan
@@ -141,20 +181,9 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
 
         // Если обычных дней не осталось, делить не на что: план 0, а не Infinity/NaN.
         plans[index] = remainingWeekdays > 0
-            ? Math.round((budget - spentBefore - remainingWeekends * weekendPlan) / remainingWeekdays)
+            ? Math.round((limit - spentBefore - remainingWeekends * weekendPlan) / remainingWeekdays)
             : 0
         lastWeekdayPlan = plans[index]!
-    }
-
-    let spentTotal = 0
-    let spentOnWeekends = 0
-    let spentOnWeekdays = 0
-    for (let index = 0; index <= cutoffIndex; index++) {
-        const day = days[index]!
-        const fact = factOf(day)
-        spentTotal += fact
-        if (day.isWeekend) spentOnWeekends += fact
-        else spentOnWeekdays += fact
     }
 
     const daysRemaining = todayIndex !== -1
@@ -175,7 +204,7 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
         ? plans[todayIndex]!
         : (isBeforePeriod ? plans[0]! : 0)
 
-    const totalRemaining = roundMoney(budget - spentTotal)
+    const totalRemaining = funds.limitRemaining
     const remainingForWeekends = Math.max(
         0,
         Math.min(weekendsRemaining * weekendPlan, totalRemaining)
@@ -185,6 +214,7 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     return {
         plans,
         summary: {
+            funds,
             totalDays,
             weekendDays,
             weekdayDays,

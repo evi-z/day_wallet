@@ -10,18 +10,22 @@
                 {{ draft.from_date }} — {{ draft.to_date }} · следуют за Распределениями
             </div>
             <div v-else class="row q-gutter-sm q-mt-xs">
-                <DateInput v-model="start" label="Начало" />
-                <DateInput v-model="end" label="Окончание" />
+                <DateInput v-model="manualStart" label="Начало" />
+                <DateInput v-model="manualEnd" label="Окончание" />
             </div>
             <q-toggle v-if="datesId" v-model="autoNext" dense class="q-mt-sm" label="Создавать следующий Пульс автоматически" />
             <div v-if="datesId && autoNext" class="text-caption text-grey-8">
                 При создании следующего периода Распределений перенесём источник расходов и выбор статей по каталогу.
                 Ручной бюджет и план выходных начнутся с нуля.
             </div>
-            <q-select :model-value="budgetId" dense outlined class="q-mt-md" emit-value map-options
-                label="Бюджет" :options="choices" @update:model-value="budgetId = $event; ids = []" />
+            <q-select :model-value="budgetChoice" dense outlined class="q-mt-md" emit-value map-options
+                stack-label :display-value="budgetLabel" label="Бюджет" :options="choices"
+                @update:model-value="selectBudget" />
+            <div v-if="budgetChoice === undefined && datesId" class="text-caption text-grey-8 q-mt-xs">
+                Подставлен период из дат. Выберите статьи или смените источник бюджета.
+            </div>
             <template v-if="budgetId">
-                <q-select v-model="ids" dense outlined multiple use-chips emit-value map-options
+                <q-select :model-value="ids" @update:model-value="selectArticles" dense outlined multiple use-chips emit-value map-options
                     class="q-mt-sm" label="Статьи и подстатьи" :options="nodes" option-value="id" />
                 <div v-if="resolved.amount !== undefined" class="text-caption q-mt-xs">
                     По всем приходам · <strong class="money-blur">{{ formatMoney(resolved.amount) }}</strong>.
@@ -76,16 +80,28 @@ const $q = useQuasar()
 const open = ref(false)
 const saving = ref(false)
 const original = ref<PeriodDocumentDBData>()
-const start = ref('')
-const end = ref('')
+const manualStart = ref('')
+const manualEnd = ref('')
 const name = ref('')
 const datesId = ref<string | null>(null)
-const budgetId = ref<string | null>(null)
+const start = computed(() => props.budgets.find(b => b._id === datesId.value)?.date ?? manualStart.value)
+// undefined — следовать за датами, null — пользователь выбрал «Вручную».
+const budgetChoice = ref<string | null>()
+const budgetId = computed(() => budgetChoice.value === undefined ? datesId.value : budgetChoice.value)
 const autoNext = ref(false)
 const ids = ref<string[]>([])
 const choices = computed(() => [{ label: 'Вручную', value: null }, ...props.budgets.map(b => ({
     label: b.label + ' · ' + displayDate(b.date), value: b._id,
 })).reverse()])
+const budgetLabel = computed(() => choices.value.find(c => c.value === budgetId.value)?.label ?? 'Период недоступен')
+const selectBudget = (id: string | null) => {
+    if (budgetId.value !== id) ids.value = []
+    budgetChoice.value = id
+}
+const selectArticles = (selected: string[]) => {
+    budgetChoice.value = budgetId.value
+    ids.value = selected
+}
 const nodes = computed(() => {
     const b = props.budgets.find(b => b._id === budgetId.value)
     return b ? allocationNodes(b) : []
@@ -99,17 +115,12 @@ const resolved = computed(() => resolvePulse({
     datesId: datesId.value, autoNext: !!datesId.value && autoNext.value,
     allocation: budgetId.value ? { periodId: budgetId.value, ids: ids.value } : null,
     accountId: props.account.id, name: name.value.trim(), source: source.value,
-    from_date: displayDate(start.value), to_date: displayDate(end.value),
+    from_date: displayDate(manualStart.value), to_date: displayDate(manualEnd.value),
 }, props.budgets))
 const draft = computed(() => resolved.value.period)
-watch([datesId, () => props.budgets], () => {
-    if (!datesId.value) return
-    start.value = pulseIso(draft.value.from_date)
-    end.value = pulseIso(draft.value.to_date)
-}, { flush: 'sync' })
 const error = computed(() => {
     if (resolved.value.error) return resolved.value.error
-    if (!start.value || !end.value || start.value > end.value) return 'Проверьте даты периода'
+    if (!datesId.value && (!manualStart.value || !manualEnd.value || manualStart.value > manualEnd.value)) return 'Проверьте даты периода'
     const conflict = overlappingPeriod(props.periods, { ...draft.value, ...(original.value ? { _id: original.value._id } : {}) })
     return conflict ? `Пересечение с «${conflict.name}» (${conflict.from_date} — ${conflict.to_date})` : ''
 })
@@ -131,14 +142,14 @@ const show = (period?: PeriodDocumentDBData) => {
     original.value = period
     datesId.value = period?.datesId ?? null
     autoNext.value = !!period?.autoNext
-    budgetId.value = period?.allocation?.periodId ?? null
+    budgetChoice.value = period ? period.allocation?.periodId ?? null : undefined
     ids.value = [...(period?.allocation?.ids ?? [])]
     override.value = period?.source
     const last = props.periods.at(-1)
     const next = last ? new Date(pulseIso(last.to_date) + 'T12:00:00') : new Date()
     if (last) next.setDate(next.getDate() + 1)
-    start.value = period ? pulseIso(period.from_date) : todayIso(next)
-    end.value = period ? pulseIso(period.to_date) : todayIso(new Date(next.getFullYear(), next.getMonth()+1, 0))
+    manualStart.value = period ? pulseIso(period.from_date) : todayIso(next)
+    manualEnd.value = period ? pulseIso(period.to_date) : todayIso(new Date(next.getFullYear(), next.getMonth()+1, 0))
     name.value = period?.name ?? suggestPeriodLabel(start.value)
     open.value = true
 }
