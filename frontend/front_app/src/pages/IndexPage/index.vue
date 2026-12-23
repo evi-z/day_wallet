@@ -26,15 +26,23 @@
                         <q-item clickable v-close-popup @click="addAccount"><q-item-section>+ Новый счёт</q-item-section></q-item>
                     </q-list>
                 </q-btn-dropdown>
-                <q-tabs v-model="selected" dense no-caps align="left" class="pulse-tabs" active-color="primary">
+                <q-btn-dropdown v-if="$q.screen.lt.sm && current" flat dense no-caps color="primary"
+                    class="period-picker" :label="current.name" aria-label="Выбрать период">
+                    <q-list dense>
+                        <q-item v-for="tab in displayedTabs" :key="tab._id" clickable v-close-popup
+                            :active="tab._id === selected" @click="selected = tab._id">
+                            <q-item-section>{{ tab.name }}</q-item-section>
+                        </q-item>
+                    </q-list>
+                </q-btn-dropdown>
+                <q-tabs v-else v-model="selected" dense no-caps align="left" class="pulse-tabs" active-color="primary">
                     <q-tab v-for="tab in displayedTabs" :key="tab._id" :name="tab._id" :label="tab.name"
                         :title="tab.from_date + ' — ' + tab.to_date" />
                 </q-tabs>
-                <q-btn v-if="current" dense flat no-caps color="primary" icon="sym_o_tune"
-                    :label="current.source === 'manual' ? 'Вручную' : 'Из Трат'" @click="editor?.show(current)" />
+                <q-btn v-if="current" flat dense no-caps icon="sym_o_settings" :label="$q.screen.gt.xs ? 'Настройки' : ''"
+                    aria-label="Настройки периода" @click="editor?.show(current)" />
                 <q-btn v-if="current" flat dense round icon="sym_o_more_vert" aria-label="Действия периода">
                     <q-menu><q-list dense>
-                        <q-item clickable v-close-popup @click="editor?.show(current)"><q-item-section>Изменить период</q-item-section></q-item>
                         <q-item clickable v-close-popup @click="visibility?.show()"><q-item-section>Видимость периодов</q-item-section></q-item>
                         <q-separator />
                         <q-item clickable v-close-popup @click="remove(current)"><q-item-section>Удалить период</q-item-section></q-item>
@@ -65,16 +73,21 @@
                 Периоды счёта пересекаются. Измените границы перед расчётом.
             </div>
             <div v-else class="pulse-panels">
-                <PeriodDocumentBody ref="body" :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount, fundingKey].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
+                <PeriodDocumentBody ref="body" :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount, mains.get(current._id)?._rev, fundingKey].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
                     :all-adjustments="adjustments" :all-scenarios="scenarios" :active-scenario-id="activeScenarioId" :scenario-state="activeState"
-                    :periods="tabs" :budgets="budgets" :mains="mains" :facts="facts" :transactions="transactions" :states="scenarioStates"
-                    @edit="editor?.show(current)" @refresh="reload()" />
+                    @refresh="reload()" />
             </div>
             <PulseVisibilityDialog v-if="account" :key="'visibility-' + account.id" ref="visibility"
                 :account-id="account.id" :accounts="accounts" :periods="assigned" :hidden="hidden" :save="applyVisibility" />
             <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
                 :periods="tabs" :budgets="budgets" :mains="mains" :facts="facts" :transactions="transactions"
-                :adjustments="adjustments" :scenarios="scenarios" :states="scenarioStates" @saved="saved" />
+                :adjustments="adjustments" :scenarios="scenarios" :states="scenarioStates" @saved="saved">
+                <template v-if="body && current" #adjustments>
+                    <PulseAdjustments v-if="body" :document="current" :funds="body.funds" :periods="tabs"
+                        :budgets="budgets" :mains="mains" :period-facts="facts" :transactions="transactions"
+                        :all-adjustments="adjustments" :all-scenarios="scenarios" :states="scenarioStates" @refresh="reload()" />
+                </template>
+            </PulsePeriodDialog>
         </template>
         <ExpenseAccountDialog ref="accountEditor" :directory="directory" />
     </q-page>
@@ -96,6 +109,7 @@ import app from 'src/services/app'
 import { PAGES } from 'src/router/models'
 import PulseVisibilityDialog from './PulseVisibilityDialog.vue'
 import { hiddenPeriods, migrateVisibility, saveVisibility } from 'src/services/database/pulseVisibility'
+import PulseAdjustments from './PulseAdjustments.vue'
 import PulsePeriodDialog from './PulsePeriodDialog.vue'
 import PeriodDocumentBody from './PeriodDocumentBody/index.vue'
 
@@ -261,6 +275,10 @@ onBeforeUnmount(() => {
     min-height: 34px;
 }
 
+.period-picker { flex: 1; min-width: 0; }
+.pulse-toolbar :deep(.q-btn-dropdown .block) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pulse-toolbar :deep(.q-btn-dropdown__content), .pulse-toolbar :deep(.q-btn__content) { flex-wrap: nowrap; }
+.pulse-toolbar > :first-child { max-width: 35%; }
 .pulse-tabs {
     flex: 1 1 auto;
     min-height: 32px;
@@ -283,6 +301,7 @@ onBeforeUnmount(() => {
 }
 
 .pulse-panels {
+    overflow-anchor: none;
     flex: 1 1 auto;
     min-height: 0;
     background: transparent;

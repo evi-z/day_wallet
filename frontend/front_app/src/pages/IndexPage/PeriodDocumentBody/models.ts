@@ -25,8 +25,8 @@ export const PeriodDocCalendarColumn = {
 export const PeriodDocCalendarDataColumns: QTableColumn[] = [
     { field: PeriodDocCalendarColumn.date_friendly, name: PeriodDocCalendarColumn.date_friendly, label: 'Дата', align: 'left' },
     { field: PeriodDocCalendarColumn.day_of_week, name: PeriodDocCalendarColumn.day_of_week, label: 'День', align: 'left' },
-    { field: PeriodDocCalendarColumn.plan, name: PeriodDocCalendarColumn.plan, label: 'План', align: 'left' },
-    { field: PeriodDocCalendarColumn.fact, name: PeriodDocCalendarColumn.fact, label: 'Факт', align: 'left', style: inputColumnStyle },
+    { field: PeriodDocCalendarColumn.plan, name: PeriodDocCalendarColumn.plan, label: 'План', align: 'right' },
+    { field: PeriodDocCalendarColumn.fact, name: PeriodDocCalendarColumn.fact, label: 'Факт', align: 'right', style: inputColumnStyle },
 ] as const
 
 export type PeriodDocInitAndCurrentBaseRow<T extends string> = {

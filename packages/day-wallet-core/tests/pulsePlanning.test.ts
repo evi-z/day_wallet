@@ -148,6 +148,7 @@ test('Подпериоды делят границу, наследуют вых�
 
     const facts = { '03.01.2027': 100, '04.01.2027': 200 }
     const boundary = calculatePeriod({ days, budget: 0, weekendPlan: 0, facts, todayIso: '2027-01-04', activeScenario: scenario })
+    assert.deepEqual(boundary.parts.map(part => [part.spentOnWeekdays, part.spentOnWeekends]), [[0, 100], [200, 0]])
     assert.equal(boundary.parts[0]?.spent, 100)
     assert.equal(boundary.parts[1]?.spent, 200)
     assert.equal(boundary.summary.spentTotal, 300)
@@ -205,12 +206,13 @@ test('Резерв на дату удерживается до даты и не 
     }
     const before = calculatePeriod({ days, budget: 0, weekendPlan: 0, facts: {}, todayIso: '2027-01-04', activeScenario })
     assert.equal(before.summary.reservedTotal, 300)
-    assert.deepEqual(before.plans, [140, 175, 175, 175, 175])
-    assert.equal(before.plans.slice(1).reduce((a, b) => a + b, 0) + before.summary.reservedTotal, 1000)
+    assert.deepEqual(before.plans, [140, 175, 175, 475, 175])
+    assert.equal(before.plans.slice(1).reduce((a, b) => a + b, 0), 1000)
     const spent = calculatePeriod({
         days, budget: 0, weekendPlan: 0,
         facts: { '07.01.2027': 300 }, todayIso: '2027-01-07', activeScenario,
     })
+    assert.equal(spent.summary.planForToday, 650)
     assert.equal(spent.summary.reservedTotal, 0)
     assert.equal(spent.summary.spentTotal, 300)
     assert.equal(spent.summary.totalRemaining, 700)
@@ -246,10 +248,53 @@ test('Резерв удерживается ровно один раз в сво
         const reserves = [{ id: 'r', title: 'Покупка', date: days[index]!.iso, amount: 1000 }]
         const input = { days, budget: 4000, weekendPlan: 0, facts: {}, todayIso: '2026-12-20' }
         const split = calculatePeriod({ ...input, activeScenario: { limit: 4000, parts, reserves } })
-        assert.deepEqual(split.plans, [1000,1000,500,500])
+        assert.deepEqual(split.plans, [1000,1000,500,500].map((n, i) => i === index ? n + 1000 : n))
         assert.equal(split.summary.reservedTotal, 1000)
-        assert.deepEqual(calculatePeriod({ ...input, activeScenario: { limit: 4000, reserves } }).plans, [750,750,750,750])
+        assert.deepEqual(calculatePeriod({ ...input, activeScenario: { limit: 4000, reserves } }).plans, [750,750,750,750].map((n, i) => i === index ? n + 1000 : n))
         assert.throws(() => validatePulseScenario({ fromIso: days[0]!.iso, toIso: days[3]!.iso,
             scenario: { limit: 4000, parts: [{ ...parts[0]!, limit: -100 }, { ...parts[1]!, limit: 4100 }] } }), /отрицательным/)
     }
+})
+
+test('Прикидка заменяет расходы дня и выделяет будущие суммы только в прогнозе', () => {
+    const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07'].map(day)
+    const input = { days, budget: 4000, weekendPlan: 0, todayIso: '2027-01-05',
+        facts: { '04.01.2027': 500, '07.01.2027': 900 } }
+    const preview = calculatePeriod({ ...input, trialDays: { '2027-01-04': 0, '2027-01-07': 1800 } })
+    assert.equal(preview.summary.spentTotal, 1800)
+    assert.equal(preview.summary.totalRemaining, 2200)
+    assert.deepEqual(preview.plans, [1000, 1100, 2200, 1800])
+    assert.equal(calculatePeriod(input).summary.spentTotal, 500)
+})
+
+test('Пробные выходные и будущие части не меняют исходные факты и соседние планы', () => {
+    const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'].map(day)
+    const input = {
+        days, budget: 3000, weekendPlan: 200, facts: { '02.01.2027': 700 }, todayIso: '2027-01-01',
+        activeScenario: { limit: 3000, parts: [
+            { id: 'a', start: '2027-01-01', limit: 1500, weekendPlan: null },
+            { id: 'b', start: '2027-01-03', limit: 1500, weekendPlan: null },
+        ] },
+    }
+    const preview = calculatePeriod({ ...input, trialDays: { '2027-01-02': 500, '2027-01-04': 0 } })
+    assert.deepEqual(preview.plans, [1000, 500, 200, 0])
+    assert.deepEqual(preview.parts.map(part => part.remaining), [1000, 1500])
+    assert.equal(preview.summary.spentOnWeekends, 500)
+    assert.equal(input.facts['02.01.2027'], 700)
+    assert.deepEqual(calculatePeriod(input).plans, [1300, 200, 200, 1300])
+})
+
+test('Резервы одного выходного складываются, пробная сумма заменяет весь день', () => {
+    const days = ['2027-01-01','2027-01-02','2027-01-03','2027-01-04'].map(day)
+    const input = { days, budget: 2000, weekendPlan: 100, todayIso: '2026-12-31', facts: {},
+        activeScenario: { limit: null, reserves: [300, 200].map((amount, i) =>
+            ({ id: String(i), title: 'Покупка', date: '2027-01-02', amount })) } }
+    const before = calculatePeriod(input)
+    assert.deepEqual(before.plans, [650, 600, 100, 650])
+    assert.deepEqual(before.ordinaryPlans, [650, 100, 100, 650])
+    assert.equal(before.summary.spentTotal, 0)
+    const trial = calculatePeriod({ ...input, trialDays: { '2027-01-02': 600 } })
+    assert.deepEqual(trial.plans, before.plans)
+    assert.equal(trial.summary.reservedTotal, 0)
+    assert.equal(trial.summary.totalRemaining, 1400)
 })

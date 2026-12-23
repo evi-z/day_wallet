@@ -51,6 +51,8 @@ export type PeriodCalcInput = PulseFunding & {
     budget: number,
     weekendPlan: number,
     facts: Record<string, number | undefined>,
+    /** Временные суммы за день по ISO. В том числе за будущие дни, без записи фактов. */
+    trialDays?: Readonly<Record<string, number>>,
     /** Сегодняшняя ISO-дата */
     todayIso: string,
 }
@@ -68,6 +70,8 @@ export type PeriodCalcPartResult = {
     days: number,
     plans: number[],
     spent: number,
+    spentOnWeekends: number,
+    spentOnWeekdays: number,
     remaining: number,
     daysRemaining: number,
     isCurrent: boolean,
@@ -101,6 +105,8 @@ export type PeriodCalcSummary = {
 export type PeriodCalcResult = {
     /** План по каждому дню периода, в том же порядке, что и input.days */
     plans: number[],
+    /** Обычная часть плана без целевых резервов. */
+    ordinaryPlans: number[],
     summary: PeriodCalcSummary,
     /** Разбивка сценария на части; пустой массив, если сценарий равномерный. */
     parts: PeriodCalcPartResult[],
@@ -225,6 +231,7 @@ const planDays = (input: {
     factOf: (day: PeriodCalcDay) => number,
     todayIso: string,
     reserves: readonly PulseReserve[],
+    trialDays?: PeriodCalcInput["trialDays"],
 }) => {
     const { days, limit, weekendPlan, factOf, todayIso } = input
     const totalDays = days.length
@@ -243,20 +250,40 @@ const planDays = (input: {
     const totalWeekendsBudget = weekendDays * weekendPlan
     const initialPlan = weekdayDays > 0 ? Math.round((limit - totalWeekendsBudget) / weekdayDays) : 0
     const plans: number[] = new Array(totalDays).fill(0)
+    const ordinaryPlans: number[] = new Array(totalDays).fill(0)
     // У каждого отрезка свой лимит. Пока резерв не наступил, средства
     // исключены из всего прогноза обычных расходов этого отрезка.
     const reserves = input.reserves.filter(r => r.date >= firstDay!.iso && r.date <= lastDay!.iso)
-    const heldAfter = (iso: string) => roundMoney(reserves.reduce((total, r) =>
-        r.date > iso ? total + r.amount : total, 0))
+    // Резерв входит в план своей даты. Фиксированная пробная сумма уже
+    // покрывает весь день, в том числе запланированные на него покупки.
+    const reservedOn = new Map<string, number>()
+    for (const r of reserves) reservedOn.set(r.date, (reservedOn.get(r.date) ?? 0) + r.amount)
+    const heldAfter = (iso: string, project: boolean) => roundMoney(reserves.reduce((total, r) =>
+        r.date > iso && !(project && input.trialDays?.[r.date] != null) ? total + r.amount : total, 0))
+    // Будущие дни с заданной суммой уже оплачены в прогнозе. Исключаем их
+    // из свободных дней, не меняя планы за прошлые даты.
+    const fixed = days.filter(day => day.iso > todayIso && input.trialDays?.[day.iso] != null)
+    const fixedSpend = fixed.reduce((sum, day) => sum + factOf(day), 0)
+    const fixedWeekends = fixed.filter(day => day.isWeekend).length
     let spentBefore = 0
     let weekdaysLeft = weekdayDays
     let weekendsLeft = weekendDays
     for (let index = 0; index < totalDays; index++) {
         const day = days[index]!
         const future = index > cutoffIndex
-        const held = heldAfter(future ? todayIso : day.iso)
-        plans[index] = day.isWeekend ? weekendPlan
-            : Math.round((limit - spentBefore - weekendsLeft * weekendPlan - held) / weekdaysLeft)
+        if (future && input.trialDays?.[day.iso] != null) {
+            plans[index] = factOf(day)
+            continue
+        }
+        const project = day.iso >= todayIso
+        const freeWeekends = weekendsLeft - (project ? fixedWeekends : 0)
+        const freeWeekdays = weekdaysLeft - (project ? fixed.length - fixedWeekends : 0)
+        const dedicated = reservedOn.get(day.iso) ?? 0
+        const held = heldAfter(future ? todayIso : day.iso, project) + (future ? 0 : dedicated)
+        const ordinary = day.isWeekend ? weekendPlan
+            : Math.round((limit - spentBefore - (project ? fixedSpend : 0) - freeWeekends * weekendPlan - held) / freeWeekdays)
+        ordinaryPlans[index] = ordinary
+        plans[index] = roundMoney(ordinary + dedicated)
         // У будущих дней общий прогноз на текущую дату. Сегодняшний факт
         // включаем только после расчёта сегодняшнего плана.
         if (!future) {
@@ -282,7 +309,7 @@ const planDays = (input: {
         ? plans[todayIndex]!
         : (isBeforePeriod ? plans[0]! : 0)
     return {
-        plans,
+        plans, ordinaryPlans,
         spentTotal, weekdayDays, weekendDays, totalWeekendsBudget, initialPlan,
         daysRemaining, weekendsRemaining, weekdaysRemaining,
         spentToday, planForToday, todayIndex, cutoffIndex,
@@ -338,9 +365,9 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     const days = input.days
     const totalDays = days.length
     const weekendPlan = toFiniteNumber(input.weekendPlan)
-    const factOf = (day: PeriodCalcDay): number => toFiniteNumber(input.facts[day.friendly])
+    const factOf = (day: PeriodCalcDay): number => toFiniteNumber(input.trialDays?.[day.iso] ?? input.facts[day.friendly])
 
-    if (totalDays === 0) return { plans: [], summary: emptySummary(input), parts: [] }
+    if (totalDays === 0) return { plans: [], ordinaryPlans: [], summary: emptySummary(input), parts: [] }
 
     const scenario = input.activeScenario
     const fromIso = days[0]!.iso
@@ -367,10 +394,12 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     const isAfterPeriod = todayIndex === -1 && input.todayIso > toIso
     const cutoffIndex = todayIndex !== -1 ? todayIndex : (isAfterPeriod ? totalDays - 1 : -1)
 
+    const counted = (index: number) => index <= cutoffIndex || input.trialDays?.[days[index]!.iso] != null
     let spentTotal = 0
     let spentOnWeekends = 0
     let spentOnWeekdays = 0
-    for (let index = 0; index <= cutoffIndex; index++) {
+    for (let index = 0; index < totalDays; index++) {
+        if (!counted(index)) continue
         const day = days[index]!
         const fact = factOf(day)
         spentTotal += fact
@@ -383,6 +412,7 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     const effectiveWeekendPlan = validated.weekendPlan ?? weekendPlan
     const partResults: PeriodCalcPartResult[] = []
     const plans: number[] = new Array(totalDays).fill(0)
+    const ordinaryPlans: number[] = new Array(totalDays).fill(0)
 
     let lastWeekdayPlan = 0
     if (parts.length) {
@@ -399,17 +429,25 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
             const endIndex = next ? partPlanOffsets.get(next.id)! - 1 : totalDays - 1
             const partDays = days.slice(startIndex, endIndex + 1)
             let spentBeforePart = 0
-            for (let i = 0; i < startIndex && i <= cutoffIndex; i++) spentBeforePart += factOf(days[i]!)
-            const spentPart = partDays.reduce((sum, day, offset) =>
-                (startIndex + offset) <= cutoffIndex ? sum + factOf(day) : sum, 0)
+            for (let i = 0; i < startIndex; i++) if (counted(i)) spentBeforePart += factOf(days[i]!)
+            let spentPart = 0
+            let spentWeekend = 0
+            for (let index = startIndex; index <= endIndex; index++) {
+                if (!counted(index)) continue
+                const day = days[index]!
+                const amount = factOf(day)
+                spentPart += amount
+                if (day.isWeekend) spentWeekend += amount
+            }
             // Перерасход ранней части уменьшает доступный остаток следующих,
             // но экономия ранней части остаётся запасом, а не автоматически увеличивает следующую.
             const effectiveLimit = roundMoney(Math.min(part.limit, Math.max(0, limit - spentBeforePart)))
             const resolvedWeekend = part.weekendPlan ?? effectiveWeekendPlan
             const partPlan = planDays({
                 days: partDays, limit: effectiveLimit, weekendPlan: resolvedWeekend,
-                factOf, todayIso: input.todayIso, reserves,
+                factOf, todayIso: input.todayIso, reserves, trialDays: input.trialDays,
             })
+            partPlan.ordinaryPlans.forEach((value, offset) => { ordinaryPlans[startIndex + offset] = value })
             partPlan.plans.forEach((value, offset) => { plans[startIndex + offset] = value })
             lastWeekdayPlan = partPlan.plans.at(-1) ?? lastWeekdayPlan
             partResults.push({
@@ -423,6 +461,8 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
                 days: partDays.length,
                 plans: partPlan.plans,
                 spent: roundMoney(spentPart),
+                spentOnWeekends: roundMoney(spentWeekend),
+                spentOnWeekdays: roundMoney(spentPart - spentWeekend),
                 remaining: roundMoney(effectiveLimit - spentPart),
                 daysRemaining: partPlan.daysRemaining,
                 isCurrent: todayIndex >= startIndex && todayIndex <= endIndex,
@@ -431,8 +471,9 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     } else {
         const single = planDays({
             days, limit, weekendPlan: effectiveWeekendPlan,
-            factOf, todayIso: input.todayIso, reserves,
+            factOf, todayIso: input.todayIso, reserves, trialDays: input.trialDays,
         })
+        single.ordinaryPlans.forEach((value, index) => { ordinaryPlans[index] = value })
         single.plans.forEach((value, index) => { plans[index] = value })
         lastWeekdayPlan = single.plans.at(-1) ?? 0
     }
@@ -477,10 +518,10 @@ export const calculatePeriod = (input: PeriodCalcInput): PeriodCalcResult => {
     )
     const remainingForWeekdays = roundMoney(totalRemaining - remainingForWeekends)
     const reservedTotal = roundMoney(reserves.reduce((sum, reserve) =>
-        reserve.date > input.todayIso ? sum + reserve.amount : sum, 0))
+        reserve.date > input.todayIso && input.trialDays?.[reserve.date] == null ? sum + reserve.amount : sum, 0))
 
     return {
-        plans,
+        plans, ordinaryPlans,
         parts: partResults,
         summary: {
             funds,

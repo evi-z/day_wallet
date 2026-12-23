@@ -137,6 +137,11 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
         return result.rows.flatMap(row => row.doc && (!periodId || row.doc.periodId === periodId) ? [row.doc] : [])
     }
 
+    async renamePulseScenario(item: PulseScenarioDBData, name: string) {
+        if (!name.trim()) throw new Error("Введите название сценария")
+        return this.db.put({ ...item, name: name.trim(), updated_at: new Date().toISOString() })
+    }
+
     async savePulseScenario(data: PulseScenarioData, existing?: PulseScenarioDBData) {
         const name = data.name?.trim()
         if (!data.periodId || !name) throw new Error('Введите название сценария')

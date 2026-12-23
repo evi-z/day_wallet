@@ -1,8 +1,21 @@
 <template>
     <q-dialog v-model="open" :persistent="saving">
-        <q-card class="q-pa-lg" style="width: 500px; max-height: 90vh; overflow: auto">
-            <div class="text-h6">{{ original ? 'Изменить период' : 'Новый период' }}</div>
-            <div class="text-caption text-grey-7 q-mb-md">{{ account.name }}</div>
+        <q-card class="q-pa-lg" :class="{ editing: original }" style="width: 560px; max-height: 90vh; overflow: auto">
+            <div class="text-h6">{{ original ? 'Настройки периода' : 'Новый период' }}</div>
+            <div class="text-caption text-grey-7 q-mb-md">{{ account.name }}{{ original ? ' · ' + original.name : '' }}</div>
+            <q-tabs v-if="original && $slots.adjustments" v-model="tab" dense no-caps active-color="primary" align="left" class="q-mb-md">
+                <q-tab name="general" label="Период и бюджет" />
+                <q-tab name="balance" label="Остаток и перенос" />
+            </q-tabs>
+            <template v-if="tab === 'balance'">
+                <template v-if="pendingSettings">
+                    <p>Сначала сохраните изменения периода, чтобы сверить остаток по новым параметрам.</p>
+                    <q-btn flat no-caps color="primary" label="К параметрам периода" @click="tab = 'general'" />
+                </template>
+                <slot v-else name="adjustments" />
+                <div v-if="!pendingSettings" class="row justify-end"><q-btn flat no-caps label="Закрыть" v-close-popup /></div>
+            </template>
+            <template v-else>
             <q-input v-model="name" dense outlined label="Название периода" maxlength="40" autofocus />
             <q-select v-model="datesId" dense outlined class="q-mt-md" emit-value map-options
                 label="Даты" :options="choices" />
@@ -32,7 +45,8 @@
                     Каждая подстатья учитывается один раз.
                 </div>
             </template>
-            <div v-else-if="original?.allocation" class="text-caption">Вернётся прежний ручной бюджет.</div>
+            <MoneyInput v-else v-model="budget" class="q-mt-sm" label="Сумма на период" />
+            <MoneyInput v-model="weekend" class="q-mt-sm" label="На каждый выходной · пятница и суббота" />
             <template v-if="!original && previousPeriod && carrySuggestion && (carrySuggestion.remaining > 0 || carrySuggestion.reserve > 0)">
                 <q-separator class="q-my-md" />
                 <q-toggle v-model="carryEnabled" dense label="Перенести остаток предыдущего Пульса" />
@@ -75,6 +89,7 @@
                 <q-btn unelevated no-caps color="primary" :label="original ? 'Сохранить' : 'Создать'"
                     :disable="!!error || !name.trim()" :loading="saving" @click="save" />
             </div>
+            </template>
         </q-card>
     </q-dialog>
 </template>
@@ -102,6 +117,10 @@ const props = defineProps<{
 const emit = defineEmits<{ saved: [id: string] }>()
 const $q = useQuasar()
 const open = ref(false)
+const tab = ref('general')
+const budget = ref(0)
+const weekend = ref(0)
+const initialMain = ref<PeriodDocumentMainValuesDBData>()
 const saving = ref(false)
 const original = ref<PeriodDocumentDBData>()
 const manualStart = ref('')
@@ -159,6 +178,7 @@ const toggleCarryReserve = (value: boolean | null) => {
     carryAmount.value = value ? carrySuggestion.value.withReserve : carrySuggestion.value.remaining
 }
 const error = computed(() => {
+    if (weekend.value < 0 || (!budgetId.value && budget.value < 0)) return 'Укажите неотрицательную сумму'
     if (resolved.value.error) return resolved.value.error
     if (!datesId.value && (!manualStart.value || !manualEnd.value || manualStart.value > manualEnd.value)) return 'Проверьте даты периода'
     const conflict = overlappingPeriod(props.periods, { ...draft.value, ...(original.value ? { _id: original.value._id } : {}) })
@@ -183,7 +203,15 @@ const changed = computed(() => original.value ? original.value.source !== source
 watch(start, (date, previous) => {
     if (name.value === suggestPeriodLabel(previous)) name.value = suggestPeriodLabel(date)
 })
+const settingsKey = computed(() => JSON.stringify([name.value, datesId.value, manualStart.value, manualEnd.value,
+    autoNext.value, budgetId.value, ids.value, budget.value, weekend.value, source.value]))
+const initialSettings = ref('')
+const pendingSettings = computed(() => settingsKey.value !== initialSettings.value)
 const show = (period?: PeriodDocumentDBData) => {
+    tab.value = 'general'
+    initialMain.value = period ? props.mains.get(period._id) : undefined
+    budget.value = initialMain.value?.total_budget ?? 0
+    weekend.value = initialMain.value?.weekend_plan ?? 0
     original.value = period
     datesId.value = period?.datesId ?? null
     autoNext.value = !!period?.autoNext
@@ -199,13 +227,25 @@ const show = (period?: PeriodDocumentDBData) => {
     carryEnabled.value = false
     carryIncludeReserve.value = false
     carryAmount.value = carrySuggestion.value?.remaining ?? 0
+    initialSettings.value = settingsKey.value
     open.value = true
 }
 const save = async () => {
-    if (error.value || !name.value.trim()) return
+    if (saving.value || error.value || !name.value.trim()) return
     saving.value = true
     try {
         const result = await app.userDb!.savePulsePeriod(draft.value, original.value)
+        const initial = initialMain.value
+        const total = budgetId.value ? initial?.total_budget ?? 0 : budget.value
+        if (total !== (initial?.total_budget ?? 0) || weekend.value !== (initial?.weekend_plan ?? 0)) {
+            try {
+                const main = initial ?? await app.userDb!.initPulseParameters(result.id, { total_budget: 0, weekend_plan: 0 })
+                if (!initial && (main.total_budget || main.weekend_plan)) throw new Error('Параметры изменились')
+                await app.userDb!.db.put({ ...main, total_budget: total, weekend_plan: weekend.value })
+            } catch {
+                $q.notify({ type: 'warning', message: 'Период сохранён. Не удалось обновить суммы. Проверьте настройки периода.' })
+            }
+        }
         if (carryEnabled.value && previousPeriod.value && carryAmount.value > 0) {
             try {
                 await app.userDb!.savePulseAdjustment({
@@ -226,6 +266,8 @@ const save = async () => {
 defineExpose({ show })
 </script>
 <style scoped>
+.editing { height: min(720px, 90vh); }
+.editing .q-tabs { position: sticky; top: -24px; z-index: 2; background: white; }
 summary { cursor: pointer; color: #076452; }
 .changes { max-height: 145px; overflow: auto; padding-right: 8px; }
 .preview { border-radius: 6px; background: #eff6f4; padding: 8px 12px; }
