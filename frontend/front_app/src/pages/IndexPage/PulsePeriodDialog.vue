@@ -33,6 +33,22 @@
                 </div>
             </template>
             <div v-else-if="original?.allocation" class="text-caption">Вернётся прежний ручной бюджет.</div>
+            <template v-if="!original && previousPeriod && carrySuggestion && (carrySuggestion.remaining > 0 || carrySuggestion.reserve > 0)">
+                <q-separator class="q-my-md" />
+                <q-toggle v-model="carryEnabled" dense label="Перенести остаток предыдущего Пульса" />
+                <template v-if="carryEnabled">
+                    <div class="text-caption text-grey-8 q-mt-xs">
+                        Из «{{ previousPeriod.name }}» · {{ previousPeriod.from_date }} — {{ previousPeriod.to_date }}.
+                        Остаток лимита: {{ formatMoney(carrySuggestion.remaining) }}<template v-if="carrySuggestion.hasReserve">, запас вне лимита: {{ formatMoney(carrySuggestion.reserve) }}</template>.
+                    </div>
+                    <MoneyInput v-model="carryAmount" class="q-mt-sm" label="Сумма переноса" />
+                    <q-checkbox v-if="carrySuggestion.hasReserve" v-model="carryIncludeReserve" dense
+                        label="Включить запас" @update:model-value="toggleCarryReserve" />
+                    <div class="text-caption text-grey-8">
+                        Перенос создаст поправку нового периода и не изменит доходы и сбережения. Сумма зафиксируется.
+                    </div>
+                </template>
+            </template>
             <div v-if="error" class="text-negative text-caption q-mt-sm">{{ error }}</div>
             <div class="text-subtitle2 q-mt-md q-mb-xs">Дневные расходы</div>
             <q-btn-toggle v-model="source" no-caps unelevated spread color="grey-2" text-color="grey-9"
@@ -66,15 +82,23 @@
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import type { ExpenseAccount } from 'src/domain/accounts'
-import type { PeriodDocumentDBData } from 'src/models/database'
+import type { PeriodDocumentDBData, PeriodDocumentMainValuesDBData, PulseAdjustmentDBData, PulseScenarioDBData, PulseScenarioStateDBData, SpendingTransactionDBData } from 'src/models/database'
 import DateInput from 'src/components/DateInput/DateInput.vue'
 import { displayDate } from 'src/components/DateInput/date'
 import { formatMoney } from 'src/domain/budget/format'
 import { suggestPeriodLabel, todayIso } from 'src/domain/budget/periods'
-import { allocationNodes, resolvePulse, type AllocationPeriod, overlappingPeriod, priorPeriod, pulseIso, pulseTotal, pulseValue, type PulsePeriod, type PulseDays, type PulseSource } from 'src/domain/pulseFacts'
+import { allocationNodes, resolvePulse, type AllocationPeriod, overlappingPeriod, priorPeriod, pulseIso, pulseTotal, pulseValue, type PulseFact, type PulsePeriod, type PulseDays, type PulseSource } from 'src/domain/pulseFacts'
+import { carryoverSuggestion, resolveActiveScenario, validateCarryover } from 'src/domain/pulseScenarios'
+import { buildPulseView } from 'src/domain/pulseView'
+import MoneyInput from 'src/components/MoneyInput/index.vue'
 import app from 'src/services/app'
 
-const props = defineProps<{ account: ExpenseAccount, budgets: AllocationPeriod[], periods: PeriodDocumentDBData[], days: PulseDays }>()
+const props = defineProps<{
+    account: ExpenseAccount, budgets: AllocationPeriod[], periods: PeriodDocumentDBData[], days: PulseDays,
+    mains: Map<string, PeriodDocumentMainValuesDBData>,
+    facts: PulseFact[], transactions: SpendingTransactionDBData[],
+    adjustments: PulseAdjustmentDBData[], scenarios: PulseScenarioDBData[], states: PulseScenarioStateDBData[],
+}>()
 const emit = defineEmits<{ saved: [id: string] }>()
 const $q = useQuasar()
 const open = ref(false)
@@ -118,11 +142,42 @@ const resolved = computed(() => resolvePulse({
     from_date: displayDate(manualStart.value), to_date: displayDate(manualEnd.value),
 }, props.budgets))
 const draft = computed(() => resolved.value.period)
+const carryEnabled = ref(false)
+const carryAmount = ref(0)
+const carryIncludeReserve = ref(false)
+const previousPeriod = computed(() => !original.value
+    ? priorPeriod(props.periods, props.account.id, start.value) : undefined)
+const previousView = computed(() => {
+    const prev = previousPeriod.value
+    if (!prev?._id) return null
+    try {
+        const main = props.mains.get(prev._id)
+        const budget = resolvePulse(prev, props.budgets).amount ?? main?.total_budget ?? 0
+        const periodAdjustments = props.adjustments.filter(a => a.periodId === prev._id).map(a => a.amount)
+        const state = props.states.find(item => item.periodId === prev._id)
+        const active = resolveActiveScenario(prev, props.scenarios, state?.activeId ?? null)
+        return buildPulseView({
+            document: { ...prev, _id: prev._id }, mainValues: { total_budget: budget, weekend_plan: main?.weekend_plan ?? 0 },
+            facts: props.facts, transactions: props.transactions, todayIso: pulseIso(prev.to_date),
+            adjustments: periodAdjustments, activeScenario: active ?? undefined,
+        })
+    } catch { return null }
+})
+const carrySuggestion = computed(() => previousView.value ? carryoverSuggestion(previousView.value.summary) : null)
+const toggleCarryReserve = (value: boolean | null) => {
+    if (!carrySuggestion.value) return
+    carryAmount.value = value ? carrySuggestion.value.withReserve : carrySuggestion.value.remaining
+}
 const error = computed(() => {
     if (resolved.value.error) return resolved.value.error
     if (!datesId.value && (!manualStart.value || !manualEnd.value || manualStart.value > manualEnd.value)) return 'Проверьте даты периода'
     const conflict = overlappingPeriod(props.periods, { ...draft.value, ...(original.value ? { _id: original.value._id } : {}) })
-    return conflict ? `Пересечение с «${conflict.name}» (${conflict.from_date} — ${conflict.to_date})` : ''
+    if (conflict) return `Пересечение с «${conflict.name}» (${conflict.from_date} — ${conflict.to_date})`
+    if (carryEnabled.value && previousPeriod.value) {
+        try { validateCarryover({ target: draft.value, source: previousPeriod.value, amount: carryAmount.value }) }
+        catch (cause) { return cause instanceof Error ? cause.message : 'Проверьте сумму переноса' }
+    }
+    return ''
 })
 const amount = (value?: number) => value === undefined ? '—' : formatMoney(value)
 const valueOn = (date: string, period?: PulsePeriod) =>
@@ -151,6 +206,9 @@ const show = (period?: PeriodDocumentDBData) => {
     manualStart.value = period ? pulseIso(period.from_date) : todayIso(next)
     manualEnd.value = period ? pulseIso(period.to_date) : todayIso(new Date(next.getFullYear(), next.getMonth()+1, 0))
     name.value = period?.name ?? suggestPeriodLabel(start.value)
+    carryEnabled.value = false
+    carryIncludeReserve.value = false
+    carryAmount.value = carrySuggestion.value?.remaining ?? 0
     open.value = true
 }
 const save = async () => {
@@ -158,6 +216,17 @@ const save = async () => {
     saving.value = true
     try {
         const result = await app.userDb!.savePulsePeriod(draft.value, original.value)
+        if (carryEnabled.value && previousPeriod.value && carryAmount.value > 0) {
+            try {
+                await app.userDb!.savePulseAdjustment({
+                    periodId: result.id, amount: carryAmount.value, kind: 'carryover',
+                    sourcePeriodId: previousPeriod.value._id ?? null,
+                    note: `Остаток «${previousPeriod.value.name}»`,
+                })
+            } catch {
+                $q.notify({ type: 'warning', message: 'Период создан, но перенос остатка не сохранён. Добавьте поправку в параметрах периода.' })
+            }
+        }
         open.value = false
         emit('saved', result.id)
     } catch {

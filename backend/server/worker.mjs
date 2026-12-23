@@ -16,9 +16,13 @@ import {
     suggestPeriodEnd,
     todayIso,
     roundMoney,
+    pulseIso,
+    validatePulseScenario,
+    adaptPulseScenarioToPeriod,
+    pulseTargetLimit,
 } from '../../packages/day-wallet-core/src/index.ts'
 
-const CONTRACT_VERSION = '2026-12-21.1'
+const CONTRACT_VERSION = '2026-12-23.1'
 const CORE_VERSION = '0.1.0'
 
 const ops = {
@@ -63,6 +67,13 @@ const ops = {
     },
     'pulse.plan': ({ documents, budgets, created }) => planPulseChange(documents, [...budgets, created], created),
     'pulse.view': payload => buildPulseView(payload),
+    'pulse.scenario.validate': ({ period, scenario }) => validatePulseScenario({
+        fromIso: pulseIso(period.from_date), toIso: pulseIso(period.to_date), scenario,
+    }),
+    'pulse.scenario.adapt': ({ period, scenario }) => adaptPulseScenarioToPeriod({
+        fromIso: pulseIso(period.from_date), toIso: pulseIso(period.to_date), scenario,
+    }),
+    'pulse.targetLimit': payload => pulseTargetLimit(payload),
     'simulate.budget': payload => simulateBudget(payload),
     'simulate.expense': payload => simulateExpense(payload),
     'summary.columns': payload => {

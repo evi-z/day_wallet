@@ -103,6 +103,7 @@ import { buildPulseView } from 'src/domain/pulseView'
 import { useLedgerChanges } from 'src/services/database/live'
 import { conflicts } from 'src/services/database/conflicts'
 import { pulseConflict, overlappingPeriod, pulseDays, pulseIso, resolvePulse, spendingBreakdown, monthToDate } from 'src/domain/pulseFacts'
+import { resolveActiveScenario } from 'src/domain/pulseScenarios'
 import { todayIso, isIsoDate } from 'src/domain/budget/periods'
 import { PAGES } from 'src/router/models'
 import app from 'src/services/app'
@@ -131,11 +132,12 @@ const plans = ref<Awaited<ReturnType<typeof loadPlans>>>()
 const rows = computed(() => plans.value && calcSavingsOverview(plans.value[1], plans.value[0]?.savingsAccounts ?? [], [], asOf.value))
 const overviewFailed = ref(false)
 const loadData = async () => {
-    const [docs, facts, transactions, mains] = await Promise.all([
+    const [docs, facts, transactions, mains, adjustments, scenarios, states] = await Promise.all([
         db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchPulseParameters(),
+        db.fetchPulseAdjustments(), db.fetchPulseScenarios(), db.fetchPulseScenarioStates(),
     ])
     const periods = docs.filter(p => p.accountId && ['manual', 'spending'].includes(p.source))
-    return { docs, periods, facts, transactions, mains }
+    return { docs, periods, facts, transactions, mains, adjustments, scenarios, states }
 }
 const data = ref<Awaited<ReturnType<typeof loadData>>>()
 const removable = computed(() => {
@@ -154,7 +156,7 @@ type Metric = { label: string, amount: number, to: { name: string, query: Record
 const overview = computed(() => {
     const result: Record<string, { links: Metric[], caption: string, error: boolean }> = {}
     if (!plans.value || !data.value) return result
-    const { periods, facts, transactions, mains } = data.value
+    const { periods, facts, transactions, mains, adjustments, scenarios, states } = data.value
     const resolved = periods.map(p => ({ ...resolvePulse(p, plans.value![1]), main: mains.get(p._id) }))
     for (const account of active.value) {
         const matches = resolved.filter(({ period: p }) => p.accountId === account.id &&
@@ -170,8 +172,12 @@ const overview = computed(() => {
         if (row && p) {
             const query = { ...origin, pulse: p._id }
             const pulse = { name: PAGES.Pulse, query }
+            const periodAdjustments = adjustments.filter(a => a.periodId === p._id).map(a => a.amount)
+            const state = states.find(item => item.periodId === p._id)
+            const activeScenario = resolveActiveScenario(p, scenarios, state?.activeId ?? null)
             const view = buildPulseView({ document: p, facts, transactions, todayIso: asOf.value,
-                mainValues: { total_budget: row.amount ?? row.main?.total_budget ?? 0, weekend_plan: row.main?.weekend_plan ?? 0 } })
+                mainValues: { total_budget: row.amount ?? row.main?.total_budget ?? 0, weekend_plan: row.main?.weekend_plan ?? 0 },
+                adjustments: periodAdjustments, activeScenario: activeScenario ?? undefined })
             links.push({ label: 'Бюджет', amount: view.budget, to: p.allocation
                 ? { name: PAGES.Plan, query: { ...query, period: p.allocation.periodId } } : pulse })
             links.push({ label: p.source === 'manual' ? 'Вручную' : 'Из Трат', amount: view.summary.spentTotal,

@@ -29,7 +29,8 @@ test('факт сегодняшнего дня сразу уменьшает о�
     assert.equal(result.summary.spentToday, 50)
     assert.equal(result.summary.planForToday, 400)
     assert.equal(result.summary.remainingToday, 350)
-    assert.deepEqual(result.plans.slice(0, 3), [300, 400, 400])
+    // Завтрашний прогноз пересчитан после сегодняшней траты: 900 - 150 = 750.
+    assert.deepEqual(result.plans.slice(0, 3), [300, 400, 750])
 })
 
 test('первый особый день получает план особого дня, а не initial_plan', () => {
@@ -45,7 +46,8 @@ test('первый особый день получает план особог�
         todayIso: '2026-11-20',
     })
 
-    assert.deepEqual(result.plans, [100, 100, 700])
+    // После сегодняшнего выходного остаётся 900 - 100 (завтрашний выходной) = 800 на будний день.
+    assert.deepEqual(result.plans, [100, 100, 800])
     assert.equal(result.summary.planForToday, 100)
 })
 

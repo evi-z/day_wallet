@@ -84,6 +84,8 @@ export type SyncRevision = {
     _id: string, _rev: string, type: string, document_id?: string, accountId?: string,
     date?: string, title?: string, name?: string, label?: string, amount?: number | null,
     total_budget?: number, weekend_plan?: number, from_date?: string, to_date?: string,
+    periodId?: string, activeId?: string | null, kind?: string, sourcePeriodId?: string | null,
+    limit?: number | null, parts?: unknown[], reserves?: unknown[],
 }
 
 export function pulseConflict(p: PulsePeriod, versions: SyncRevision[]) {
@@ -101,6 +103,10 @@ export function pulseConflict(p: PulsePeriod, versions: SyncRevision[]) {
             case 'pulse_fact': return p.source === 'manual' && v.accountId === p.accountId && within(v.date)
             case 'spending_transaction':
                 return p.source === 'spending' && Object.keys(pulseDays(p.accountId, [], [v as unknown as SpendingTransactionData])).some(within)
+            case 'pulse_adjustment':
+            case 'pulse_scenario':
+            case 'pulse_scenario_state':
+                return v.periodId === p._id || v._id === `pulse_scenario_state:${p._id}`
             default: return false
         }
     })

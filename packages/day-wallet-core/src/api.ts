@@ -360,6 +360,8 @@ export type PulseDocumentInput = PulseFunding & {
     facts: PulseFact[]
     transactions?: SpendingTransactionData[]
     todayIso?: string
+    /** Временные изменения фактов для прикидки/симуляции, не сохраняются. */
+    extraFacts?: Record<string, number>
 }
 
 export const buildPulseView = (input: PulseDocumentInput) => {
@@ -382,6 +384,10 @@ export const buildPulseView = (input: PulseDocumentInput) => {
     for (const day of days) {
         const value = pulseValue(ledger[day.iso], input.document.source)
         if (typeof value === 'number' && Number.isFinite(value)) facts[day.friendly] = value
+    }
+    for (const [friendly, delta] of Object.entries(input.extraFacts ?? {})) {
+        if (!Number.isFinite(delta)) throw new Error('Проверьте сумму пробной покупки')
+        facts[friendly] = roundMoney((facts[friendly] ?? 0) + delta)
     }
     const budget = Number(input.mainValues?.total_budget ?? 0) || 0
     const weekendPlan = Number(input.mainValues?.weekend_plan ?? 0) || 0
@@ -413,6 +419,7 @@ export const buildPulseView = (input: PulseDocumentInput) => {
             factRev: input.document.source === 'manual' ? ledger[day.iso]?.rev ?? null : null,
         })),
         summary: result.summary,
+        parts: result.parts,
         current: todayIndex >= 0 ? {
             date: days[todayIndex]!.iso,
             plan: result.plans[todayIndex] ?? 0,
@@ -456,6 +463,7 @@ export const simulateExpense = (input: PulseDocumentInput & { amount: number; is
         amount: input.amount,
         before: before.summary,
         after: result.summary,
+        afterDays: result.plans.map((plan, index) => ({ ...before.days[index]!, plan })),
         beforeTodayRemaining: before.current?.remaining ?? 0,
         afterTodayRemaining: result.summary.remainingToday,
     }

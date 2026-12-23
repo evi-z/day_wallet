@@ -11,7 +11,7 @@ from typing import Any, Callable
 from app.couchdb import CouchDBClient
 from app.core_worker import CoreWorker
 from app.db import now_iso
-from app.errors import ApiError, AuthError, ConflictError, ForbiddenError, NotFoundError, ValidationError
+from app.errors import ApiError, AuthError, ConflictError, CoreError, ForbiddenError, NotFoundError, ValidationError
 from app.security import (
     ALL_SCOPES,
     Principal,
@@ -72,6 +72,9 @@ def _pulse_docs(docs: list[dict], worker: CoreWorker, conflicts: list[dict]) -> 
     mains = {doc.get("document_id"): doc for doc in _find_docs(docs, "document_main_values")}
     facts = _find_docs(docs, "pulse_fact")
     transactions = _find_docs(docs, "spending_transaction")
+    adjustments = _find_docs(docs, "pulse_adjustment")
+    scenarios = _find_docs(docs, "pulse_scenario")
+    states = {doc.get("periodId"): doc for doc in _find_docs(docs, "pulse_scenario_state")}
     result = []
     rows = worker.call("pulse.resolve", {
         "conflicts": conflicts,
@@ -81,11 +84,24 @@ def _pulse_docs(docs: list[dict], worker: CoreWorker, conflicts: list[dict]) -> 
     for row in rows:
         doc = row["period"]
         account = doc["accountId"]
-        main = mains.get(doc["_id"])
+        period_id = doc["_id"]
+        main = mains.get(period_id)
         if "amount" in row:
             main = {**(main or {}), "total_budget": row["amount"]}
         start = _friendly_to_iso(doc["from_date"])
         end = _friendly_to_iso(doc["to_date"])
+        period_adjustments = sorted(
+            [item for item in adjustments if item.get("periodId") == period_id],
+            key=lambda item: (item.get("created_at") or "", item.get("_id") or ""),
+        )
+        period_scenarios = sorted(
+            [item for item in scenarios if item.get("periodId") == period_id],
+            key=lambda item: (item.get("created_at") or "", item.get("_id") or ""),
+        )
+        state = states.get(period_id)
+        active_id = state.get("activeId") if state else None
+        active_scenario = next((item for item in period_scenarios
+                                if item.get("_id") == f"pulse_scenario:{period_id}:{active_id}"), None) if active_id else None
         result.append({
             "document": doc,
             "mainValues": main,
@@ -93,8 +109,41 @@ def _pulse_docs(docs: list[dict], worker: CoreWorker, conflicts: list[dict]) -> 
             "sync_conflict": row["conflict"],
             "facts": [f for f in facts if f.get("accountId") == account and start <= f["date"] <= end],
             "transactions": transactions if doc["source"] == "spending" else [],
+            "adjustments": period_adjustments,
+            "scenarios": period_scenarios,
+            "scenarioState": state,
+            "activeScenario": active_scenario,
         })
     return result
+
+
+def _serialize_adjustment(doc: dict) -> dict[str, Any]:
+    return {
+        "id": doc.get("_id"),
+        "rev": _rev(doc),
+        "period_id": doc.get("periodId"),
+        "amount": doc.get("amount"),
+        "kind": doc.get("kind", "manual"),
+        "source_period_id": doc.get("sourcePeriodId"),
+        "note": doc.get("note") or "",
+        "created_at": doc.get("created_at"),
+        "updated_at": doc.get("updated_at"),
+    }
+
+
+def _serialize_scenario(doc: dict) -> dict[str, Any]:
+    return {
+        "id": doc.get("_id"),
+        "rev": _rev(doc),
+        "period_id": doc.get("periodId"),
+        "name": doc.get("name") or "",
+        "limit": doc.get("limit"),
+        "weekend_plan": doc.get("weekendPlan"),
+        "parts": doc.get("parts") or [],
+        "reserves": doc.get("reserves") or [],
+        "created_at": doc.get("created_at"),
+        "updated_at": doc.get("updated_at"),
+    }
 
 
 def _pulse_input(pulse: dict[str, Any], today: str | None = None) -> dict[str, Any]:
@@ -102,7 +151,40 @@ def _pulse_input(pulse: dict[str, Any], today: str | None = None) -> dict[str, A
         raise ConflictError("Конфликт синхронизации. Проверьте версии данных Пульса перед расчётом.")
     if pulse.get("link_error"):
         raise ValidationError(pulse["link_error"])
-    return {**pulse, **({"todayIso": today} if today else {})}
+    payload: dict[str, Any] = {
+        "document": pulse["document"],
+        "mainValues": pulse.get("mainValues"),
+        "facts": pulse.get("facts", []),
+        "transactions": pulse.get("transactions", []),
+    }
+    adjustments = [item.get("amount") for item in pulse.get("adjustments", []) if item.get("amount") is not None]
+    if adjustments:
+        payload["adjustments"] = adjustments
+    active = pulse.get("activeScenario")
+    if active:
+        payload["activeScenario"] = {
+            "limit": active.get("limit"),
+            "weekendPlan": active.get("weekendPlan"),
+            "parts": active.get("parts") or [],
+            "reserves": active.get("reserves") or [],
+        }
+    if today:
+        payload["todayIso"] = today
+    return payload
+
+
+def _validate_scenario(worker: CoreWorker, pulse: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return worker.call("pulse.scenario.validate", {"period": pulse["document"], "scenario": scenario})
+    except CoreError as exc:
+        raise ValidationError(exc.message) from exc
+
+
+def _adapt_scenario(worker: CoreWorker, pulse: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return worker.call("pulse.scenario.adapt", {"period": pulse["document"], "scenario": scenario})
+    except CoreError as exc:
+        raise ValidationError(exc.message) from exc
 
 
 def _friendly_to_iso(value: str) -> str:
@@ -435,6 +517,7 @@ def _read_pulses(couch: CouchDBClient, worker: CoreWorker, principal: Principal)
         revisions = doc.pop("_conflicts", [])
         if not revisions or doc.get("type") not in {
             "document", "document_main_values", "budget_period", "pulse_fact", "spending_transaction",
+            "pulse_adjustment", "pulse_scenario", "pulse_scenario_state",
         }:
             continue
         conflicts.append(doc)
@@ -479,6 +562,11 @@ def get_pulse_periods(couch: CouchDBClient, worker: CoreWorker, principal: Princ
             "sync_conflict": pulse["sync_conflict"],
             "has_manual_facts": any(f.get("amount") is not None for f in pulse["facts"]),
             "main_values_rev": _rev(pulse.get("mainValues")),
+            "active_scenario_id": (pulse.get("scenarioState") or {}).get("activeId"),
+            "active_scenario_name": (pulse.get("activeScenario") or {}).get("name"),
+            "scenario_state_rev": _rev(pulse.get("scenarioState")),
+            "adjustments_count": len(pulse.get("adjustments", [])),
+            "scenarios_count": len(pulse.get("scenarios", [])),
         })
     items.sort(key=lambda item: (_friendly_to_iso(item["from_date"] or "01.01.1970"), item["id"]))
     return {
@@ -500,6 +588,10 @@ def get_pulse_period(couch: CouchDBClient, worker: CoreWorker, principal: Princi
         "read_at": now_iso(),
         "source": SOURCE_INFO,
         **result,
+        "adjustments": [_serialize_adjustment(doc) for doc in pulse.get("adjustments", [])],
+        "scenarios": [_serialize_scenario(doc) for doc in pulse.get("scenarios", [])],
+        "active_scenario_id": (pulse.get("scenarioState") or {}).get("activeId"),
+        "scenario_state_rev": _rev(pulse.get("scenarioState")),
     }
 
 
@@ -547,6 +639,9 @@ def get_daily_budget(couch: CouchDBClient, worker: CoreWorker, principal: Princi
         "spent_today": current["spent"] if current else 0,
         "remaining_today": current["remaining"] if current else 0,
         "summary": view["summary"],
+        "active_scenario_id": (selected.get("scenarioState") or {}).get("activeId"),
+        "active_scenario_name": (selected.get("activeScenario") or {}).get("name"),
+        "adjustments": [_serialize_adjustment(doc) for doc in selected.get("adjustments", [])],
         "source": SOURCE_INFO,
         "source_revisions": view.get("revisions", {}),
     }
@@ -1221,6 +1316,317 @@ def set_daily_expense(
     response["version_id"] = version_id
     _audit(conn, principal, "pulse.daily_fact.set", f"{pulse_id}/day/{iso_date}", {
         "before": before_amount, "after": amount, "new_rev": result["rev"],
+    })
+    return response
+
+
+# --- Pulse scenarios, adjustments and simulations ---
+
+def simulate_pulse_service(
+    couch: CouchDBClient, worker: CoreWorker, principal: Principal, *,
+    pulse_id: str, as_of: str | None = None, mode: str | None = None,
+    amount: float | None = None, limit: float | None = None,
+    weekend_plan: float | None = None, parts: list | None = None, reserves: list | None = None,
+    trial_expense: float | None = None, trial_expense_date: str | None = None,
+) -> dict:
+    principal.require("pulse:read")
+    today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
+    pulse = _find_pulse(_pulse_list(couch, worker, principal), pulse_id)
+    before_input = _pulse_input(pulse, today)
+    before = worker.call("pulse.view", before_input)
+    active = pulse.get("activeScenario") or {}
+    scenario: dict[str, Any] = {
+        "limit": active.get("limit"),
+        "weekendPlan": active.get("weekendPlan"),
+        "parts": copy.deepcopy(active.get("parts") or []),
+        "reserves": copy.deepcopy(active.get("reserves") or []),
+    }
+    if parts is None and scenario["parts"]:
+        scenario = _adapt_scenario(worker, pulse, scenario)
+    if mode is not None:
+        if mode not in {"limit", "spend", "leave"}:
+            raise ValidationError("mode должен быть limit, spend или leave")
+        if amount is None:
+            raise ValidationError("Передайте amount для выбранного способа")
+        try:
+            scenario["limit"] = worker.call("pulse.targetLimit", {
+                "mode": mode,
+                "amount": _finite_number(amount, "amount"),
+                "available": before["summary"]["funds"]["available"],
+                "spent": before["summary"]["spentTotal"],
+            })
+        except CoreError as exc:
+            raise ValidationError(exc.message) from exc
+    elif limit is not None:
+        scenario["limit"] = _finite_number(limit, "limit")
+    if weekend_plan is not None:
+        scenario["weekendPlan"] = _finite_number(weekend_plan, "weekend_plan")
+    if parts is not None:
+        scenario["parts"] = parts
+    if reserves is not None:
+        scenario["reserves"] = reserves
+    if parts is not None and scenario.get("limit") is None:
+        scenario["limit"] = before["summary"]["funds"]["limit"]
+    if parts is None and scenario.get("parts") and scenario.get("limit") is not None:
+        # Меняя общий лимит у разделённого сценария, сохраняем границы частей
+        # и относим разницу к последней части, чтобы сумма оставалась равной лимиту.
+        total = round(sum(float(part.get("limit") or 0) for part in scenario["parts"]), 2)
+        if abs(total - float(scenario["limit"])) > 0.005:
+            others = round(sum(float(part.get("limit") or 0) for part in scenario["parts"][:-1]), 2)
+            last = {**scenario["parts"][-1], "limit": round(float(scenario["limit"]) - others, 2)}
+            scenario["parts"] = [*scenario["parts"][:-1], last]
+    normalized = _validate_scenario(worker, pulse, scenario)
+    after_input = {**before_input, "activeScenario": normalized}
+    if trial_expense is not None:
+        trial = _finite_number(trial_expense, "trial_expense")
+        if trial != 0:
+            date_value = _validate_iso_date(trial_expense_date).isoformat() if trial_expense_date else today
+            start = _friendly_to_iso(pulse["document"].get("from_date", ""))
+            end = _friendly_to_iso(pulse["document"].get("to_date", ""))
+            if date_value < start or date_value > end:
+                raise ValidationError("Дата пробной покупки вне окна «Пульса»", {"date": date_value})
+            after_input["extraFacts"] = {_iso_to_friendly(date_value): trial}
+    after = worker.call("pulse.view", after_input)
+    return {
+        "simulated": True,
+        "read_at": now_iso(),
+        "source": SOURCE_INFO,
+        "pulse_document_id": pulse_id,
+        "date": today,
+        "scenario": normalized,
+        "before": {"summary": before["summary"], "current": before["current"]},
+        "after": {"summary": after["summary"], "current": after["current"], "parts": after.get("parts", [])},
+    }
+
+
+def list_pulse_scenarios(
+    couch: CouchDBClient, worker: CoreWorker, principal: Principal,
+    pulse_id: str, as_of: str | None = None,
+) -> dict:
+    principal.require("pulse:read")
+    today = _validate_iso_date(as_of).isoformat() if as_of else today_iso()
+    pulse = _find_pulse(_pulse_list(couch, worker, principal), pulse_id)
+    view = worker.call("pulse.view", _pulse_input(pulse, today))
+    return {
+        "read_at": now_iso(),
+        "source": SOURCE_INFO,
+        "pulse_document_id": pulse_id,
+        "active_scenario_id": (pulse.get("scenarioState") or {}).get("activeId"),
+        "scenario_state_rev": _rev(pulse.get("scenarioState")),
+        "adjustments": [_serialize_adjustment(doc) for doc in pulse.get("adjustments", [])],
+        "scenarios": [_serialize_scenario(doc) for doc in pulse.get("scenarios", [])],
+        "summary": view["summary"],
+        "current": view["current"],
+    }
+
+
+def save_pulse_scenario(
+    conn, couch: CouchDBClient, worker: CoreWorker, principal: Principal,
+    pulse_id: str, *, name: str, scenario_id: str | None = None,
+    limit: float | None = None, weekend_plan: float | None = None,
+    parts: list | None = None, reserves: list | None = None,
+    expected_rev: str | None = None, apply: bool = False, dry_run: bool = False,
+) -> dict:
+    principal.require("pulse:write")
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValidationError("Укажите название сценария")
+    pulse = _find_pulse(_pulse_list(couch, worker, principal), pulse_id)
+    scenario = {
+        "limit": None if limit is None else _finite_number(limit, "limit"),
+        "weekendPlan": None if weekend_plan is None else _finite_number(weekend_plan, "weekend_plan"),
+        "parts": parts or [],
+        "reserves": reserves or [],
+    }
+    normalized = _validate_scenario(worker, pulse, scenario)
+    existing = None
+    if scenario_id:
+        doc_id_candidate = f"pulse_scenario:{pulse_id}:{scenario_id}"
+        existing = next((item for item in pulse.get("scenarios", []) if item.get("_id") == doc_id_candidate), None)
+    if existing is not None:
+        _require_expected_rev(expected_rev, existing, existing["_id"])
+        doc_id = existing["_id"]
+    else:
+        scenario_id = scenario_id or str(uuid.uuid4())
+        doc_id = f"pulse_scenario:{pulse_id}:{scenario_id}"
+        if expected_rev:
+            raise ConflictError("Документ сценария ещё не создан", {"current_rev": None, "doc_id": doc_id})
+    now = now_iso()
+    doc = {
+        "type": "pulse_scenario",
+        "periodId": pulse_id,
+        "name": clean_name,
+        "limit": normalized.get("limit"),
+        "weekendPlan": normalized.get("weekendPlan"),
+        "parts": normalized.get("parts", []),
+        "reserves": normalized.get("reserves", []),
+        "created_at": (existing or {}).get("created_at") or now,
+        "updated_at": now,
+    }
+    response: dict[str, Any] = {
+        "preview": dry_run,
+        "document_id": doc_id,
+        "pulse_document_id": pulse_id,
+        "scenario_id": scenario_id,
+        "expected_rev": expected_rev,
+        "new_rev": None,
+        "scenario": _serialize_scenario({**doc, "_id": doc_id}),
+        "applied": False,
+        "read_at": now_iso(),
+    }
+    if dry_run:
+        return response
+    result, version_id = write_doc_with_version(
+        conn, couch, principal, doc_id=doc_id, operation="pulse.scenario.save", target=doc_id,
+        before_doc=existing, after_doc={**doc, "_id": doc_id},
+        expected_rev=expected_rev if existing is not None else None, create=existing is None,
+    )
+    response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
+    if apply:
+        state = pulse.get("scenarioState")
+        state_id = f"pulse_scenario_state:{pulse_id}"
+        state_doc = {
+            "_id": state_id, "type": "pulse_scenario_state", "periodId": pulse_id, "activeId": scenario_id,
+            "created_at": (state or {}).get("created_at") or now, "updated_at": now,
+        }
+        state_result, state_version = write_doc_with_version(
+            conn, couch, principal, doc_id=state_id, operation="pulse.scenario.apply", target=f"{pulse_id}/scenario",
+            before_doc=state, after_doc=state_doc, expected_rev=(state or {}).get("_rev"),
+            create=state is None,
+        )
+        response["applied"] = True
+        response["active_scenario_id"] = scenario_id
+        response["scenario_state_rev"] = state_result["rev"]
+        response["scenario_state_version_id"] = state_version
+    _audit(conn, principal, "pulse.scenario.save", doc_id, {
+        "pulse_id": pulse_id, "scenario_id": scenario_id, "apply": bool(apply), "new_rev": result["rev"],
+    })
+    return response
+
+
+def apply_pulse_scenario(
+    conn, couch: CouchDBClient, worker: CoreWorker, principal: Principal,
+    pulse_id: str, *, active_scenario_id: str | None,
+    expected_rev: str | None = None, dry_run: bool = False,
+) -> dict:
+    principal.require("pulse:write")
+    pulse = _find_pulse(_pulse_list(couch, worker, principal), pulse_id)
+    state = pulse.get("scenarioState")
+    state_id = f"pulse_scenario_state:{pulse_id}"
+    if active_scenario_id is not None:
+        known = f"pulse_scenario:{pulse_id}:{active_scenario_id}"
+        if not any(item.get("_id") == known for item in pulse.get("scenarios", [])):
+            raise NotFoundError("Сценарий не найден", {"scenario_id": active_scenario_id})
+    if state is not None:
+        _require_expected_rev(expected_rev, state, state_id)
+    elif expected_rev:
+        raise ConflictError("Документ выбора ещё не создан", {"current_rev": None, "doc_id": state_id})
+    response: dict[str, Any] = {
+        "preview": dry_run,
+        "document_id": state_id,
+        "pulse_document_id": pulse_id,
+        "before_active_scenario_id": (state or {}).get("activeId"),
+        "active_scenario_id": active_scenario_id,
+        "expected_rev": expected_rev,
+        "new_rev": None,
+        "changed": bool((state or {}).get("activeId") != active_scenario_id),
+        "read_at": now_iso(),
+    }
+    if state is None and active_scenario_id is None:
+        return response
+    if dry_run:
+        return response
+    now = now_iso()
+    doc = {
+        "_id": state_id, "type": "pulse_scenario_state", "periodId": pulse_id,
+        "activeId": active_scenario_id,
+        "created_at": (state or {}).get("created_at") or now, "updated_at": now,
+    }
+    result, version_id = write_doc_with_version(
+        conn, couch, principal, doc_id=state_id, operation="pulse.scenario.apply", target=f"{pulse_id}/scenario",
+        before_doc=state, after_doc=doc, expected_rev=expected_rev if state is not None else None,
+        create=state is None,
+    )
+    response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
+    _audit(conn, principal, "pulse.scenario.apply", state_id, {
+        "pulse_id": pulse_id, "before": (state or {}).get("activeId"), "after": active_scenario_id,
+        "new_rev": result["rev"],
+    })
+    return response
+
+
+def set_pulse_adjustment(
+    conn, couch: CouchDBClient, worker: CoreWorker, principal: Principal,
+    pulse_id: str, *, amount: float, kind: str = "manual",
+    adjustment_id: str | None = None, source_period_id: str | None = None,
+    note: str = "", expected_rev: str | None = None, dry_run: bool = False,
+) -> dict:
+    principal.require("pulse:write")
+    amount = _finite_number(amount, "amount")
+    if kind not in {"manual", "carryover", "reconcile"}:
+        raise ValidationError("kind должен быть manual, carryover или reconcile")
+    pulses = _pulse_list(couch, worker, principal)
+    pulse = _find_pulse(pulses, pulse_id)
+    target_doc = pulse["document"]
+    if kind == "carryover":
+        if not source_period_id:
+            raise ValidationError("Для переноса укажите source_period_id")
+        if amount <= 0:
+            raise ValidationError("Сумма переноса должна быть положительной")
+        source = _find_pulse(pulses, source_period_id)
+        source_doc = source["document"]
+        if source_doc.get("accountId") != target_doc.get("accountId"):
+            raise ValidationError("Перенести остаток можно только с того же счёта")
+        if _friendly_to_iso(source_doc.get("to_date", "")) >= _friendly_to_iso(target_doc.get("from_date", "")):
+            raise ValidationError("Предыдущий период должен закончиться раньше нового")
+        adjustment_id = f"carry:{source_period_id}"
+    else:
+        adjustment_id = adjustment_id or str(uuid.uuid4())
+    doc_id = f"pulse_adjustment:{pulse_id}:{adjustment_id}"
+    existing = next((item for item in pulse.get("adjustments", []) if item.get("_id") == doc_id), None)
+    if existing is not None:
+        _require_expected_rev(expected_rev, existing, doc_id)
+    elif expected_rev:
+        raise ConflictError("Документ поправки ещё не создан", {"current_rev": None, "doc_id": doc_id})
+    now = now_iso()
+    doc: dict[str, Any] = {
+        "_id": doc_id, "type": "pulse_adjustment", "periodId": pulse_id, "amount": amount, "kind": kind,
+        "created_at": (existing or {}).get("created_at") or now, "updated_at": now,
+    }
+    if source_period_id:
+        doc["sourcePeriodId"] = source_period_id
+    if note.strip():
+        doc["note"] = note.strip()
+    today = today_iso()
+    before = worker.call("pulse.view", _pulse_input(pulse, today))
+    others = [item for item in pulse.get("adjustments", []) if item.get("_id") != doc_id]
+    after_bundle = {**pulse, "adjustments": [*others, doc]}
+    after = worker.call("pulse.view", _pulse_input(after_bundle, today))
+    response: dict[str, Any] = {
+        "preview": dry_run,
+        "document_id": doc_id,
+        "pulse_document_id": pulse_id,
+        "adjustment_id": adjustment_id,
+        "expected_rev": expected_rev,
+        "new_rev": None,
+        "adjustment": _serialize_adjustment(doc),
+        "before": {"summary": before["summary"], "current": before["current"]},
+        "after": {"summary": after["summary"], "current": after["current"]},
+        "read_at": now_iso(),
+    }
+    if dry_run:
+        return response
+    result, version_id = write_doc_with_version(
+        conn, couch, principal, doc_id=doc_id, operation="pulse.adjustment.set",
+        target=f"{pulse_id}/adjustment/{adjustment_id}", before_doc=existing, after_doc=doc,
+        expected_rev=expected_rev if existing is not None else None, create=existing is None,
+    )
+    response["new_rev"] = result["rev"]
+    response["version_id"] = version_id
+    _audit(conn, principal, "pulse.adjustment.set", f"{pulse_id}/adjustment/{adjustment_id}", {
+        "kind": kind, "amount": amount, "source_period_id": source_period_id, "new_rev": result["rev"],
     })
     return response
 

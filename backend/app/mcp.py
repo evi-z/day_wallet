@@ -118,6 +118,29 @@ TOOLS: list[dict[str, Any]] = [
         "scope": "pulse:read",
     },
     {
+        "name": "simulate_pulse",
+        "description": "Посчитать варианты Пульса без сохранения: лимит/ещё потратить/оставить к концу, подпериоды, резервы и пробная покупка. Возвращает показатели до и после.",
+        "inputSchema": _schema({
+            "pulse_id": {"type": "string"},
+            "as_of": {"type": "string", "description": "Дата YYYY-MM-DD"},
+            "mode": {"type": "string", "enum": ["limit", "spend", "leave"]},
+            "amount": {"type": "number"},
+            "limit": {"type": "number"},
+            "weekend_plan": {"type": "number"},
+            "parts": {"type": "array", "items": {"type": "object"}},
+            "reserves": {"type": "array", "items": {"type": "object"}},
+            "trial_expense": {"type": "number", "description": "Пробная покупка без записи в Траты"},
+            "trial_expense_date": {"type": "string", "description": "Дата пробной покупки YYYY-MM-DD"},
+        }, ["pulse_id"]),
+        "scope": "pulse:read",
+    },
+    {
+        "name": "list_pulse_scenarios",
+        "description": "Сценарии и поправки Пульса, действующий вариант и текущие показатели.",
+        "inputSchema": _schema({"pulse_id": {"type": "string"}, "as_of": {"type": "string"}}, ["pulse_id"]),
+        "scope": "pulse:read",
+    },
+    {
         "name": "update_placement",
         "description": "Изменить общее размещение (название/ставку) во всех связанных счетах. Поддерживает dry_run и expected_rev.",
         "inputSchema": _schema({
@@ -186,6 +209,52 @@ TOOLS: list[dict[str, Any]] = [
         "scope": "budget:write",
     },
     {
+        "name": "set_pulse_adjustment",
+        "description": "Добавить или изменить поправку Пульса: ручную, перенос остатка или сверку остатка. Поддерживает dry_run, expected_rev и идемпотентность.",
+        "inputSchema": _schema({
+            "pulse_id": {"type": "string"},
+            "amount": {"type": "number"},
+            "kind": {"type": "string", "enum": ["manual", "carryover", "reconcile"], "default": "manual"},
+            "adjustment_id": {"type": "string"},
+            "source_period_id": {"type": "string"},
+            "note": {"type": "string"},
+            "expected_rev": {"type": ["string", "null"]},
+            "dry_run": DRY_RUN_PROP,
+            "idempotency_key": IDEMPOTENCY_PROP,
+        }, ["pulse_id", "amount"]),
+        "scope": "pulse:write",
+    },
+    {
+        "name": "save_pulse_scenario",
+        "description": "Сохранить сценарий Пульса (лимит, выходные, подпериоды, резервы) и при явном apply сделать его основным. Не меняет факты и другие разделы.",
+        "inputSchema": _schema({
+            "pulse_id": {"type": "string"},
+            "name": {"type": "string"},
+            "scenario_id": {"type": "string"},
+            "limit": {"type": ["number", "null"]},
+            "weekend_plan": {"type": ["number", "null"]},
+            "parts": {"type": "array", "items": {"type": "object"}},
+            "reserves": {"type": "array", "items": {"type": "object"}},
+            "apply": {"type": "boolean", "default": False},
+            "expected_rev": {"type": ["string", "null"]},
+            "dry_run": DRY_RUN_PROP,
+            "idempotency_key": IDEMPOTENCY_PROP,
+        }, ["pulse_id", "name"]),
+        "scope": "pulse:write",
+    },
+    {
+        "name": "apply_pulse_scenario",
+        "description": "Сделать сценарий основным для периода или вернуться к доступной сумме. Остальные варианты сохраняются.",
+        "inputSchema": _schema({
+            "pulse_id": {"type": "string"},
+            "scenario_id": {"type": ["string", "null"]},
+            "expected_rev": {"type": ["string", "null"]},
+            "dry_run": DRY_RUN_PROP,
+            "idempotency_key": IDEMPOTENCY_PROP,
+        }, ["pulse_id", "scenario_id"]),
+        "scope": "pulse:write",
+    },
+    {
         "name": "set_daily_expense",
         "description": "Установить дневной факт «Пульса» на дату. Поддерживает dry_run, expected_rev (ревизия дня days[].factRev, только ручной режим) и идемпотентность.",
         "inputSchema": _schema({
@@ -242,6 +311,11 @@ Day Wallet — приложение личного бюджетирования.
     "daywallet://docs/pulse": """# Пульс
 
 Окно «Пульса» имеет даты начала и конца, общий бюджет и план на выходные. Для каждого дня рассчитывается план; дневной факт берётся из одного источника периода (manual или spending). В режиме spending ручная запись закрыта. Если сегодня внутри окна, `get_daily_budget` возвращает план на сегодня, потрачено сегодня и остаток дня. Факты будущих дней не влияют на текущую сводку.
+
+- Доступно = база (ручная или из Распределений) + подтверждённые поправки. Лимит сценария по умолчанию следует за доступной суммой; сценарий может задать фиксированный лимит.
+- Поправки (`set_pulse_adjustment`) — явные документы: ручная сумма, перенос остатка предыдущего Пульса того же счёта или сверка остатка. Перенос фиксирует сумму и не меняет доходы и сбережения.
+- Сценарии (`list_pulse_scenarios`, `save_pulse_scenario`, `apply_pulse_scenario`) хранят название, лимит, план выходных, подпериоды и резервы на дату. Один основной вариант на период; просмотр и прикидка не меняют данные.
+- `simulate_pulse` считает варианты без сохранения: три способа задать лимит, подпериоды, резервы и пробную покупку. Пробная покупка не записывается в Траты.
 """,
 }
 
@@ -289,6 +363,22 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
             amount=args.get("amount"),
             date_iso=args.get("date"),
         )
+    if name == "simulate_pulse":
+        return services.simulate_pulse_service(
+            couch, worker, principal,
+            pulse_id=args.get("pulse_id", ""),
+            as_of=args.get("as_of"),
+            mode=args.get("mode"),
+            amount=args.get("amount"),
+            limit=args.get("limit"),
+            weekend_plan=args.get("weekend_plan"),
+            parts=args.get("parts"),
+            reserves=args.get("reserves"),
+            trial_expense=args.get("trial_expense"),
+            trial_expense_date=args.get("trial_expense_date"),
+        )
+    if name == "list_pulse_scenarios":
+        return services.list_pulse_scenarios(couch, worker, principal, args.get("pulse_id", ""), args.get("as_of"))
     if name == "update_placement":
         key = args.get("idempotency_key")
         def action():
@@ -342,6 +432,46 @@ def call_tool(name: str, args: dict, conn: sqlite3.Connection, couch: CouchDBCli
                 allocations=args.get("allocations") or {},
                 expected_rev=args.get("expected_rev"),
                 mode=args.get("mode", "merge"),
+                dry_run=bool(args.get("dry_run", False)),
+            )
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
+    if name == "set_pulse_adjustment":
+        key = args.get("idempotency_key")
+        def action():
+            return services.set_pulse_adjustment(
+                conn, couch, worker, principal, args.get("pulse_id", ""),
+                amount=args.get("amount"),
+                kind=args.get("kind", "manual"),
+                adjustment_id=args.get("adjustment_id"),
+                source_period_id=args.get("source_period_id"),
+                note=args.get("note", ""),
+                expected_rev=args.get("expected_rev"),
+                dry_run=bool(args.get("dry_run", False)),
+            )
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
+    if name == "save_pulse_scenario":
+        key = args.get("idempotency_key")
+        def action():
+            return services.save_pulse_scenario(
+                conn, couch, worker, principal, args.get("pulse_id", ""),
+                name=args.get("name", ""),
+                scenario_id=args.get("scenario_id"),
+                limit=args.get("limit"),
+                weekend_plan=args.get("weekend_plan"),
+                parts=args.get("parts"),
+                reserves=args.get("reserves"),
+                expected_rev=args.get("expected_rev"),
+                apply=bool(args.get("apply", False)),
+                dry_run=bool(args.get("dry_run", False)),
+            )
+        return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])
+    if name == "apply_pulse_scenario":
+        key = args.get("idempotency_key")
+        def action():
+            return services.apply_pulse_scenario(
+                conn, couch, worker, principal, args.get("pulse_id", ""),
+                active_scenario_id=args.get("scenario_id"),
+                expected_rev=args.get("expected_rev"),
                 dry_run=bool(args.get("dry_run", False)),
             )
         return services.run_idempotent(conn, principal, key, "MCP", f"mcp:{name}", args, action, scope=_tool_by_name(name)["scope"])

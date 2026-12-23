@@ -74,7 +74,7 @@ def load_settings() -> Settings:
         core_worker_path=Path(
             os.getenv("CORE_WORKER_PATH", str(Path(__file__).resolve().parent.parent / "server" / "worker.mjs"))
         ),
-        core_contract_version="2026-12-21.1",
+        core_contract_version="2026-12-23.1",
         superuser_username=os.getenv("BACKEND_SUPERUSER_USERNAME", ""),
         oauth_redirect_uri=os.getenv("BACKEND_OAUTH_REDIRECT_URI", "").strip(),
         superuser_password=os.getenv("BACKEND_SUPERUSER_PASSWORD", ""),

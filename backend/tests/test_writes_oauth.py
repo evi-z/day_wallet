@@ -362,8 +362,8 @@ def test_chatgpt_pinned_callback_and_mcp_write(client, seeded, monkeypatch):
         })
 
     tools = rpc("tools/list").json()["result"]["tools"]
-    assert sum(t["annotations"]["readOnlyHint"] for t in tools) == 13
-    assert len(tools) == 19
+    assert sum(t["annotations"]["readOnlyHint"] for t in tools) == 15
+    assert len(tools) == 24
     savings = rpc("tools/call", name="get_savings", arguments={}).json()["result"]["structuredContent"]
     args = dict(placement_id="pl-yandex", rate=13, expected_rev=savings["source_revisions"]["budget_settings"],
                 idempotency_key="chatgpt-test")

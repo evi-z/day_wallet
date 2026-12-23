@@ -22,6 +22,17 @@
                     <div v-if="version.type === 'document_main_values'" class="money-blur">
                         Ручной бюджет {{ formatMoney(version.total_budget ?? 0) }} · выходные {{ formatMoney(version.weekend_plan ?? 0) }}
                     </div>
+                    <template v-if="version.type === 'pulse_adjustment'">
+                        <div>Поправка Пульса · {{ adjustmentKind(version.kind) }} · <span class="money-blur">{{ formatMoney(version.amount ?? 0) }}</span></div>
+                        <div v-if="version.sourcePeriodId" class="text-caption">Источник переноса: {{ version.sourcePeriodId }}</div>
+                    </template>
+                    <template v-if="version.type === 'pulse_scenario'">
+                        <div>Сценарий «{{ version.name || 'Без названия' }}» · <span class="money-blur">{{ version.limit == null ? 'по доступной сумме' : formatMoney(version.limit) }}</span></div>
+                        <div class="text-caption">Частей: {{ version.parts?.length ?? 0 }} · резервов: {{ version.reserves?.length ?? 0 }}</div>
+                    </template>
+                    <div v-if="version.type === 'pulse_scenario_state'">
+                        Основной вариант: {{ version.activeId || 'по доступной сумме' }} · период {{ version.periodId }}
+                    </div>
                     <template v-if="version.type === 'spending_transaction'">
                         <div>{{ version.date }} · {{ version.title }} · <span class="money-blur">{{ formatMoney(version.amount ?? 0) }}</span></div>
                         <div v-for="(part,i) in transaction(version).decision.parts" :key="i" class="text-caption">
@@ -56,6 +67,7 @@ const saving = ref(false)
 const $q = useQuasar()
 const names = ref(new Map<string, string>())
 const transaction = (v: SyncRevision) => v as unknown as SpendingTransactionData
+const adjustmentKind = (kind?: string) => kind === 'carryover' ? 'перенос остатка' : kind === 'reconcile' ? 'сверка остатка' : 'ручная'
 const groups = computed(() => {
     const map = new Map<string, SyncRevision[]>()
     for (const v of conflicts.value) map.set(v._id, [...(map.get(v._id) ?? []), v])

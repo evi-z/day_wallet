@@ -29,6 +29,22 @@ def test_logical_instance_backup_restore_clean_instance_verification_and_partial
     snapshot_dir.mkdir()
     (snapshot_dir / "user-snapshot.json").write_text('{"ok": true}')
 
+    user_db = app.state.fake_couch.dbs[seeded["db_name"]]
+    user_db["pulse_adjustment:pulse-doc-1:carry:prev"] = {
+        "_id": "pulse_adjustment:pulse-doc-1:carry:prev", "_rev": "1-seed-adjust",
+        "type": "pulse_adjustment", "periodId": "pulse-doc-1", "amount": 1000,
+        "kind": "manual", "note": "Проверка восстановления",
+    }
+    user_db["pulse_scenario:pulse-doc-1:holiday"] = {
+        "_id": "pulse_scenario:pulse-doc-1:holiday", "_rev": "1-seed-scenario",
+        "type": "pulse_scenario", "periodId": "pulse-doc-1", "name": "Праздники",
+        "limit": 42000, "weekendPlan": None, "parts": [], "reserves": [],
+    }
+    user_db["pulse_scenario_state:pulse-doc-1"] = {
+        "_id": "pulse_scenario_state:pulse-doc-1", "_rev": "1-seed-state",
+        "type": "pulse_scenario_state", "periodId": "pulse-doc-1", "activeId": "holiday",
+    }
+
     payload = instance_backup.build_instance_payload(
         couch=app.state.fake_couch,
         mode="logical",
@@ -124,7 +140,14 @@ def test_logical_instance_backup_restore_clean_instance_verification_and_partial
         assert pulse.status_code == 200 and len(pulse.json()["periods"]) == 1
         pulse_view = restored.get("/api/v1/pulse/pulse-doc-1", headers=headers)
         assert pulse_view.status_code == 200, pulse_view.text
-        assert pulse_view.json()["document"]["name"] == "Ноябрь 2026"
+        restored_pulse = pulse_view.json()
+        assert restored_pulse["document"]["name"] == "Ноябрь 2026"
+        assert restored_pulse["active_scenario_id"] == "holiday"
+        assert restored_pulse["scenarios"][0]["name"] == "Праздники"
+        assert restored_pulse["adjustments"][0]["note"] == "Проверка восстановления"
+        assert restored_pulse["summary"]["funds"]["adjustments"] == 1000
+        assert restored_pulse["summary"]["funds"]["limit"] == 42000
+        assert restored_pulse["summary"]["funds"]["reserve"] == 1000
 
         # Offline client reconnecting with an old revision cannot overwrite restored docs.
         settings = clean_couch.get_doc(seeded["db_name"], "budget_settings")

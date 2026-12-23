@@ -12,9 +12,9 @@
 - Адрес: `https://<ваш-домен>/mcp` (локально `http://localhost:8010/mcp` или через Vite `http://localhost:9876/mcp`).
 - Транспорт: Streamable HTTP, JSON-RPC 2.0, stateless. Поддерживаются `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`.
 - Ресурсы: `daywallet://docs/concepts`, `daywallet://docs/budgeting`, `daywallet://docs/savings`, `daywallet://docs/pulse`, `daywallet://capabilities`.
-- Инструменты чтения: `get_capabilities`, `get_financial_overview`, `get_savings`, `get_savings_history`, `list_budget_periods`, `get_budget_period`, `get_budget_catalog`, `get_budget_summary`, `list_pulse_periods`, `get_pulse_period`, `get_daily_budget`.
-- Симуляции: `simulate_budget`, `simulate_expense`.
-- Запись: `update_placement`, `set_holding`, `adjust_savings`, `create_budget_period`, `set_allocations`, `set_daily_expense`.
+- Инструменты чтения: `get_capabilities`, `get_financial_overview`, `get_savings`, `get_savings_history`, `list_budget_periods`, `get_budget_period`, `get_budget_catalog`, `get_budget_summary`, `list_pulse_periods`, `get_pulse_period`, `get_daily_budget`, `list_pulse_scenarios`.
+- Симуляции: `simulate_budget`, `simulate_expense`, `simulate_pulse`.
+- Запись: `update_placement`, `set_holding`, `adjust_savings`, `create_budget_period`, `set_allocations`, `set_daily_expense`, `set_pulse_adjustment`, `save_pulse_scenario`, `apply_pulse_scenario`.
 - Сервер видит только синхронизированные документы CouchDB. Перед записью агент должен прочитать документ/ревизию, при необходимости сделать `dry_run`, затем применить изменение с `expected_rev` и `idempotency_key`.
 
 ## Персональный токен для Felix / Codex / скрипта

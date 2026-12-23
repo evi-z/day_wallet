@@ -65,13 +65,16 @@
                 Периоды счёта пересекаются. Измените границы перед расчётом.
             </div>
             <div v-else class="pulse-panels">
-                <PeriodDocumentBody :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
+                <PeriodDocumentBody :key="[current._id, current._rev, current.from_date, current.to_date, linked?.amount, fundingKey].join(':')" :linked-budget="linked?.amount" :document="current" :days="days"
+                    :adjustments="periodAdjustments" :scenarios="periodScenarios" :active-scenario-id="activeScenarioId" :scenario-state="activeState"
+                    :periods="tabs" :budgets="budgets" :mains="mains" :facts="facts" :transactions="transactions" :states="scenarioStates"
                     @edit="editor?.show(current)" @refresh="reload()" />
             </div>
             <PulseVisibilityDialog v-if="account" :key="'visibility-' + account.id" ref="visibility"
                 :account-id="account.id" :accounts="accounts" :periods="assigned" :hidden="hidden" :save="applyVisibility" />
             <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
-                :periods="tabs" :budgets="budgets" @saved="saved" />
+                :periods="tabs" :budgets="budgets" :mains="mains" :facts="facts" :transactions="transactions"
+                :adjustments="adjustments" :scenarios="scenarios" :states="scenarioStates" @saved="saved" />
         </template>
         <ExpenseAccountDialog ref="accountEditor" :directory="directory" />
     </q-page>
@@ -86,7 +89,8 @@ import InnerLoading from 'src/components/InnerLoading/index.vue'
 import { conflicts } from 'src/services/database/conflicts'
 import { pulseConflict, resolvePulse, overlappingPeriod, pulseDays, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
 import { todayIso } from 'src/domain/budget/periods'
-import type { BudgetPeriodDBData, PeriodDocumentDBData, SpendingTransactionDBData } from 'src/models/database'
+import type { BudgetPeriodDBData, PeriodDocumentDBData, SpendingTransactionDBData, PulseAdjustmentDBData, PulseScenarioDBData, PulseScenarioStateDBData, PeriodDocumentMainValuesDBData } from 'src/models/database'
+import { pulseScenarioDocId } from 'src/domain/pulseScenarios'
 import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
 import app from 'src/services/app'
 import { PAGES } from 'src/router/models'
@@ -108,6 +112,10 @@ const loading = ref(true)
 const failed = ref(false)
 const raw = shallowRef<PeriodDocumentDBData[]>([])
 const budgets = shallowRef<BudgetPeriodDBData[]>([])
+const mains = shallowRef(new Map<string, PeriodDocumentMainValuesDBData>())
+const adjustments = shallowRef<PulseAdjustmentDBData[]>([])
+const scenarios = shallowRef<PulseScenarioDBData[]>([])
+const scenarioStates = shallowRef<PulseScenarioStateDBData[]>([])
 const periods = computed(() => raw.value.map(p => resolvePulse(p, budgets.value).period))
 const linked = computed(() => current.value && resolvePulse(current.value, budgets.value))
 const facts = shallowRef<PulseFact[]>([])
@@ -129,6 +137,16 @@ const displayedTabs = computed(() => selected.value === target && hidden.value.h
     : visibleTabs.value)
 const current = computed(() => tabs.value.find(p => p._id === selected.value))
 const days = computed(() => pulseDays(accountId.value, facts.value, transactions.value))
+const periodAdjustments = computed(() => current.value ? adjustments.value.filter(a => a.periodId === current.value!._id) : [])
+const periodScenarios = computed(() => current.value ? scenarios.value.filter(s => s.periodId === current.value!._id) : [])
+const activeState = computed(() => current.value ? scenarioStates.value.find(s => s.periodId === current.value!._id) : undefined)
+const activeScenarioId = computed(() => {
+    const id = activeState.value?.activeId ?? null
+    return id && periodScenarios.value.some(s => s._id === pulseScenarioDocId(current.value!._id, id)) ? id : null
+})
+const fundingKey = computed(() => [
+    ...periodAdjustments.value.map(a => a._rev ?? ''), ...periodScenarios.value.map(s => s._rev ?? ''), activeState.value?._rev ?? '',
+].join(','))
 const choose = (id: string) => {
     accountId.value = id
     localStorage.setItem(key, id)
@@ -149,8 +167,9 @@ let generation = 0
 const reload = async () => {
     const request = ++generation
     try {
-        const [docs, manual, journal, plans, hiddenIds] = await Promise.all([
+        const [docs, manual, journal, plans, hiddenIds, mainValues, adjustmentDocs, scenarioDocs, stateDocs] = await Promise.all([
             db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchBudgetPeriods(), hiddenPeriods(db.db),
+            db.fetchPulseParameters(), db.fetchPulseAdjustments(), db.fetchPulseScenarios(), db.fetchPulseScenarioStates(),
         ])
         if (request !== generation) return
         hidden.value = hiddenIds
@@ -158,6 +177,10 @@ const reload = async () => {
         budgets.value = plans
         facts.value = manual
         transactions.value = journal
+        mains.value = mainValues
+        adjustments.value = adjustmentDocs
+        scenarios.value = scenarioDocs
+        scenarioStates.value = stateDocs
         if (initial && target) {
             const requested = periods.value.find(p => p._id === target && p.source && accounts.value.some(a => a.id === p.accountId))
             if (requested) {
@@ -198,7 +221,7 @@ const start = async () => {
     try {
         feed = db.db.changes<{ type?: string }>({ live: true, since: 'now', include_docs: true })
             .on('change', change => {
-                if (!change.deleted && !['pulse_fact','spending_transaction','document','budget_period','pulse_visibility'].includes(change.doc?.type ?? '')) return
+                if (!change.deleted && !['pulse_fact','spending_transaction','document','document_main_values','budget_period','pulse_visibility','pulse_adjustment','pulse_scenario','pulse_scenario_state'].includes(change.doc?.type ?? '')) return
                 clearTimeout(timer)
                 timer = setTimeout(reload, 60)
             }).on('error', () => { failed.value = true })

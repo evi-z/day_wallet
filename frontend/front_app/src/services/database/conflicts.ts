@@ -1,7 +1,10 @@
 import { shallowRef } from 'vue'
 import type { SyncRevision } from 'src/domain/pulseFacts'
 
-export const canChooseVersion = (type: string) => ['spending_transaction', 'pulse_fact', 'document_main_values'].includes(type)
+export const canChooseVersion = (type: string) => [
+    'spending_transaction', 'pulse_fact', 'document_main_values',
+    'pulse_adjustment', 'pulse_scenario', 'pulse_scenario_state',
+].includes(type)
 export const conflicts = shallowRef<SyncRevision[]>([])
 
 /** Начальный обход и последующие изменения читаются из одной последовательности PouchDB. */

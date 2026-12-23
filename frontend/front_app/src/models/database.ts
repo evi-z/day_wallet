@@ -1,4 +1,5 @@
 import type { PulsePeriod } from 'src/domain/pulseFacts'
+import type { PulseAdjustmentData, PulseScenarioData, PulseScenarioStateData } from 'src/domain/pulseScenarios'
 import type { ExpenseAccount } from 'src/domain/accounts'
 import { PeriodDocInitDataFieldsMap } from "./period_doc"
 import type { BudgetPeriodData, BudgetSettingsData, BudgetTemplateData } from "src/domain/budget/types"
@@ -21,6 +22,9 @@ export const UserDBDataType = {  /** Типы данных для БД поль�
     document: 'document',  // Документ периода
     document_main_values: 'document_main_values',  // Основные значения документа периода
     pulse_fact: 'pulse_fact',
+    pulse_adjustment: 'pulse_adjustment',
+    pulse_scenario: 'pulse_scenario',
+    pulse_scenario_state: 'pulse_scenario_state',
     budget_period: 'budget_period',  // Финансовый период бюджетирования
     budget_settings: 'budget_settings',  // Настройки бюджетирования (сберегательные счета)
     budget_template: 'budget_template',  // Шаблон статей для новых периодов
@@ -71,3 +75,12 @@ export type SpendingSettingsDBData = UserDBAuditData<SpendingSettingsData>
 export type SpendingTransactionDBData = UserDBAuditData<SpendingTransactionData>
 
 export type ExpenseAccountsDBData = UserDBAuditData<{ accounts: ExpenseAccount[] }>
+
+/** Поправка конкретного Пульса: перенос, ручная правка или сверка остатка. */
+export type PulseAdjustmentDBData = UserDBAuditData<PulseAdjustmentData>
+
+/** Сохранённый сценарий периода: лимит, части и резервы. */
+export type PulseScenarioDBData = UserDBAuditData<PulseScenarioData>
+
+/** Выбранный основной сценарий периода (один документ на период). */
+export type PulseScenarioStateDBData = UserDBAuditData<PulseScenarioStateData>

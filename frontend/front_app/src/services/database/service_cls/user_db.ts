@@ -1,7 +1,10 @@
 import { planPulseChange, resolvePulse, type AllocationPeriod, overlappingPeriod, pulseFactId, pulseIso, type PulseFact } from 'src/domain/pulseFacts'
+import { pulseAdjustmentDocId, pulseScenarioDocId, pulseScenarioStateDocId, scenarioConfigFromDoc, type PulseAdjustmentData, type PulseScenarioData } from 'src/domain/pulseScenarios'
+import { validatePulseScenario as validateScenario } from 'src/domain/period_calc'
+import { roundMoney } from 'src/domain/budget/calc'
 import { isIsoDate } from 'src/domain/budget/periods'
 import { accountColors, expenseAccountInUse, type ExpenseAccountReference, type ExpenseAccount } from 'src/domain/accounts'
-import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
+import { ExpenseAccountsDBData, BudgetPeriodDBData, BudgetSettingsDBData, BudgetTemplateDBData, PeriodDocumentDBData, PeriodDocumentFormData, PeriodDocumentMainValuesData, PeriodDocumentMainValuesDBData, PulseAdjustmentDBData, PulseScenarioDBData, PulseScenarioStateDBData, SpendingSettingsDBData, SpendingTransactionDBData, UserDBDataType } from 'src/models/database'
 import type { BudgetCategoryDefinition, BudgetPeriodData, BudgetSettingsData } from 'src/domain/budget/types'
 import type { SpendingSettingsData, SpendingTransactionData } from 'src/domain/spending/types'
 import { sortBudgetPeriods } from 'src/domain/budget/periods'
@@ -74,6 +77,131 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
             type: UserDBDataType.pulse_fact, accountId: current.accountId,
             date, amount, updated_at: new Date().toISOString(),
         })
+    }
+
+    private _newId() {
+        const cryptoApi = globalThis.crypto as { randomUUID?: () => string } | undefined
+        return cryptoApi?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    }
+
+    private async _pulsePeriodForScenario(periodId: string) {
+        const period = await this.db.get<PeriodDocumentDBData>(periodId)
+        if (!period || period.type !== UserDBDataType.document) throw new Error('Период Пульса не найден')
+        return period
+    }
+
+    async fetchPulseAdjustments(periodId?: string) {
+        const result = await this.db.allDocs<PulseAdjustmentDBData>({
+            include_docs: true,
+            startkey: 'pulse_adjustment:',
+            endkey: 'pulse_adjustment:\uffff',
+        })
+        return result.rows.flatMap(row => row.doc && (!periodId || row.doc.periodId === periodId) ? [row.doc] : [])
+    }
+
+    async savePulseAdjustment(data: PulseAdjustmentData, existing?: PulseAdjustmentDBData) {
+        if (!data.periodId) throw new Error('Не указан период поправки')
+        if (typeof data.amount !== 'number' || !Number.isFinite(data.amount)) throw new Error('Проверьте сумму поправки')
+        if (!['manual', 'carryover', 'reconcile'].includes(data.kind)) throw new Error('Неизвестный вид поправки')
+        const period = await this._pulsePeriodForScenario(data.periodId)
+        const now = new Date().toISOString()
+        const id = existing?._id ?? (data.kind === 'carryover' && data.sourcePeriodId
+            ? pulseAdjustmentDocId(data.periodId, `carry:${data.sourcePeriodId}`)
+            : pulseAdjustmentDocId(data.periodId, this._newId()))
+        const doc: PulseAdjustmentDBData = {
+            ...(existing ?? {}),
+            _id: id,
+            ...(existing ? { _rev: existing._rev } : {}),
+            type: UserDBDataType.pulse_adjustment,
+            created_at: existing?.created_at ?? now,
+            updated_at: now,
+            periodId: period._id,
+            amount: roundMoney(data.amount),
+            kind: data.kind,
+            ...(data.sourcePeriodId ? { sourcePeriodId: data.sourcePeriodId } : {}),
+            ...(data.note?.trim() ? { note: data.note.trim() } : {}),
+        } as PulseAdjustmentDBData
+        return this.db.put(doc)
+    }
+
+    async removePulseAdjustment(doc: PulseAdjustmentDBData) {
+        return this.db.remove(doc)
+    }
+
+    async fetchPulseScenarios(periodId?: string) {
+        const result = await this.db.allDocs<PulseScenarioDBData>({
+            include_docs: true,
+            startkey: 'pulse_scenario:',
+            endkey: 'pulse_scenario:\uffff',
+        })
+        return result.rows.flatMap(row => row.doc && (!periodId || row.doc.periodId === periodId) ? [row.doc] : [])
+    }
+
+    async savePulseScenario(data: PulseScenarioData, existing?: PulseScenarioDBData) {
+        const name = data.name?.trim()
+        if (!data.periodId || !name) throw new Error('Введите название сценария')
+        const period = await this._pulsePeriodForScenario(data.periodId)
+        const budgets = await this.fetchBudgetPeriods()
+        const resolvedPeriod = resolvePulse(period, budgets).period
+        const validated = validateScenario({
+            fromIso: pulseIso(resolvedPeriod.from_date),
+            toIso: pulseIso(resolvedPeriod.to_date),
+            scenario: scenarioConfigFromDoc(data),
+        })
+        const now = new Date().toISOString()
+        const scenarioId = existing?._id ? existing._id.slice(`${'pulse_scenario:'}${period._id}:`.length) : this._newId()
+        const id = existing?._id ?? pulseScenarioDocId(period._id, scenarioId)
+        const doc: PulseScenarioDBData = {
+            ...(existing ?? {}),
+            _id: id,
+            ...(existing?._rev ? { _rev: existing._rev } : {}),
+            type: UserDBDataType.pulse_scenario,
+            created_at: existing?.created_at ?? now,
+            updated_at: now,
+            periodId: period._id,
+            name,
+            limit: validated.limit,
+            weekendPlan: validated.weekendPlan,
+            parts: validated.parts,
+            reserves: validated.reserves,
+        } as PulseScenarioDBData
+        return this.db.put(doc)
+    }
+
+    async removePulseScenario(doc: PulseScenarioDBData) {
+        return this.db.remove(doc)
+    }
+
+    async fetchPulseScenarioStates() {
+        const result = await this.db.allDocs<PulseScenarioStateDBData>({
+            include_docs: true,
+            startkey: 'pulse_scenario_state:',
+            endkey: 'pulse_scenario_state:\uffff',
+        })
+        return result.rows.flatMap(row => row.doc ? [row.doc] : [])
+    }
+
+    async applyPulseScenario(periodId: string, activeId: string | null, existing?: PulseScenarioStateDBData) {
+        const period = await this._pulsePeriodForScenario(periodId)
+        if (activeId) {
+            const scenarios = await this.fetchPulseScenarios(periodId)
+            if (!scenarios.some(scenario => scenario._id === pulseScenarioDocId(period._id, activeId))) {
+                throw new Error('Сценарий не найден. Обновите страницу и выберите вариант заново.')
+            }
+        }
+        if (!existing && activeId == null) return null
+        const now = new Date().toISOString()
+        const doc: PulseScenarioStateDBData = {
+            ...(existing ?? {}),
+            _id: existing?._id ?? pulseScenarioStateDocId(period._id),
+            ...(existing?._rev ? { _rev: existing._rev } : {}),
+            type: UserDBDataType.pulse_scenario_state,
+            created_at: existing?.created_at ?? now,
+            updated_at: now,
+            periodId: period._id,
+            activeId,
+        } as PulseScenarioStateDBData
+        return this.db.put(doc)
     }
 
     async fetchPulseParameters() {

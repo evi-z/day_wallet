@@ -50,6 +50,7 @@ async function checkPeriodDialog(page) {
     const dialog = page.locator('.q-dialog .q-card')
     const field = index => dialog.locator('.q-select').nth(index)
     const pick = async (index, text) => {
+        await page.bringToFront()
         await field(index).click()
         await page.locator('.q-menu .q-item').filter({ hasText: text }).first().click()
     }
@@ -317,7 +318,218 @@ async function main() {
         console.log('PASS simultaneous parameter initialisation')
         await b.reload()
         await field(b).waitFor()
+        await b.evaluate(async () => {
+            const src = performance.getEntriesByType('resource').find(r => r.name.includes('/src/services/app/index.ts'))
+            const { default: app } = await import(src.name)
+            window.app = app
+        })
         await check('reopen after sync', 1100, 1100, 0)
+
+        // Этапы 2–6: поправка, прикидка, сохранение/применение сценария,
+        // подпериоды, синхронизация выбора и конфликт без потери вариантов.
+        const paramsPanel = page => page.locator('.grid-item-params')
+        const fieldInput = (page, label, scope = page) => scope.locator('.q-field').filter({ hasText: label })
+            .locator('input').first()
+        const fillMoney = async (page, label, value, scope = page) => {
+            const input = fieldInput(page, label, scope)
+            await input.click()
+            await input.fill(String(value))
+            await input.press('Tab')
+        }
+        const limitText = page => paramsPanel(page).locator('.funds-breakdown > div').filter({ hasText: 'Лимит' })
+            .first().locator('strong').innerText()
+        const availableText = page => paramsPanel(page).locator('.funds-breakdown > div').filter({ hasText: 'Доступно' })
+            .locator('strong').innerText()
+        const scenarioRow = (page, name) => paramsPanel(page).locator('.scenario-row').filter({ hasText: name })
+        const openAdjustments = async page => {
+            const fields = page.locator('.adjustment-fields')
+            if (await fields.count() && await fields.first().isVisible()) return
+            await paramsPanel(page).getByText('Поправки и перенос', { exact: true }).click()
+            await fields.first().waitFor({ state: 'visible' })
+        }
+
+        await a.bringToFront()
+        const savingsBefore = await request(rest + '/savings', null, session)
+        const budgetBefore = await request(rest + '/budget/periods', null, session)
+
+        // Прикидка меняет экран, но не REST и не сохраняется.
+        await paramsPanel(a).getByRole('button', { name: 'Прикидка', exact: true }).click()
+        await a.getByText('Прикидка · изменения не применены', { exact: false }).waitFor()
+        await paramsPanel(a).getByText('Оставить', { exact: true }).click()
+        await fillMoney(a, 'Оставить к концу', 5000, paramsPanel(a))
+        await until('preview limit on screen', async () => money(await limitText(a)) === 30000)
+        assert.equal((await read()).summary.funds.limit, 35000)
+        await fillMoney(a, 'Пробная покупка сегодня', 500, paramsPanel(a))
+        await until('trial purchase on screen', async () => {
+            const stats = (await a.locator('.today-stat__value').allTextContents()).map(money)
+            return stats[1] === 1600
+        })
+        assert.equal((await read()).summary.spentTotal, 1100)
+        await fillMoney(a, 'Пробная покупка сегодня', 0, paramsPanel(a))
+        await a.locator('.estimate-banner').getByRole('button', { name: 'Отменить', exact: true }).click()
+        await until('cancel reverts preview', async () => money(await limitText(a)) === 35000)
+
+        // Сохраняем сценарий с подпериодами, не применяя его.
+        await paramsPanel(a).getByRole('button', { name: 'Прикидка', exact: true }).click()
+        await fillMoney(a, 'Название варианта', 'Праздники', paramsPanel(a))
+        await paramsPanel(a).getByText('Оставить', { exact: true }).click()
+        await fillMoney(a, 'Оставить к концу', 5000, paramsPanel(a))
+        await fillMoney(a, 'Резерв', 'Подарок', paramsPanel(a))
+        await fillMoney(a, 'Сумма', 1000, paramsPanel(a).locator('.estimate-fields'))
+        await paramsPanel(a).getByLabel('Добавить резерв', { exact: true }).click()
+        await until('reserve added in preview', async () => (await paramsPanel(a).locator('.estimate-fields').innerText()).includes('Подарок'))
+        await fillMoney(a, 'Желаемый расход в день', 100, paramsPanel(a))
+        await until('reverse estimate shown', async () => /Прогноз:.*(экономия|нехватка)/s.test(await paramsPanel(a).locator('.estimate-fields').innerText()))
+        await paramsPanel(a).getByRole('button', { name: 'Разбить период', exact: true }).click()
+        await a.locator('.part-select').waitFor()
+        await a.locator('.estimate-banner').getByRole('button', { name: 'Сохранить как сценарий', exact: true }).click()
+        await until('saved scenario synced', async () => {
+            const view = await read()
+            return view.scenarios.length === 1 && view.scenarios[0].name === 'Праздники'
+                && view.scenarios[0].parts.length === 2 && view.scenarios[0].reserves.length === 1
+                && view.active_scenario_id === null
+        })
+        const holidayId = (await read()).scenarios[0].id.slice(('pulse_scenario:' + pulse + ':').length)
+        assert.equal((await read()).summary.funds.limit, 35000)
+        assert.deepEqual((await request(rest + '/savings', null, session)).totals, savingsBefore.totals)
+        assert.deepEqual((await request(rest + '/budget/periods', null, session)).periods, budgetBefore.periods)
+
+        // Второе устройство получает вариант и применяет его одной кнопкой.
+        await b.bringToFront()
+        await until('scenario on second device', async () => await scenarioRow(b, 'Праздники').count() === 1)
+        await scenarioRow(b, 'Праздники').getByRole('button', { name: 'Сделать основным', exact: true }).click()
+        await until('applied scenario on REST', async () => {
+            const view = await read()
+            return view.active_scenario_id === holidayId && view.summary.funds.limit === 30000
+                && view.parts.length === 2
+        })
+        for (const page of [a, b]) {
+            await until('applied scenario in UI', async () => money(await limitText(page)) === 30000)
+        }
+        await until('accounts reflect scenario limit', async () => {
+            const values = await accounts.locator('.line').filter({ hasText: 'Жизнь' }).locator('.metric strong').allTextContents()
+            return values.length === 4 && money(values[0]) === 35000 && money(values[1]) === 1100
+                && money(values[2]) === 28900
+        })
+        console.log('PASS preview, saved scenario, parts and cross-device apply')
+
+        // Явная поправка и сверка остатка не меняют доходы/сбережения.
+        await a.bringToFront()
+        await openAdjustments(a)
+        await fillMoney(a, 'Поправка со знаком', 500, paramsPanel(a))
+        await fieldInput(a, 'Комментарий', paramsPanel(a)).fill('Начисление')
+        await paramsPanel(a).getByRole('button', { name: 'Добавить поправку', exact: true }).click()
+        await until('manual adjustment synced', async () => (await read()).summary.funds.adjustments === 500)
+        await until('available updated in UI', async () => money(await availableText(a)) === 35500)
+        assert.equal((await read()).summary.funds.limit, 30000)
+        await openAdjustments(a)
+        await fillMoney(a, 'Известный остаток', 34000, paramsPanel(a))
+        await paramsPanel(a).getByRole('button', { name: 'Добавить поправку', exact: true }).last().click()
+        await until('reconcile adjustment synced', async () => {
+            const view = await read()
+            return view.adjustments.length === 2 && view.summary.funds.adjustments === 100
+        })
+        assert.equal((await read()).summary.funds.available, 35100)
+        assert.deepEqual((await request(rest + '/savings', null, session)).totals, savingsBefore.totals)
+        console.log('PASS adjustments and reconciliation')
+
+        // Два устройства офлайн выбирают разные основные варианты: конфликт выбора
+        // разрешается явно, а сохранённые варианты не теряются.
+        const second = await b.evaluate(async ({ pulse }) => {
+            const result = await app.userDb.savePulseScenario({
+                periodId: pulse, name: 'Второй', limit: 40000, weekendPlan: null, parts: [], reserves: [],
+            })
+            return result.id
+        }, { pulse })
+        const secondId = second.slice(('pulse_scenario:' + pulse + ':').length)
+        await until('second scenario synced', async () => (await read()).scenarios.length === 2)
+        await until('both devices see second scenario', async () => {
+            await a.bringToFront()
+            const one = await scenarioRow(a, 'Второй').count()
+            await b.bringToFront()
+            const two = await scenarioRow(b, 'Второй').count()
+            return one === 1 && two === 1
+        })
+        await a.context().setOffline(true)
+        await b.context().setOffline(true)
+        await a.bringToFront()
+        await scenarioRow(a, 'Второй').getByRole('button', { name: 'Сделать основным', exact: true }).click()
+        await until('local scenario choice A', async () => money(await limitText(a)) === 40000)
+        await b.bringToFront()
+        await paramsPanel(b).getByRole('button', { name: 'Вернуться к доступной сумме', exact: true }).click()
+        await until('local base choice B', async () => money(await limitText(b)) === 35100)
+        await a.context().setOffline(false)
+        await b.context().setOffline(false)
+        await until('scenario state conflict', async () => {
+            const response = await fetch(rest + '/pulse/' + pulse + '?as_of=' + date,
+                { headers: { authorization: session } })
+            return response.status === 409
+        })
+        for (const page of [a, b]) {
+            await page.bringToFront()
+            await page.getByText('Конфликт синхронизации.', { exact: false }).first().waitFor()
+        }
+        await a.bringToFront()
+        await a.locator('.app-header__sync').click()
+        const stateVersion = a.locator('.version').filter({ hasText: secondId })
+        await stateVersion.getByRole('button').click()
+        await a.getByText('Подтвердить выбор', { exact: true }).click()
+        await until('scenario conflict resolved', async () => {
+            try {
+                const view = await read()
+                return view.active_scenario_id === secondId && view.scenarios.length === 2
+            } catch { return false }
+        })
+        console.log('PASS offline scenario conflict keeps both variants')
+
+        // Удаление ненужного варианта возвращает базовый расчёт, не теряя остальные.
+        await a.bringToFront()
+        await until('scenario rows visible after sync', async () => await scenarioRow(a, 'Второй').count() === 1)
+        await scenarioRow(a, 'Второй').getByRole('button', { name: 'Удалить вариант', exact: true }).click()
+        await a.getByRole('button', { name: 'Удалить', exact: true }).click()
+        await until('scenario deleted', async () => {
+            const view = await read()
+            return view.scenarios.length === 1 && view.scenarios[0].name === 'Праздники'
+                && view.active_scenario_id === null && view.summary.funds.limitMode === 'available'
+        })
+        assert.equal((await read()).summary.funds.limit, 35100)
+        console.log('PASS scenario delete keeps remaining variant and base limit')
+
+        // Новый период наследует остаток предыдущего через явное подтверждение.
+        await a.bringToFront()
+        await a.getByRole('button', { name: 'Добавить период', exact: true }).click()
+        const periodDialog = a.locator('.q-dialog .q-card:visible')
+        await periodDialog.waitFor()
+        const chooseInPeriod = async (index, text) => {
+            await periodDialog.locator('.q-select').nth(index).click()
+            await a.locator('.q-menu:visible .q-item').filter({ hasText: text }).first().click()
+        }
+        await chooseInPeriod(0, 'Январь 2027')
+        await chooseInPeriod(1, 'Вручную')
+        const carryToggle = periodDialog.getByText('Перенести остаток предыдущего Пульса', { exact: true })
+        await carryToggle.click()
+        await until('carryover amount suggested', async () => {
+            const input = periodDialog.locator('.q-field').filter({ hasText: 'Сумма переноса' }).locator('input')
+            return money(await input.inputValue()) === 34000
+        })
+        await periodDialog.getByRole('button', { name: 'Создать', exact: true }).click()
+        await periodDialog.waitFor({ state: 'hidden' })
+        let nextPeriod
+        await until('new period with carryover', async () => {
+            const periods = await request(rest + '/pulse/periods', null, session)
+            nextPeriod = periods.periods.find(item => item.from_date === '15.01.2027')
+            return !!nextPeriod && nextPeriod.adjustments_count === 1
+        })
+        const nextView = await request(rest + '/pulse/' + encodeURIComponent(nextPeriod.id) + '?as_of=2027-01-15', null, session)
+        assert.equal(nextView.adjustments.length, 1)
+        assert.equal(nextView.adjustments[0].kind, 'carryover')
+        assert.equal(nextView.adjustments[0].source_period_id, pulse)
+        assert.equal(nextView.adjustments[0].amount, 34000)
+        assert.equal(nextView.summary.funds.base, 0)
+        assert.equal(nextView.summary.funds.available, 34000)
+        assert.equal((await read()).summary.funds.adjustments, 100)
+        assert.deepEqual((await request(rest + '/savings', null, session)).totals, savingsBefore.totals)
+        console.log('PASS carryover from previous Pulse fixed in new period')
     } finally {
         await browser.close()
         proxy.close()

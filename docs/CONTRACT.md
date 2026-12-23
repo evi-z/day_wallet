@@ -64,7 +64,7 @@
 
 Все изменяющие операции требуют `expected_rev` (ревизию CouchDB из последнего чтения), поддерживают `dry_run` и `Idempotency-Key`/`idempotency_key`. Устаревшая ревизия возвращает `409 conflict` с `current_rev`; повтор с тем же ключом и телом возвращает сохранённый результат, с другим телом — `409`. Удаление через API/MCP отсутствует.
 
-Доступные изменения: `update_placement`, `set_holding`, `adjust_savings`, `create_budget_period`, `set_allocations`, `set_daily_expense`; симуляции: `simulate_budget`, `simulate_expense`.
+Доступные изменения: `update_placement`, `set_holding`, `adjust_savings`, `create_budget_period`, `set_allocations`, `set_daily_expense`, `set_pulse_adjustment`, `save_pulse_scenario`, `apply_pulse_scenario`; симуляции: `simulate_budget`, `simulate_expense`, `simulate_pulse`. Чтение сценариев и поправок: `list_pulse_scenarios` / `GET /api/v1/pulse/{pulse_id}/scenarios`.
 
 ## Границы бюджетного периода
 
@@ -87,3 +87,28 @@
 ## Конкурирующие офлайн-правки
 
 Список периодов Пульса содержит флаг `sync_conflict` для каждого периода. Если разные версии документа затрагивают расчёт, запрос периода, дневного бюджета, симуляции или записи факта возвращает HTTP 409. MCP сообщает об ошибке инструмента. Нельзя подставлять ноль или повторять запись поверх конфликта. После согласования версий в интерфейсе и доставки изменений перечитайте период и ревизии.
+
+
+## Поправки, сценарии и подпериоды Пульса
+
+Три отдельных типа документов CouchDB расширяют период Пульса и не меняют доходы, сбережения или операции Трат:
+
+- `pulse_adjustment` (`_id = pulse_adjustment:<periodId>:<id>`) — явная поправка со знаком. `kind`: `manual`, `carryover` (с `sourcePeriodId` предыдущего Пульса того же счёта) или `reconcile` (сверка остатка). Идентификатор переноса детерминирован по источнику; повторное создание без `expected_rev` отклоняется, поэтому одну сумму нельзя перенести дважды. Перенос фиксирует сумму и не пересчитывается задним числом при изменении источника.
+- `pulse_scenario` (`_id = pulse_scenario:<periodId>:<scenarioId>`) — именованный вариант: `limit` (число или `null` — следовать за доступной суммой), `weekendPlan` (число или `null` — наследовать у периода), `parts` — последовательные части `{id, title?, start, limit, weekendPlan}` без пропусков и пересечений, `reserves` — резервы `{id, title, date, amount}`. Для разбивки первая часть начинается с начала периода, а сумма лимитов частей равна общему лимиту.
+- `pulse_scenario_state` (`_id = pulse_scenario_state:<periodId>`) — один действующий вариант периода (`activeId` или `null` для расчёта по доступной сумме). Выбор хранится отдельно от вариантов: конфликт выбора не удаляет сами сценарии.
+
+Семантика в общем ядре и всех интерфейсах:
+
+- `summary.funds` содержит `base`, `adjustments`, `available = base + adjustments`, `limit`, `limitMode` (`available` или `fixed`), `limitRemaining = limit - spent`, `availableRemaining = available - spent` и `reserve = available - limit` (со знаком; отрицательный означает нехватку в лимите). `summary.totalRemaining` равен остатку лимита.
+- Три способа задать лимит: `limit` — введённая сумма; `spend` — уже потраченное плюс сумма «ещё»; `leave` — доступное минус сумма «оставить к концу». После применения сохраняется рассчитанный абсолютный лимит.
+- Сегодняшний план не уменьшается сегодняшней тратой, а `remainingToday` и оба остатка учитывают её один раз. Прогноз будущих дней пересчитывается после сегодняшней траты.
+- Подпериоды рассчитываются последовательно. Перерасход ранней части уменьшает доступный остаток следующих частей; неиспользованная экономия остаётся запасом. При сдвиге границ связанного периода первая часть подстраивается под начало периода, а границы вне периода сливаются с соседней.
+- Резерв на дату временно удерживается из дневных планов до этой даты, не являясь расходом. Реальная покупка в дату резерва вычитается из остатка один раз. `summary.reservedTotal` показывает ещё не наступившие резервы.
+- `simulate_pulse` и предпросмотр в интерфейсе ничего не записывают: пробная покупка не попадает в Траты и факты, а `simulate_pulse` возвращает `before` и `after` (`summary`, `current`, `parts`).
+- `save_pulse_scenario` принимает `name`, `limit`, `weekend_plan`, `parts`, `reserves`, `expected_rev` для существующего варианта и флаг явного `apply`. `apply_pulse_scenario` принимает `scenario_id` (`null` — вернуться к доступной сумме) и `expected_rev` документа выбора. `set_pulse_adjustment` принимает `amount`, `kind`, `adjustment_id`, `source_period_id`, `note`.
+
+REST-маршруты: `POST /api/v1/pulse/{pulse_id}/adjustments`, `GET|POST /api/v1/pulse/{pulse_id}/scenarios`, `POST /api/v1/pulse/{pulse_id}/scenarios/apply`, `POST /api/v1/simulate/pulse`. Все изменяющие операции поддерживают `dry_run`, `expected_rev` и `Idempotency-Key`.
+
+В `get_pulse_period` добавлены `adjustments`, `scenarios`, `active_scenario_id`, `scenario_state_rev` и `parts`. В `get_pulse_periods` — `active_scenario_id`, `active_scenario_name`, `scenario_state_rev`, `adjustments_count`, `scenarios_count`. В `get_daily_budget` действующий сценарий и поправки уже учтены в `summary`, а также возвращаются `active_scenario_id`, `active_scenario_name` и `adjustments`.
+
+Конфликт любой из новых записей (как и факта/параметров) блокирует расчёт затронутого периода: REST отвечает `409`, MCP возвращает ошибку инструмента, запись отклоняется. После явного выбора версии в интерфейсе перечитайте период.

@@ -17,6 +17,7 @@ from app.errors import ForbiddenError
 from app.security import Principal
 from app.services import (
     adjust_savings,
+    apply_pulse_scenario,
     create_budget_period,
     create_integration_token_service,
     get_budget_catalog,
@@ -32,15 +33,19 @@ from app.services import (
     integration_info,
     list_budget_periods,
     list_integration_tokens,
+    list_pulse_scenarios,
     login_user,
     register_user,
     revoke_integration_token,
     run_idempotent,
     set_allocations,
+    save_pulse_scenario,
     set_daily_expense,
     set_holding,
+    set_pulse_adjustment,
     simulate_budget_service,
     simulate_expense_service,
+    simulate_pulse_service,
     update_placement,
     user_info,
     _UNSET,
@@ -189,6 +194,17 @@ def pulse_daily_budget(
     return get_daily_budget(couch, worker, principal, as_of, account_id)
 
 
+@router.get("/pulse/{pulse_id:path}/scenarios")
+def pulse_scenarios(
+    pulse_id: str,
+    as_of: str | None = Query(default=None),
+    principal: Principal = Depends(get_principal),
+    couch: CouchDBClient = Depends(get_couch),
+    worker: CoreWorker = Depends(get_worker),
+):
+    return list_pulse_scenarios(couch, worker, principal, pulse_id, as_of)
+
+
 @router.get("/pulse/{pulse_id:path}")
 def pulse_period(
     pulse_id: str,
@@ -230,6 +246,28 @@ def simulate_expense_route(
         pulse_id=payload.get("pulseId") or payload.get("pulse_id", ""),
         amount=payload.get("amount"),
         date_iso=payload.get("date"),
+    )
+
+
+@router.post("/simulate/pulse")
+def simulate_pulse_route(
+    request: Request, payload: dict,
+    principal: Principal = Depends(get_principal),
+    couch: CouchDBClient = Depends(get_couch),
+    worker: CoreWorker = Depends(get_worker),
+):
+    return simulate_pulse_service(
+        couch, worker, principal,
+        pulse_id=payload.get("pulseId") or payload.get("pulse_id", ""),
+        as_of=payload.get("asOf") or payload.get("as_of") or payload.get("date"),
+        mode=payload.get("mode"),
+        amount=payload.get("amount"),
+        limit=payload.get("limit"),
+        weekend_plan=payload.get("weekend_plan") if "weekend_plan" in payload else payload.get("weekendPlan"),
+        parts=payload.get("parts"),
+        reserves=payload.get("reserves"),
+        trial_expense=payload.get("trial_expense") if "trial_expense" in payload else payload.get("trialExpense"),
+        trial_expense_date=payload.get("trial_expense_date") or payload.get("trialExpenseDate"),
     )
 
 
@@ -331,6 +369,74 @@ def patch_allocations(
             dry_run=bool(payload.get("dry_run", False)),
         )
     return run_idempotent(conn, principal, key, "PATCH", request.url.path, payload, action, scope="budget:write")
+
+
+@router.post("/pulse/{pulse_id:path}/adjustments")
+def post_pulse_adjustment(
+    pulse_id: str, request: Request, payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+    couch: CouchDBClient = Depends(get_couch),
+    worker: CoreWorker = Depends(get_worker),
+):
+    key = _idempotency_key(request, payload)
+    def action():
+        return set_pulse_adjustment(
+            conn, couch, worker, principal, pulse_id,
+            amount=payload.get("amount"),
+            kind=payload.get("kind", "manual"),
+            adjustment_id=payload.get("adjustment_id"),
+            source_period_id=payload.get("source_period_id") or payload.get("sourcePeriodId"),
+            note=payload.get("note", ""),
+            expected_rev=payload.get("expected_rev"),
+            dry_run=bool(payload.get("dry_run", False)),
+        )
+    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action, scope="pulse:write")
+
+
+@router.post("/pulse/{pulse_id:path}/scenarios/apply")
+def post_apply_pulse_scenario(
+    pulse_id: str, request: Request, payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+    couch: CouchDBClient = Depends(get_couch),
+    worker: CoreWorker = Depends(get_worker),
+):
+    key = _idempotency_key(request, payload)
+    def action():
+        return apply_pulse_scenario(
+            conn, couch, worker, principal, pulse_id,
+            active_scenario_id=payload.get("scenario_id") if "scenario_id" in payload
+                else payload.get("active_scenario_id"),
+            expected_rev=payload.get("expected_rev"),
+            dry_run=bool(payload.get("dry_run", False)),
+        )
+    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action, scope="pulse:write")
+
+
+@router.post("/pulse/{pulse_id:path}/scenarios")
+def post_pulse_scenario(
+    pulse_id: str, request: Request, payload: dict,
+    principal: Principal = Depends(get_principal),
+    conn: sqlite3.Connection = Depends(get_conn),
+    couch: CouchDBClient = Depends(get_couch),
+    worker: CoreWorker = Depends(get_worker),
+):
+    key = _idempotency_key(request, payload)
+    def action():
+        return save_pulse_scenario(
+            conn, couch, worker, principal, pulse_id,
+            name=payload.get("name", ""),
+            scenario_id=payload.get("scenario_id"),
+            limit=payload.get("limit"),
+            weekend_plan=payload.get("weekend_plan") if "weekend_plan" in payload else payload.get("weekendPlan"),
+            parts=payload.get("parts"),
+            reserves=payload.get("reserves"),
+            expected_rev=payload.get("expected_rev"),
+            apply=bool(payload.get("apply", False)),
+            dry_run=bool(payload.get("dry_run", False)),
+        )
+    return run_idempotent(conn, principal, key, "POST", request.url.path, payload, action, scope="pulse:write")
 
 
 @router.patch("/pulse/{pulse_id}/days/{date_value}")
