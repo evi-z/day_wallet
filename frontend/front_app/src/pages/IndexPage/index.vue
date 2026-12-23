@@ -50,6 +50,7 @@
             </div>
             <div v-else-if="!current" class="column flex-center q-pa-xl q-gutter-sm">
                 <div class="text-subtitle1">{{ account ? 'На этом счёте пока нет периодов' : 'Создайте первый расходный счёт' }}</div>
+                <q-btn v-if="account && assigned.length" flat no-caps color="primary" label="Видимость периодов" @click="visibility?.show()" />
                 <q-btn v-if="!account" unelevated no-caps color="primary" label="Создать счёт" @click="addAccount" />
                 <q-btn v-else-if="!account.archived" unelevated no-caps color="primary" label="Создать период" @click="editor?.show()" />
                 <q-btn v-else flat no-caps :to="{ name: PAGES.Accounts }" label="Открыть архив счетов" />
@@ -68,7 +69,7 @@
                     @edit="editor?.show(current)" @refresh="reload()" />
             </div>
             <PulseVisibilityDialog v-if="account" :key="'visibility-' + account.id" ref="visibility"
-                :account="account.name" :periods="tabs" :hidden="hidden" :save="applyVisibility" />
+                :account-id="account.id" :accounts="accounts" :periods="assigned" :hidden="hidden" :save="applyVisibility" />
             <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
                 :periods="tabs" :budgets="budgets" @saved="saved" />
         </template>
@@ -117,10 +118,10 @@ const hidden = shallowRef(new Set<string>())
 const accountId = ref(localStorage.getItem(key) ?? '')
 const account = computed(() => accounts.value.find(a => a.id === accountId.value))
 const selected = ref('')
-const unassigned = computed(() => periods.value.filter(p => !p.accountId || !['manual','spending'].includes(p.source)).length)
-const tabs = computed(() => periods.value.filter(p => p.accountId === accountId.value && !!p.accountId &&
-    (p.source === 'manual' || p.source === 'spending'))
+const assigned = computed(() => periods.value.filter(p => p.accountId && (p.source === 'manual' || p.source === 'spending'))
     .sort((a,b) => pulseIso(a.from_date).localeCompare(pulseIso(b.from_date))))
+const unassigned = computed(() => periods.value.length - assigned.value.length)
+const tabs = computed(() => assigned.value.filter(p => p.accountId === accountId.value))
 const visibleTabs = computed(() => tabs.value.filter(p => !hidden.value.has(p._id)))
 // Прямой переход из Счетов или Распределений временно открывает скрытый период.
 const displayedTabs = computed(() => selected.value === target && hidden.value.has(target)
