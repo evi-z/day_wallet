@@ -68,7 +68,7 @@
                     @edit="editor?.show(current)" @refresh="reload()" />
             </div>
             <PulseVisibilityDialog v-if="account" :key="'visibility-' + account.id" ref="visibility"
-                :account="account.name" :periods="tabs" :hidden="hidden" @apply="applyVisibility" />
+                :account="account.name" :periods="tabs" :hidden="hidden" :save="applyVisibility" />
             <PulsePeriodDialog v-if="account" :key="account.id" ref="editor" :account="account" :days="days"
                 :periods="tabs" :budgets="budgets" @saved="saved" />
         </template>
@@ -90,7 +90,7 @@ import { useExpenseAccounts } from 'src/services/database/wrappers/accounts'
 import app from 'src/services/app'
 import { PAGES } from 'src/router/models'
 import PulseVisibilityDialog from './PulseVisibilityDialog.vue'
-import { usePersistentState } from 'src/components/Budget/useBudgetPageState'
+import { hiddenPeriods, migrateVisibility, saveVisibility } from 'src/services/database/pulseVisibility'
 import PulsePeriodDialog from './PulsePeriodDialog.vue'
 import PeriodDocumentBody from './PeriodDocumentBody/index.vue'
 
@@ -113,17 +113,7 @@ const facts = shallowRef<PulseFact[]>([])
 const transactions = shallowRef<SpendingTransactionDBData[]>([])
 const key = 'dw-pulse-' + (app.user?.db_name ?? 'local')
 const visibility = ref<InstanceType<typeof PulseVisibilityDialog>>()
-const { state: hidden } = usePersistentState<string[]>({
-    key: () => key + ':hidden-periods',
-    defaultValue: () => [],
-    parse: raw => {
-        try {
-            const ids: unknown = JSON.parse(raw)
-            if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) return ids
-        } catch { /* При повреждении настройки показываем все периоды. */ }
-    },
-    serialize: ids => JSON.stringify(ids),
-})
+const hidden = shallowRef(new Set<string>())
 const accountId = ref(localStorage.getItem(key) ?? '')
 const account = computed(() => accounts.value.find(a => a.id === accountId.value))
 const selected = ref('')
@@ -131,10 +121,10 @@ const unassigned = computed(() => periods.value.filter(p => !p.accountId || !['m
 const tabs = computed(() => periods.value.filter(p => p.accountId === accountId.value && !!p.accountId &&
     (p.source === 'manual' || p.source === 'spending'))
     .sort((a,b) => pulseIso(a.from_date).localeCompare(pulseIso(b.from_date))))
-const visibleTabs = computed(() => tabs.value.filter(p => !hidden.value.includes(p._id)))
+const visibleTabs = computed(() => tabs.value.filter(p => !hidden.value.has(p._id)))
 // Прямой переход из Счетов или Распределений временно открывает скрытый период.
-const displayedTabs = computed(() => selected.value === target && hidden.value.includes(target)
-    ? tabs.value.filter(p => p._id === target || !hidden.value.includes(p._id))
+const displayedTabs = computed(() => selected.value === target && hidden.value.has(target)
+    ? tabs.value.filter(p => p._id === target || !hidden.value.has(p._id))
     : visibleTabs.value)
 const current = computed(() => tabs.value.find(p => p._id === selected.value))
 const days = computed(() => pulseDays(accountId.value, facts.value, transactions.value))
@@ -147,9 +137,10 @@ const choose = (id: string) => {
         visibleTabs.value.find(p => pulseIso(p.from_date) <= today && pulseIso(p.to_date) >= today) ??
         visibleTabs.value.at(-1))?._id ?? ''
 }
-const applyVisibility = (ids: string[]) => {
-    hidden.value = ids
-    if (!selected.value || ids.includes(selected.value)) choose(accountId.value)
+const applyVisibility = async (changes: Map<string, boolean>) => {
+    await saveVisibility(db.db, changes)
+    hidden.value = await hiddenPeriods(db.db)
+    if (!selected.value || hidden.value.has(selected.value)) choose(accountId.value)
 }
 watch(selected, id => { if (id && id !== target) localStorage.setItem(key + ':' + accountId.value, id) })
 const addAccount = () => accountEditor.value?.open(undefined, choose)
@@ -157,10 +148,11 @@ let generation = 0
 const reload = async () => {
     const request = ++generation
     try {
-        const [docs, manual, journal, plans] = await Promise.all([
-            db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchBudgetPeriods(),
+        const [docs, manual, journal, plans, hiddenIds] = await Promise.all([
+            db.fetchPeriodDocuments(), db.fetchPulseFacts(), db.fetchSpendingTransactions(), db.fetchBudgetPeriods(), hiddenPeriods(db.db),
         ])
         if (request !== generation) return
+        hidden.value = hiddenIds
         raw.value = docs
         budgets.value = plans
         facts.value = manual
@@ -173,7 +165,7 @@ const reload = async () => {
             } else $q.notify({ type: 'warning', message: 'Запрошенный Пульс недоступен. Показан сохранённый выбор.' })
         }
         initial = false
-        if (!current.value || !account.value)
+        if (!current.value || !account.value || (selected.value !== target && hiddenIds.has(selected.value)))
             choose(account.value?.id ?? accounts.value.find(a => !a.archived)?.id ?? accounts.value[0]?.id ?? '')
         failed.value = false
     } catch {
@@ -205,10 +197,15 @@ const start = async () => {
     try {
         feed = db.db.changes<{ type?: string }>({ live: true, since: 'now', include_docs: true })
             .on('change', change => {
-                if (!change.deleted && !['pulse_fact','spending_transaction','document','budget_period'].includes(change.doc?.type ?? '')) return
+                if (!change.deleted && !['pulse_fact','spending_transaction','document','budget_period','pulse_visibility'].includes(change.doc?.type ?? '')) return
                 clearTimeout(timer)
                 timer = setTimeout(reload, 60)
             }).on('error', () => { failed.value = true })
+        try {
+            await migrateVisibility(db.db, key + ':hidden-periods')
+        } catch {
+            $q.notify({ type: 'warning', message: 'Не удалось перенести видимость периодов. Повторим при следующем открытии Пульса.' })
+        }
         await directory.init()
         await reload()
     } catch { failed.value = true }
