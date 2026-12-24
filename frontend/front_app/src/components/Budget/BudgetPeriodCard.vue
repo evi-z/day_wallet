@@ -20,6 +20,40 @@
                     <q-badge v-if="isCurrent" align="top" outline dense color="primary" label="сейчас"></q-badge>
                 </span>
 
+                <div v-if="!collapsed && pulseRows.length" class="pulse-links">
+                    <div v-for="row in pulseRows" :key="row.doc._id" class="pulse-link" @click.stop>
+                        <button type="button" class="pulse-target" @click="openPulse(row.doc._id)">
+                            <q-icon name="sym_o_monitor_heart" size="16px" />
+                            <span class="ellipsis">{{ row.doc.accountName }} · {{ row.doc.name }}</span>
+                            <q-tooltip>Открыть Пульс · {{ row.doc.accountName }} · {{ row.doc.name }}</q-tooltip>
+                        </button>
+                        <span v-if="row.error" class="text-negative">{{ row.error }}</span>
+                        <button v-else-if="row.isBudget" type="button" class="pulse-amount"
+                            aria-label="Состав бюджета Пульса" aria-haspopup="dialog"
+                            :aria-expanded="openBreakdown === row.doc._id">
+                            <strong class="money-blur">{{ formatMoney(row.amount ?? 0) }}</strong>
+                            <q-icon name="sym_o_expand_more" size="15px" />
+                            <q-tooltip v-if="openBreakdown !== row.doc._id">Состав бюджета Пульса</q-tooltip>
+                            <q-menu anchor="bottom left" self="top left" :offset="[0, 4]" max-width="calc(100vw - 24px)"
+                                @before-show="openBreakdown = row.doc._id" @before-hide="openBreakdown = undefined">
+                                <div class="pulse-breakdown">
+                                    <div class="contribution">
+                                        <strong>Бюджет Пульса</strong>
+                                        <strong class="money-blur">{{ formatMoney(row.amount ?? 0) }}</strong>
+                                    </div>
+                                    <div v-for="part in row.contributions" :key="part.incomeId + ':' + part.id" class="contribution">
+                                        <span><span class="text-grey-7">{{ part.income }} · </span>{{ part.label }}</span>
+                                        <strong class="money-blur">{{ formatMoney(part.amount) }}</strong>
+                                    </div>
+                                </div>
+                            </q-menu>
+                        </button>
+                        <span v-if="!row.error && (!row.isBudget || row.doc.datesId !== docId)" class="pulse-scope">
+                            {{ row.isBudget ? 'Только бюджет' : 'Только даты' }}
+                        </span>
+                    </div>
+                </div>
+
                 <q-btn flat dense no-caps size="sm" class="period-date" @click.stop="editingDates = true">
                     <q-icon name="sym_o_calendar_today" size="14px" class="q-mr-xs" />
                     {{ formatPeriodDate(period.date) }} — {{ formatPeriodDate(endDate) }}
@@ -55,19 +89,6 @@
             <div v-show="!collapsed">
                 <div v-if="focused && focusPulse && !pulseLinks.some(p => p._id === focusPulse)" class="text-negative q-pa-sm">
                     Пульс больше не связан с этим периодом.
-                </div>
-                <div v-for="row in pulseRows" :key="row.doc._id" class="pulse-link">
-                    <q-btn dense flat no-caps color="primary" icon="sym_o_monitor_heart"
-                        :label="row.doc.accountName + ' · ' + row.doc.name" @click="openPulse(row.doc._id)" />
-                    <span v-if="row.doc.datesId === docId">Даты Пульса · {{ row.period.from_date }} — {{ row.period.to_date }}</span>
-                    <span v-if="row.error" class="text-negative">{{ row.error }}</span>
-                    <details v-else-if="row.isBudget" :open="focusPulse === row.doc._id">
-                        <summary>Бюджет Пульса · <strong class="money-blur">{{ formatMoney(row.amount ?? 0) }}</strong></summary>
-                        <div v-for="part in row.contributions" :key="part.incomeId + ':' + part.id" class="contribution">
-                            <span>{{ part.income }}</span><span>{{ part.label }}</span>
-                            <strong class="money-blur">{{ formatMoney(part.amount) }}</strong>
-                        </div>
-                    </details>
                 </div>
                 <q-separator />
 
@@ -297,6 +318,7 @@ const { state: storedCollapsed, resetIfUnset: resetCollapsedIfUnset } = usePersi
 const forcedOpen = ref(props.focused)
 const collapsed = computed(() => !forcedOpen.value && storedCollapsed.value)
 const period = computed(() => periodRef.value)
+const openBreakdown = ref<string>()
 const pulseRows = computed(() => props.pulseLinks.map(p => ({
     doc: p, isBudget: p.allocation?.periodId === props.docId,
     ...resolvePulse(p, props.periods.map(b => b._id === props.docId ? { ...period.value, _id: b._id } : b)),
@@ -538,11 +560,71 @@ const confirmDelete = () => {
 </script>
 
 <style lang="scss" scoped>
-.pulse-link { background: #f2f8f6; padding: 6px 14px; font-size: 12px; border-top: 1px solid #dce9e4; }
-.pulse-link > span { margin-left: 12px; }
-.pulse-link summary { cursor: pointer; color: $primary; padding: 4px 0; }
-.contribution { display: grid; grid-template-columns: 1fr 2fr auto; gap: 12px; max-width: 750px; padding: 4px 0; border-top: 1px solid #dce9e4; }
+.pulse-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: flex-end;
+    margin-left: auto;
+    min-width: 0;
+    max-width: 100%;
+}
+.pulse-links + .period-date { margin-left: 0; }
+.pulse-link {
+    display: inline-flex;
+    align-items: stretch;
+    max-width: 100%;
+    overflow: hidden;
+    border: 1px solid #94a7e4;
+    border-radius: 7px;
+    background: #edf1ff;
+    color: #364b93;
+    font-size: 12px;
+    cursor: default;
+
+    button {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 6px;
+        min-height: 24px;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease;
+
+        &:first-child { border-radius: 6px 0 0 6px; }
+        &:last-child { border-radius: 0 6px 6px 0; }
+        &:hover, &:focus-visible { background: #dce5ff; color: #233b83; }
+        &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+        &:active, &[aria-expanded="true"] { background: #cedbff; color: #1d357b; }
+    }
+
+    .pulse-target { min-width: 0; }
+    .pulse-amount {
+        flex: none;
+        white-space: nowrap;
+        border-left: 1px solid #b7c6f1;
+
+        .q-icon { transition: transform 150ms ease; }
+        &[aria-expanded="true"] .q-icon { transform: rotate(180deg); }
+    }
+    > span { align-self: center; padding: 2px 7px; }
+    .pulse-scope { color: #47566c; white-space: nowrap; }
+}
+.pulse-breakdown { padding: 4px 12px; font-size: 12px; }
+.contribution {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 6px 0;
+    overflow-wrap: anywhere;
+    + .contribution { border-top: 1px solid #dce9e4; }
+    .money-blur { white-space: nowrap; }
+}
 .period-card {
+    container: period / inline-size;
     overflow: visible;
     border-radius: 10px;
 }
@@ -846,6 +928,28 @@ const confirmDelete = () => {
 
     .savings-line__name {
         grid-column: 1 / -1;
+    }
+}
+
+@container period (max-width: 1020px) {
+    .period-head:has(.pulse-links) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+        .period-title { min-width: 0; }
+        .period-date { grid-column: 4; }
+        .period-menu { grid-column: 5; grid-row: 1; }
+        .pulse-links { grid-column: 1 / 3; grid-row: 2; }
+        .period-chips { grid-column: 3 / -1; grid-row: 2; width: auto; }
+    }
+}
+
+@container period (max-width: 479px) {
+    .period-head:has(.pulse-links) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        .period-menu { grid-column: 3; }
+        .period-date { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
+        .pulse-links { grid-column: 1 / -1; grid-row: 3; }
+        .period-chips { grid-column: 1 / -1; grid-row: 4; justify-self: end; }
     }
 }
 </style>

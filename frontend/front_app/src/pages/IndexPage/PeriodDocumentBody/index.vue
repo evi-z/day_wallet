@@ -14,7 +14,7 @@
             <div class="estimate-fields">
                 <LabFields :mode="estimate.targetMode" @mode="setTargetMode" @start-amount="startAmount" @end-amount="endAmount" v-model:amount="estimate.targetAmount"
                     v-model:weekend="estimate.weekendPlan" :default-weekend="weekendPlan" />
-                <q-btn flat dense no-caps icon="sym_o_tune" label="Точная настройка" @click="advancedOpen = true" />
+                <q-btn flat dense no-caps icon="sym_o_tune" label="Настройки сценария" @click="advancedOpen = true" />
             </div>
         </section>
         <div v-if="calcError" role="alert" class="text-negative">Показан прежний расчёт. {{ calcError }}</div>
@@ -44,7 +44,7 @@
                     </q-list>
                 </q-btn-dropdown>
                 <q-space />
-                <q-btn unelevated no-caps color="primary" icon="sym_o_science" label="Лаборатория" @click="startEstimate" />
+                <q-btn unelevated no-caps color="primary" icon="sym_o_science" label="Лаборатория" :disable="copying" @click="startEstimate" />
             </div>
             <div class="metrics">
                 <div>
@@ -133,9 +133,9 @@
                 </div>
             </aside>
             <!-- Календарь -->
-            <section class="grid-item-result">
+            <section class="grid-item-result" :class="{ reconciling: comparing }">
                 <q-card flat class="full-height">
-                    <q-card-section class="card-title-section">
+                    <q-card-section v-if="!comparing" class="card-title-section">
                         <div class="calendar-heading">
                             <strong>Календарь</strong>
                             <router-link v-if="document.datesId" class="calendar-dates source-link" :to="budgetLink(document.datesId)"
@@ -164,20 +164,53 @@
                             </template>
                         </div>
                         <q-btn v-if="manual && !estimateActive" outline dense no-caps class="compare-action" icon="sym_o_compare_arrows"
-                            aria-label="Сверить с Тратами" title="Сверить с Тратами" @click="compare"><span class="compare-label">Сверить с Тратами</span></q-btn>
+                            aria-label="Сверить с Тратами" title="Сверить с Тратами" @click="comparing = true"><span class="compare-label">Сверить с Тратами</span></q-btn>
                     </q-card-section>
+                    <div v-if="comparing" class="compare-bar">
+                        <div class="compare-heading">
+                            <q-icon name="sym_o_compare_arrows" size="20px" />
+                            <strong>Сверка с Тратами</strong>
+                            <q-btn flat round dense size="sm" icon="sym_o_help" aria-label="Как работает сверка">
+                                <q-menu class="q-pa-md" max-width="min(300px, 88vw)" :offset="[0, 6]">
+                                    Сверка помогает сравнить ручные записи с Тратами и перенести нужные суммы в факт за день.
+                                </q-menu>
+                            </q-btn>
+                        </div>
+                        <q-btn flat dense no-caps icon="sym_o_close" label="Выйти" class="compare-exit"
+                            :disable="copying" @click="comparing = false" />
+                        <div class="compare-tools">
+                            <q-btn v-if="checked.length || selectable.length" flat dense no-caps
+                                :label="checked.length ? 'Снять выбор' : 'Выбрать все'"
+                                :disable="copying" @click="checked = checked.length ? [] : [...selectable]" />
+                            <q-btn v-if="checked.length" dense unelevated no-caps color="primary"
+                                :label="'Перенести · ' + checked.length" :loading="copying" @click="copyDays(checked)" />
+                            <span v-else-if="!selectable.length" class="compare-note">
+                                {{ hasSpending ? 'Суммы совпадают' : 'Нет зачтённых операций' }}
+                            </span>
+                            <q-btn v-if="lastCopy.length" dense flat no-caps icon="sym_o_undo" label="Отменить перенос"
+                                :disable="copying" @click="undoCopy" />
+                        </div>
+                    </div>
                     <q-card-section class="no-padding card-table-section">
                         <q-table square flat class="full-height page-table" :columns="columns"
                             :row-key="rowKey" :rows="visibleCalendarRows" dense :rows-per-page="[0]"
                             v-model:pagination="initCurrentPagination" hide-bottom separator="none">
                             <template #body="props">
                                 <q-tr :data-date="props.row.date.iso" :props="props" :class="{
+                                    'is-checked': comparing && checked.includes(props.row.date.iso),
                                     'is-weekend': props.row.date.isWeekend(),
                                     'is-today': props.row.date.iso === currentDate.iso,
                                     'is-missing': manual && !estimateActive && props.row.date.iso <= currentDate.iso && days[props.row.date.iso]?.manual == null,
                                 }">
                                     <q-td :key="PeriodDocCalendarColumn.date_friendly" :props="props">
-                                        {{ props.row.date.friendly.slice(0, 5) }}
+                                        <span class="compare-date">
+                                            <template v-if="comparing">
+                                                <q-checkbox v-if="canCopy(props.row.date.iso)" dense v-model="checked" :val="props.row.date.iso"
+                                                    :disable="copying" :aria-label="'Выбрать ' + displayDate(props.row.date.iso)" />
+                                                <span v-else class="check-space" />
+                                            </template>
+                                            {{ props.row.date.friendly.slice(0, 5) }}
+                                        </span>
                                     </q-td>
                                     <q-td :key="PeriodDocCalendarColumn.day_of_week" :props="props">
                                         {{ props.row.date.dayOfWeekString }}
@@ -188,6 +221,29 @@
                                         <span v-if="props.row.date.iso === currentDate.iso" class="today-mark">{{ asOf ? 'На дату' : 'Сегодня' }}</span>
                                     </q-td>
                                     <q-td :key="PeriodDocCalendarColumn.plan" :props="props" class="money-blur">{{ formatMoney(props.row.plan) }}</q-td>
+                                    <q-td v-if="comparing" key="spending" :props="props" class="compare-source">
+                                        <div class="daily-readout">
+                                            <q-btn v-if="days[props.row.date.iso]?.pending" flat dense round size="sm"
+                                                color="orange-9" icon="sym_o_pending_actions" aria-label="К разбору"
+                                                :to="reviewLink(props.row.date.iso)">
+                                                <q-tooltip>Есть неразобранные операции. В сумме только зачтённые траты</q-tooltip>
+                                            </q-btn>
+                                            <button v-if="days[props.row.date.iso]?.parts.length" class="daily-amount money-blur"
+                                                @click="detailDate = props.row.date.iso">
+                                                {{ formatMoney(days[props.row.date.iso]!.spending) }}
+                                            </button>
+                                            <span v-else class="no-spending">—<q-tooltip>Нет зачтённых операций</q-tooltip></span>
+                                            <q-btn v-if="canCopy(props.row.date.iso)" class="copy-day" dense flat
+                                                icon="sym_o_arrow_forward" :disable="copying"
+                                                :aria-label="'Перенести в факт за ' + displayDate(props.row.date.iso)"
+                                                @click="copyDays([props.row.date.iso])">
+                                                <q-tooltip>Заменить факт за день суммой из Трат</q-tooltip>
+                                            </q-btn>
+                                            <span v-else class="compare-status">
+                                                <q-icon v-if="days[props.row.date.iso]?.parts.length" name="sym_o_check" size="17px" aria-label="Совпадает" />
+                                            </span>
+                                        </div>
+                                    </q-td>
                                     <q-td :key="PeriodDocCalendarColumn.fact" :props="props" class="text-right">
                                         <ManualFactInput v-if="estimateActive" key="trial" trial :date="props.row.date.iso"
                                             :class="{ modified: estimate.trialDays[props.row.date.iso] != null }"
@@ -246,56 +302,89 @@
                 </div>
             </q-card>
         </q-dialog>
-        <q-dialog v-model="advancedOpen">
+        <q-dialog v-model="advancedOpen" @hide="cancelReserve">
             <q-card class="pulse-dialog fine-settings">
-                <div class="dialog-title"><strong>Точная настройка</strong><q-space /><q-btn flat round dense icon="sym_o_close" aria-label="Закрыть" v-close-popup /></div>
+                <div class="dialog-title"><strong>Настройки сценария</strong><q-space /><q-btn flat round dense icon="sym_o_close" aria-label="Закрыть" v-close-popup /></div>
                 <div class="dialog-body">
                     <div class="estimate-fields">
                         <LabFields :mode="estimate.targetMode" @mode="setTargetMode" @start-amount="startAmount" @end-amount="endAmount" v-model:amount="estimate.targetAmount"
-                    v-model:weekend="estimate.weekendPlan" :default-weekend="weekendPlan" />
+                            v-model:weekend="estimate.weekendPlan" :default-weekend="weekendPlan" />
                     </div>
-                    <q-separator />
-                    <div class="row items-center"><strong>Подпериоды</strong><q-space />
-                        <q-btn v-if="!estimate.parts.length" outline no-caps dense color="primary" label="Разбить период" @click="splitPeriod" />
-                    </div>
-                    <div v-if="estimate.parts.length" class="text-caption">При изменении общего бюджета сначала меняется последняя часть.</div>
-                    <div v-if="estimate.parts.length" class="parts-layout">
-                            <div v-for="(part, index) in estimate.parts" :key="part.id" class="part-editor">
-                                <div class="row items-center q-gutter-xs"><span class="text-caption">Часть {{ index + 1 }}</span>
-                                    <DateInput v-if="index" :model-value="part.start" label="Начало части" @update:model-value="setPartStart(index, $event)" />
-                                    <span v-else class="text-caption">с {{ displayDate(part.start) }}</span><q-space /><q-btn flat dense round size="sm" icon="sym_o_close" aria-label="Убрать часть" @click="removePart(index)" /></div>
-                                <q-input v-model="part.title" dense outlined label="Название части" />
-                                <MoneyInput :model-value="part.limit" label="Бюджет части" @update:model-value="setPartLimit(part, $event)" />
+                    <section class="settings-section">
+                        <div class="settings-heading">
+                            <strong>Подпериоды</strong>
+                            <q-btn flat dense round size="sm" icon="sym_o_help" aria-label="Как работают подпериоды">
+                                <q-menu class="q-pa-md" max-width="min(320px, 88vw)" :offset="[0, 6]">
+                                    Подпериоды — части периода со своим бюджетом, например до и после Нового года.
+                                </q-menu>
+                            </q-btn>
+                            <q-space />
+                            <q-btn outline dense no-caps color="primary" icon="sym_o_add" class="section-add"
+                                :label="estimate.parts.length ? 'Добавить часть' : 'Разбить период'"
+                                :disable="!canAddPart" @click="addPart" />
+                        </div>
+                        <div v-if="!canAddPart" class="settings-note">
+                            {{ estimate.parts.length ? 'Чтобы добавить часть, сдвиньте начало последней части на более раннюю дату.' : 'Для разбивки нужно хотя бы два дня.' }}
+                        </div>
+                        <div v-for="(part, index) in estimate.parts" :key="part.id" class="part-editor">
+                            <q-input v-model="part.title" dense outlined :placeholder="'Часть ' + (index + 1)"
+                                :label="'Часть · ' + partDates[index]!.days + ' дн.'" stack-label />
+                            <DateInput v-if="index" :model-value="part.start" label="Начало"
+                                :min-date="partDates[index]!.min" :max-date="partDates[index]!.max"
+                                @update:model-value="setPartStart(index, $event)" />
+                            <q-input v-else dense outlined readonly label="Начало" :model-value="displayDate(part.start)" class="fixed-start" tabindex="-1">
+                                <template #prepend><q-icon name="sym_o_lock" size="16px"><q-tooltip>Начало первой части совпадает с началом периода</q-tooltip></q-icon></template>
+                            </q-input>
+                            <MoneyInput :model-value="part.limit" label="Бюджет" @update:model-value="setPartLimit(part, $event)" />
+                            <div class="weekend-fields">
                                 <q-select :model-value="partWeekendChoice(part)" @update:model-value="setPartWeekend(part, $event)" dense outlined emit-value map-options
-                                    label="Выходные части" :options="partWeekendOptions" />
-                                <MoneyInput v-if="partWeekendChoice(part) === 'custom'" :model-value="part.weekendPlan ?? 0" label="Свои выходные" @update:model-value="setPartWeekendValue(part, $event)" />
+                                    :label="partWeekendChoice(part) === 'custom' ? 'План' : 'Выходной'" :options="partWeekendOptions" />
+                                <MoneyInput v-if="partWeekendChoice(part) === 'custom'" :model-value="part.weekendPlan ?? 0" label="На выходной" @update:model-value="setPartWeekendValue(part, $event)" />
                             </div>
-                    </div>
-                    <div v-if="estimate.parts.length" class="row items-center q-gutter-xs">
-                                <q-btn flat dense no-caps size="sm" label="Добавить часть" @click="addPart" />
-                                <q-space /><span class="text-caption money-blur">Сумма частей: {{ formatMoney(partsTotal) }} / {{ formatMoney(estimate.limit ?? funds.available) }}</span>
+                            <q-btn flat dense round icon="sym_o_delete" aria-label="Убрать часть" @click="removePart(index)" />
+                        </div>
+                    </section>
+                    <section class="settings-section">
+                        <div class="settings-heading">
+                            <strong>Резервы на дату</strong>
+                            <q-btn flat dense round size="sm" icon="sym_o_help" aria-label="Как работают резервы">
+                                <q-menu class="q-pa-md" max-width="min(320px, 88vw)" :offset="[0, 6]">
+                                    Резерв — часть бюджета, которую вы заранее откладываете на конкретный день.
+                                </q-menu>
+                            </q-btn>
+                            <q-space />
+                            <q-btn v-if="!addingReserve" outline dense no-caps color="primary" icon="sym_o_add" class="section-add"
+                                label="Добавить резерв" @click="addingReserve = true" />
+                        </div>
+                        <div v-for="reserve in estimate.reserves" :key="reserve.id" class="reserve-line">
+                            <q-input v-model="reserve.title" dense outlined label="На что" maxlength="60" />
+                            <DateInput v-model="reserve.date" label="Дата" :min-date="startIso" :max-date="endIso" />
+                            <MoneyInput v-model="reserve.amount" label="Сумма" />
+                            <q-btn flat round dense icon="sym_o_delete" aria-label="Убрать резерв" @click="removeReserve(reserve.id)" />
+                        </div>
+                        <div v-if="addingReserve" class="reserve-new">
+                            <div class="reserve-line">
+                                <q-input v-model="newReserveTitle" autofocus dense outlined label="На что" placeholder="Необязательно" maxlength="60" />
+                                <DateInput v-model="newReserveDate" label="Дата" :min-date="startIso" :max-date="endIso" />
+                                <MoneyInput v-model="newReserveAmount" label="Сумма" />
                             </div>
-                            <q-separator />
-                    <strong>Резервы на дату</strong>
-                    <div class="text-caption">Сумма добавится к плану выбранного дня и уменьшит бюджет остальных дней этой части. Расходы заполняются отдельно.</div>
-                    <div v-for="reserve in estimate.reserves" :key="reserve.id" class="reserve-line">
-                        <q-input v-model="reserve.title" dense outlined label="На что" maxlength="60" />
-                        <DateInput v-model="reserve.date" label="Дата" />
-                        <MoneyInput v-model="reserve.amount" label="Сумма" />
-                        <q-btn flat round dense icon="sym_o_delete" aria-label="Убрать резерв" @click="removeReserve(reserve.id)" />
-                    </div>
-                    <div class="reserve-line reserve-new">
-                        <q-input v-model="newReserveTitle" dense outlined label="Новый резерв" maxlength="60" />
-                        <DateInput v-model="newReserveDate" label="Дата" />
-                        <MoneyInput v-model="newReserveAmount" label="Сумма" />
-                        <q-btn outline color="primary" dense icon="sym_o_add" aria-label="Добавить резерв" @click="addReserve" />
-                    </div>
+                            <div class="draft-actions">
+                                <span v-if="!validReserve" class="settings-note">Укажите сумму больше нуля</span>
+                                <q-space />
+                                <q-btn flat dense no-caps label="Отмена" @click="cancelReserve" />
+                                <q-btn unelevated dense no-caps color="primary" label="Добавить" :disable="!validReserve" @click="addReserve" />
+                            </div>
+                        </div>
+                    </section>
                     <div v-if="calcError" role="alert" class="text-negative">{{ calcError }}</div>
                 </div>
                 <div class="fine-footer">
-                    <span>Бюджет <b class="money-blur">{{ formatMoney(estimate.limit ?? funds.available) }}</b></span>
+                    <div class="settings-totals">
+                        <span>Бюджет <b class="money-blur">{{ formatMoney(estimate.limit ?? funds.available) }}</b></span>
+                        <span v-if="reservedTotal && !calcError">В резерве <b class="money-blur">{{ formatMoney(reservedTotal) }}</b></span>
+                    </div>
                     <q-space />
-                    <q-btn unelevated color="primary" no-caps label="Готово" @click="finishSettings" />
+                    <q-btn unelevated color="primary" no-caps label="Готово" :disable="addingReserve || !!calcError" @click="finishSettings" />
                 </div>
             </q-card>
         </q-dialog>
@@ -331,34 +420,6 @@
                 <p v-if="!days[detailDate]?.parts.length" class="text-grey-7 q-mt-sm">Нет зачтённых частей по этому счёту.</p>
                 <q-btn v-if="days[detailDate]?.pending" flat no-caps color="orange-9" label="К разбору за день"
                     :to="reviewLink(detailDate)" />
-            </q-card>
-        </q-dialog>
-        <q-dialog v-model="comparing" :persistent="copying">
-            <q-card style="width: 490px">
-                <q-card-section>
-                    <div class="text-h6">Сверка с Тратами</div>
-                    <div class="text-caption">Выбранные суммы заменят ручные записи. Источник периода останется ручным.</div>
-                </q-card-section>
-                <q-card-section class="q-pt-none" style="max-height: 52vh; overflow: auto">
-                    <table class="comparison">
-                        <thead><tr><th>Дата</th><th>Вручную</th><th>Из Трат</th></tr></thead>
-                        <tbody><tr v-for="row in comparison" :key="row.date">
-                            <td><q-checkbox dense v-model="checked" :val="row.date" :label="displayDate(row.date)"
-                                :disable="copying || row.manual === row.spending" /></td>
-                            <td class="money-blur">{{ row.manual === undefined ? '—' : formatMoney(row.manual) }}</td>
-                            <td class="money-blur">{{ formatMoney(row.spending) }}
-                                <q-icon v-if="row.pending" color="orange-9" name="sym_o_pending_actions">
-                                    <q-tooltip>День разобран не полностью</q-tooltip>
-                                </q-icon>
-                            </td>
-                        </tr></tbody>
-                    </table>
-                </q-card-section>
-                <q-card-actions align="right">
-                    <q-btn no-caps flat label="Отмена" :disable="copying" v-close-popup />
-                    <q-btn no-caps color="primary" :label="'Скопировать · ' + checked.length" :loading="copying"
-                        :disable="!checked.length" @click="copyDays" />
-                </q-card-actions>
             </q-card>
         </q-dialog>
     </div>
@@ -440,39 +501,6 @@ const changeDay = async (date: string, value: number | null, rev?: string) => {
     } finally { emit('refresh') }
 }
 
-const comparing = ref(false)
-const checked = ref<string[]>([])
-const copying = ref(false)
-const comparison = computed(() => calendarRows.value.map(({ date: { iso } }) => ({
-    date: iso, manual: days[iso]?.manual, spending: days[iso]?.spending ?? 0, pending: days[iso]?.pending,
-})))
-const compare = () => { checked.value = []; comparing.value = true }
-// Не копировать изменившиеся после выбора суммы без повторного просмотра.
-watch(() => days, (next, previous) => {
-    if (!comparing.value || copying.value) return
-    const valid = checked.value.filter(date =>
-        next[date]?.rev === previous[date]?.rev && next[date]?.spending === previous[date]?.spending)
-    if (valid.length !== checked.value.length) {
-        checked.value = valid
-        $q.notify({ type: 'warning', message: 'Суммы изменились. Проверьте снятые отметки.' })
-    }
-})
-const copyDays = async () => {
-    copying.value = true
-    const snapshot = days
-    let saved = 0
-    try {
-        for (const date of checked.value) {
-            await db.savePulseFact(document, date, snapshot[date]?.spending ?? 0, snapshot[date]?.rev)
-            saved++
-        }
-        comparing.value = false
-    } catch {
-        checked.value = []
-        $q.notify({ type: 'negative', message: `Сохранено дней: ${saved}. Проверьте оставшиеся даты.` })
-    } finally { copying.value = false; emit('refresh') }
-}
-
 const calendarRows = shallowRef<PeriodDocCalendarRow[]>([])  // Строки календаря
 const currentDate = ref<AppDate>(asOf ? AppDate.fromFriendlyFormat(displayDate(asOf)) : AppDate.today())  // Текущая дата
 
@@ -493,13 +521,16 @@ const draftName = ref('')
 const activateNew = ref(false)
 const selectedPartId = ref('all')
 let partBeforeEstimate = 'all'
+const addingReserve = ref(false)
+const startIso = computed(() => pulseIso(document.from_date))
+const endIso = computed(() => pulseIso(document.to_date))
 const newReserveTitle = ref('')
 const newReserveDate = ref('')
 const newReserveAmount = ref(0)
 const partWeekendOptions = [
-    { label: 'Наследовать', value: 'inherit' },
-    { label: 'Ноль', value: 'zero' },
-    { label: 'Своё значение', value: 'custom' },
+    { label: 'Общий', value: 'inherit' },
+    { label: '0 ₽', value: 'zero' },
+    { label: 'Свой', value: 'custom' },
 ]
 
 const scenarioId = (doc: PulseScenarioDBData) =>
@@ -531,8 +562,15 @@ const estimate = ref<EstimateDraft>({
     targetMode: 'limit', targetAmount: 0, trialDays: {},
 })
 const trialCount = computed(() => estimateActive.value ? Object.keys(estimate.value.trialDays).length : 0)
-const columns = computed(() => estimateActive.value ? PeriodDocCalendarDataColumns.map(column =>
-    column.name === PeriodDocCalendarColumn.fact ? { ...column, label: 'Расход за день' } : column) : PeriodDocCalendarDataColumns)
+const columns = computed(() => {
+    if (comparing.value) {
+        const result = [...PeriodDocCalendarDataColumns]
+        result.splice(-1, 0, { name: 'spending', field: 'spending', label: 'Из Трат', align: 'right' })
+        return result
+    }
+    return estimateActive.value ? PeriodDocCalendarDataColumns.map(column =>
+        column.name === PeriodDocCalendarColumn.fact ? { ...column, label: 'Расход за день' } : column) : PeriodDocCalendarDataColumns
+})
 const trialDay = (iso: string) => ({
     spending: 0, parts: [], pending: 0,
     manual: estimate.value.trialDays[iso] ?? (iso <= currentDate.value.iso ? pulseValue(days[iso], document.source) : undefined),
@@ -570,7 +608,15 @@ defineExpose({ estimateActive, funds })
 const spentTotal = computed(() => summary.value?.spentTotal ?? 0)
 const reservedTotal = computed(() => summary.value?.reservedTotal ?? 0)
 const summaryParts = computed<PeriodCalcPartResult[]>(() => calculation.value?.parts ?? [])
-const partsTotal = computed(() => roundMoney(estimate.value.parts.reduce((sum, part) => sum + (Number(part.limit) || 0), 0)))
+const partDates = computed(() => {
+    const days = calendarRows.value.map(row => row.date.iso)
+    const starts = estimate.value.parts.map(part => days.indexOf(part.start))
+    return starts.map((start, index) => {
+        const next = starts[index + 1] ?? days.length
+        return { days: next - start, min: days[(starts[index - 1] ?? -1) + 1], max: days[next - 1] }
+    })
+})
+const canAddPart = computed(() => (partDates.value.at(-1)?.days ?? calendarRows.value.length) > 1)
 const partOptions = computed(() => summaryParts.value.length > 1
     ? [{ label: 'Весь период', value: 'all' }, ...summaryParts.value.map(part => ({
         label: part.title, value: part.id,
@@ -582,6 +628,76 @@ const visibleCalendarRows = computed(() => {
     return part ? calendarRows.value.filter(row => row.date.iso >= part.start && row.date.iso <= part.end)
         : calendarRows.value
 })
+const comparing = ref(false)
+const checked = ref<string[]>([])
+const copying = ref(false)
+type FactEdit = { date: string; amount: number | null; rev: string }
+const lastCopy = ref<FactEdit[]>([])
+const canCopy = (date: string) => {
+    const day = days[date]
+    return !!day?.parts.length && day.manual !== day.spending
+}
+const selectable = computed(() => visibleCalendarRows.value.map(rowKey).filter(canCopy))
+const hasSpending = computed(() => visibleCalendarRows.value.some(row => days[row.date.iso]?.parts.length))
+watch(estimateActive, active => { if (active) comparing.value = false })
+watch([comparing, selectedPartId], () => {
+    checked.value = []
+    lastCopy.value = []
+})
+const sameDay = (date: string, previous: PulseDays) => {
+    const day = days[date]
+    const before = previous[date]
+    return day?.rev === before?.rev && day?.spending === before?.spending &&
+        day?.pending === before?.pending && day?.parts.length === before?.parts.length
+}
+watch(() => days, (_, previous) => {
+    if (!comparing.value) return
+    const valid = checked.value.filter(date => sameDay(date, previous) && canCopy(date))
+    if (valid.length !== checked.value.length) {
+        checked.value = valid
+        $q.notify({ type: 'warning', message: 'Суммы изменились. Проверьте снятые отметки.' })
+    }
+    if (!copying.value && lastCopy.value.some(item => days[item.date]?.rev !== item.rev)) lastCopy.value = []
+})
+const copyDays = async (dates: string[]) => {
+    if (copying.value || !comparing.value || !dates.length) return
+    const snapshot = days
+    const partId = selectedPartId.value
+    const targets = dates.filter(date => selectable.value.includes(date))
+    checked.value = checked.value.filter(date => !targets.includes(date))
+    copying.value = true
+    const saved: FactEdit[] = []
+    try {
+        for (const date of targets) {
+            if (!comparing.value || partId !== selectedPartId.value || !sameDay(date, snapshot))
+                throw new Error('Изменились данные сверки')
+            const day = snapshot[date]!
+            const result = await db.savePulseFact(document, date, day.spending, day.rev)
+            saved.push({ date, amount: day.manual ?? null, rev: result.rev })
+        }
+    } catch {
+        $q.notify({ type: 'negative', message: `Сохранено дней: ${saved.length} из ${targets.length}. Проверьте оставшиеся даты.` })
+    } finally {
+        if (comparing.value && partId === selectedPartId.value) lastCopy.value = saved
+        copying.value = false
+        emit('refresh')
+    }
+}
+const undoCopy = async () => {
+    if (copying.value || !comparing.value) return
+    copying.value = true
+    const edits = lastCopy.value
+    checked.value = checked.value.filter(date => !edits.some(item => item.date === date))
+    try {
+        for (const { date, amount, rev } of edits) await db.savePulseFact(document, date, amount, rev)
+    } catch {
+        $q.notify({ type: 'negative', message: 'Не удалось отменить весь перенос. Проверьте записи за выбранные дни.' })
+    } finally {
+        lastCopy.value = []
+        copying.value = false
+        emit('refresh')
+    }
+}
 watch(partOptions, options => {
     if (selectedPartId.value !== 'all' && !options.some(option => option.value === selectedPartId.value))
         selectedPartId.value = 'all'
@@ -601,10 +717,7 @@ const cloneConfig = (config: PulseScenarioConfig, name: string) => {
     editingScenarioId.value = null
     partBeforeEstimate = selectedPartId.value
     selectedPartId.value = 'all'
-    newReserveTitle.value = ''
-    newReserveAmount.value = 0
-    newReserveDate.value = currentDate.value.iso >= pulseIso(document.from_date) && currentDate.value.iso <= pulseIso(document.to_date)
-        ? currentDate.value.iso : pulseIso(document.from_date)
+    cancelReserve()
     estimateActive.value = true
 }
 const newScenario = () => cloneConfig(activeConfig.value, '')
@@ -690,7 +803,7 @@ const addPart = () => {
         $q.notify({ type: 'warning', message: 'У последней части уже нет свободного дня для границы' })
         return
     }
-    estimate.value.parts.push({ id: uniquePartId(), title: '', start: next.date.iso, limit: 0, weekendPlan: null })
+    estimate.value.parts.push({ id: uniquePartId(), title: 'Часть ' + (estimate.value.parts.length + 1), start: next.date.iso, limit: 0, weekendPlan: null })
 }
 const setPartStart = (index: number, date: string) => {
     const parts = estimate.value.parts
@@ -737,29 +850,26 @@ const setPartWeekend = (part: PulseScenarioPart, choice: string) => {
 const setPartWeekendValue = (part: PulseScenarioPart, value: number) => {
     part.weekendPlan = roundMoney(Number(value) || 0)
 }
+const cancelReserve = () => {
+    addingReserve.value = false
+    newReserveTitle.value = ''
+    newReserveAmount.value = 0
+    newReserveDate.value = currentDate.value.iso >= startIso.value && currentDate.value.iso <= endIso.value
+        ? currentDate.value.iso : startIso.value
+}
+const validReserve = computed(() => roundMoney(newReserveAmount.value) > 0 &&
+    newReserveDate.value >= startIso.value && newReserveDate.value <= endIso.value)
 const addReserve = () => {
-    if (typeof newReserveAmount.value !== 'number' || newReserveAmount.value <= 0) {
-        $q.notify({ type: 'warning', message: 'Укажите сумму резерва' })
-        return
-    }
-    if (!newReserveDate.value || newReserveDate.value < pulseIso(document.from_date) || newReserveDate.value > pulseIso(document.to_date)) {
-        $q.notify({ type: 'warning', message: 'Дата резерва должна быть внутри периода' })
-        return
-    }
+    if (!validReserve.value) return
     estimate.value.reserves.push({
         id: `reserve-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: newReserveTitle.value.trim() || 'Резерв',
         date: newReserveDate.value,
         amount: roundMoney(newReserveAmount.value),
     })
-    newReserveTitle.value = ''
-    newReserveAmount.value = 0
+    cancelReserve()
 }
 const finishSettings = () => {
-    if (newReserveTitle.value.trim() || newReserveAmount.value) {
-        addReserve()
-        if (newReserveTitle.value.trim() || newReserveAmount.value) return
-    }
     try { validateEstimate() }
     catch (error) {
         $q.notify({ type: 'warning', message: error instanceof Error ? error.message : 'Проверьте сценарий' })
@@ -1052,9 +1162,6 @@ const scope = computed(() => {
 .daily-readout { display: flex; align-items: center; justify-content: end; }
 .daily-amount { background: transparent; cursor: pointer; }
 .daily-amount:hover { text-decoration: underline; }
-.comparison { width: 100%; text-align: right; font-size: 13px; }
-.comparison td, .comparison th { padding: 5px; }
-.comparison :first-child:is(td, th) { text-align: left; }
 
 .lab-target { font-weight: 600; max-width: 26ch; overflow-wrap: anywhere; color: #533779; }
 .pulse-dialog.scenario-manager, .pulse-dialog.fine-settings { width: 780px; max-width: 96vw; }
@@ -1066,8 +1173,6 @@ const scope = computed(() => {
 .scenario-row strong { font-size: 16px; overflow-wrap: anywhere; }
 .scenario-meta { color: #58677b; font-size: 13px; }
 .main-tag { justify-self: center; background: #def5ea; color: #086248; padding: 4px 12px; border-radius: 16px; font-weight: 600; font-size: 13px; }
-.parts-layout { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-.reserve-line { display: grid; grid-template-columns: minmax(0,1fr) 170px 150px 36px; gap: 10px; align-items: center; }
 .fine-footer { display: flex; align-items: center; background: white; border-top: 1px solid #dee5eb; position: sticky; z-index: 2; bottom: 0; padding: 12px 20px; }
 .reserve-chip { display: inline-flex; vertical-align: middle; margin-left: 4px; max-width: min(32ch, 24vw); align-items: center; flex-wrap: wrap; gap: 3px; border-radius: 5px;
     padding: 2px 5px; margin-top: 3px; white-space: normal; overflow-wrap: anywhere; background: #ffedc7; color: #764108; font-size: 12px; line-height: 1.4; }
@@ -1075,13 +1180,8 @@ const scope = computed(() => {
     .scenario-row { grid-template-columns: minmax(0,1fr) auto; padding: 12px; gap: 8px; }
     .scenario-row > :nth-child(3) { justify-self: start; }
     .scenario-row > :last-child:not(:nth-child(3)) { justify-self: end; }
-    .parts-layout { grid-template-columns: minmax(0,1fr); }
-    .reserve-line { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 32px; gap: 6px; }
-    .reserve-line > :first-child { grid-column: 1 / -1; }
-    .fine-settings .dialog-body { padding: 0 10px 12px; grid-template-columns: minmax(0,1fr); }
 }
 
-.part-editor { display: grid; gap: 5px; padding: 6px; border: 1px solid #e5ece9; border-radius: 8px; }
 .pulse-body {
     height: 100%; display: flex; flex-direction: column; gap: 6px;
     color: #142239; font-variant-numeric: tabular-nums;
@@ -1199,7 +1299,6 @@ details[open] summary:after { transform: rotate(225deg); margin-top: 7px; }
 .estimate-fields { margin-top: 0; }
 .estimate-fields :deep(.dw-money-field) { background: white; flex: 1 1 155px; min-width: 0; max-width: 205px; }
 .fine-settings .estimate-fields :deep(.q-btn-toggle) { border: 1px solid #d4dce4; }
-.part-editor > :first-child { min-height: 40px; }
 .part-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 5px; }
 .part-tabs button { max-width: 100%; overflow-wrap: anywhere; padding: 5px 12px; font-size: 13px; border-radius: 6px; }
 .chosen { background: #e2f2eb; font-weight: 600; }
@@ -1207,14 +1306,12 @@ details[open] summary:after { transform: rotate(225deg); margin-top: 7px; }
 .dialog-title { position: sticky; top: 0; background: white; z-index: 2; padding: 14px 20px; font-size: 17px; }
 .extra-fields { display: grid; gap: 10px; padding-top: 12px; }
 .dialog-body { padding: 0 20px 20px; display: grid; gap: 12px; }
-.part-editor { padding: 12px; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.part-editor > :first-child { grid-column: 1 / -1; }
 @media (min-width: 1800px) {
     .estimate-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .actions { display: contents; }
     .actions .q-space { display: none; }
     .actions > :not(strong) { order: 2; }
-    .estimate-fields { order: 1; flex: 1; }
+    .estimate-banner .estimate-fields { order: 1; flex: 1; }
     .actions > .lab-target { order: 0; }
 }
 @media (max-width: 950px) {
@@ -1258,7 +1355,6 @@ details[open] summary:after { transform: rotate(225deg); margin-top: 7px; }
     .estimate-fields :deep(.q-btn-toggle .q-btn) { padding-inline: 3px; }
     .reserve-chip { display: flex; margin-left: 0; max-width: 25vw; }
     .estimate-fields { gap: 6px; }
-    .part-editor { grid-template-columns: 1fr; }
     .page-table :deep(tbody td) { font-size: 13px; padding: 4px; }
     .card-title-section { gap: 6px; }
     .calendar-heading { flex-wrap: wrap; gap: 2px 8px; }
@@ -1282,5 +1378,112 @@ details[open] summary:after { transform: rotate(225deg); margin-top: 7px; }
     .details-toggle { padding-inline: 9px; font-size: 12px; gap: 4px; }
     .details-toggle span { font-size: 11px; }
     .metrics > div > span { font-size: 11px; }
+}
+
+.pulse-dialog.fine-settings { width: 840px; border-radius: 12px; color: #192d43; }
+.fine-settings .dialog-body { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-bottom: 16px; }
+.fine-settings .estimate-fields :deep(.dw-money-field) { max-width: none; }
+.settings-section { display: grid; gap: 10px; border-top: 1px solid #e0e7ec; padding-top: 14px; }
+.settings-heading, .draft-actions, .settings-totals { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.settings-heading > .q-btn:first-of-type, .settings-note { color: #617186; }
+.settings-note { font-size: 12px; }
+.section-add, .draft-actions .q-btn { padding: 4px 10px; font-size: 13px; border-radius: 6px; }
+.section-add :deep(.q-icon) { font-size: 18px; margin-right: 4px; }
+.part-editor, .reserve-line, .weekend-fields { display: grid; gap: 8px; align-items: center; }
+.part-editor { grid-template-columns: minmax(0, 1fr) 140px minmax(110px, .8fr) minmax(165px, 1.25fr) 34px; }
+.part-editor > *, .reserve-line > *, .weekend-fields > * { min-width: 0; }
+.part-editor > .q-btn, .reserve-line > .q-btn { color: #617186; font-size: 12px; }
+.part-editor > .q-btn:hover, .reserve-line > .q-btn:hover { color: #ac3226; }
+.fixed-start :deep(.q-field__prepend) { padding-right: 8px; }
+.fixed-start { background: #f5f7f9; border-radius: 4px; }
+.fixed-start :deep(.q-field__native) { font-size: 13px; color: #506073; }
+.weekend-fields:has(.dw-money-field) { grid-template-columns: 1fr 1fr; }
+.reserve-line { grid-template-columns: minmax(0,1fr) 140px 155px 34px; }
+.reserve-new { display: grid; gap: 10px; padding: 12px; background: #f3f8f6; border-radius: 8px; }
+.reserve-new .reserve-line { grid-template-columns: minmax(0,1fr) 140px 155px; }
+.reserve-new :deep(.q-field) { background: white; border-radius: 4px; }
+.settings-totals { column-gap: 18px; font-size: 13px; }
+@media (max-width: 810px) {
+    .fine-settings .estimate-fields :deep(.q-btn-toggle) { width: 100%; }
+    .fine-settings .estimate-fields :deep(.q-btn-toggle .q-btn) { flex: auto; }
+    .part-editor, .reserve-line, .reserve-new .reserve-line {
+        grid-template-columns: minmax(0, 1fr) minmax(130px, 1fr) 30px;
+    }
+    .part-editor > .q-btn, .reserve-line > .q-btn { grid-area: 1 / 3; }
+    .reserve-line > :first-child { grid-column: 1 / 3; }
+    .reserve-new .reserve-line { grid-template-columns: minmax(130px, 1fr) minmax(0, 1fr); }
+    .part-editor:has(.weekend-fields .dw-money-field) > .dw-money-field,
+    .weekend-fields:has(.dw-money-field) { grid-column: 1 / 3; }
+    .part-editor + .part-editor, .reserve-line + .reserve-line { border-top: 1px solid #e0e7ec; padding-top: 10px; }
+}
+@media (max-width: 540px) {
+    :global(.q-dialog__inner:has(> .fine-settings)) { padding: 8px; }
+    .fine-settings .dialog-title, .fine-footer { padding: 10px 12px; }
+    .fine-settings .dialog-title { font-size: 16px; flex-wrap: nowrap; }
+    .fine-settings .dialog-body { padding: 0 12px 12px; gap: 12px; }
+    .fine-settings .estimate-fields :deep(.q-btn-toggle .q-btn) { font-size: 11px; padding-inline: 2px; }
+    .settings-heading { gap: 2px; font-size: 13px; }
+    .section-add { font-size: 12px; padding: 4px 6px; }
+    .settings-totals { display: grid; gap: 2px; }
+    .reserve-new { padding: 8px; }
+
+    .part-editor { grid-template-columns: minmax(0, 1fr) minmax(119px, 1fr) 30px; }
+    .fine-settings .wallet-date { padding: 0 6px; gap: 4px; }
+    .fine-settings :deep(.q-field__control) { padding-inline: 8px; }
+    .draft-actions .settings-note { width: 100%; }
+    .fine-settings .estimate-fields:has(> .q-btn) :deep(.dw-money-field) { flex-basis: 100px; }
+}
+.compare-bar, .compare-heading, .compare-tools { display: flex; align-items: center; gap: 6px; }
+.compare-bar {
+    flex-wrap: wrap; padding: 8px 12px; background: #edf3ff; color: #254a78;
+    .q-btn { font-size: 12px; padding: 4px 8px; }
+    .q-btn :deep(.q-icon) { font-size: 17px; margin-right: 4px; }
+    .compare-heading .q-btn { padding: 0; }
+    .compare-heading :deep(.q-icon) { margin: 0; }
+}
+.compare-tools { flex-wrap: wrap; margin-left: auto; }
+.compare-note { color: #47566c; font-size: 12px; }
+.compare-exit { order: 1; border-left: 1px solid #cedbf0; border-radius: 0; }
+.compare-date { display: inline-flex; align-items: center; gap: 6px; }
+.compare-date .q-checkbox, .compare-date .check-space { width: 20px; }
+.compare-source .daily-readout { gap: 4px; }
+.copy-day, .compare-status {
+    display: inline-flex; justify-content: center; align-items: center;
+    width: 28px; min-height: 26px; font-size: 11px; border-radius: 6px;
+}
+.copy-day { background: #e1ebfc; color: #194f92; }
+.copy-day:hover { background: #c8ddff; }
+.compare-status { color: #08755e; }
+.no-spending { padding-inline: 6px; color: #78889b; }
+.reconciling {
+    container: calendar / inline-size;
+    .page-table :deep(.daily-input) { min-width: 0; }
+    .page-table :deep(td:first-child), .page-table :deep(th:first-child) { width: 92px; padding-left: 10px; }
+    .page-table :deep(.compare-source) { padding-right: 0; }
+    .page-table :deep(th:nth-child(4)) { padding-right: 40px; }
+    .page-table :deep(tr.is-checked td) { background: #e4efff; }
+    .page-table :deep(tr.is-checked td:first-child) { box-shadow: inset 3px 0 #356cbc; }
+}
+@media (max-width: 950px) {
+    .reconciling .page-table :deep(.q-table__middle) { max-height: 62dvh; overflow: auto; }
+}
+@container calendar (max-width: 640px) {
+    .compare-bar { padding: 6px 8px; gap: 4px; }
+    .compare-tools { order: 2; width: 100%; gap: 3px; }
+    .compare-exit { margin-left: auto; }
+    .compare-heading { font-size: 13px; gap: 4px; }
+    .compare-bar .q-btn { padding-inline: 4px; }
+    .reconciling .page-table {
+        :deep(th:nth-child(2)), :deep(td:nth-child(2)) { display: none; }
+        :deep(th), :deep(tbody td) { padding-inline: 3px; font-size: 12px; }
+        :deep(th:first-child), :deep(td:first-child) { padding-left: 5px; width: 69px; }
+        :deep(th:nth-child(3)), :deep(td:nth-child(3)) { padding-right: 3px; }
+        :deep(th:nth-child(4)) { padding-right: 33px; }
+        :deep(th:last-child), :deep(td:last-child) { min-width: 74px !important; width: 24%; padding-right: 5px; }
+        :deep(.daily-input) { padding-inline: 3px; }
+        .daily-amount, .no-spending { padding-inline: 1px; }
+        .daily-readout { gap: 2px; }
+        .compare-date { gap: 2px; }
+    }
 }
 </style>

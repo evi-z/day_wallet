@@ -12,14 +12,16 @@
         </div>
         <div v-if="error" class="date-error" role="alert">{{ error }}</div>
         <q-date flat minimal mask="YYYY-MM-DD" :range="range" :no-unset="range"
+            :options="minDate || maxDate ? allowedDay : undefined"
+            :navigation-min-year-month="month(minDate)" :navigation-max-year-month="month(maxDate)"
             :model-value="calendar" :first-day-of-week="1" @range-start="beginRange"
             @update:model-value="pick" />
         <div class="date-footer">
             <q-btn v-if="range" flat dense no-caps label="Весь период" @click="emit('select', '', '')" />
-            <q-btn v-else-if="resetDate" flat dense no-caps icon="sym_o_undo"
+            <q-btn v-else-if="resetDate && inBounds(resetDate)" flat dense no-caps icon="sym_o_undo"
                 :label="'В день операции · ' + displayDate(resetDate).slice(0, 5)" @click="emit('select', resetDate)" />
             <q-space />
-            <q-btn flat dense no-caps color="primary" label="Сегодня" @click="pick(todayIso())" />
+            <q-btn flat dense no-caps color="primary" label="Сегодня" :disable="!inBounds(todayIso())" @click="pick(todayIso())" />
         </div>
     </div>
 </template>
@@ -29,7 +31,7 @@ import { computed, ref } from 'vue'
 import { todayIso } from 'src/domain/budget/periods'
 import { displayDate, parseDate } from './date'
 
-const props = defineProps<{ value: string; end?: string; label: string; resetDate?: string }>()
+const props = defineProps<{ value: string; end?: string; label: string; resetDate?: string; minDate?: string; maxDate?: string }>()
 const emit = defineEmits<{ select: [date: string, end?: string]; advance: [event: KeyboardEvent] }>()
 const range = props.end !== undefined
 const fields = ref([displayDate(props.value), ...(range ? [displayDate(props.end!)] : [])])
@@ -37,10 +39,19 @@ const calendar = range && props.value && props.end && props.value !== props.end
     ? { from: props.value, to: props.end } : props.value || props.end || null
 const dates = computed(() => fields.value.map(value => parseDate(value || '')))
 const attempted = ref(false)
+const month = (iso?: string) => iso?.slice(0, 7).replace('-', '/')
+const inBounds = (iso: string) => (!props.minDate || iso >= props.minDate) && (!props.maxDate || iso <= props.maxDate)
+const allowedDay = (day: string) => inBounds(day.replaceAll('/', '-'))
 const error = computed(() => {
     const [from, to] = dates.value
     if (fields.value.some((text,i) => !dates.value[i] && (text || !range) && (attempted.value || text?.length === 10)))
         return 'Проверьте дату'
+    if (dates.value.some(iso => iso && !inBounds(iso))) {
+        const min = props.minDate && displayDate(props.minDate)
+        const max = props.maxDate && displayDate(props.maxDate)
+        return min && max ? (min === max ? 'Допустима только дата ' + min : 'Выберите дату с ' + min + ' по ' + max)
+            : min ? 'Выберите дату не раньше ' + min : 'Выберите дату не позже ' + max
+    }
     if (from && to && from > to) return 'Начало периода позже окончания'
     return ''
 })
@@ -55,6 +66,7 @@ const pick = (value: string | { from: string; to: string } | null) => {
         if (!range) emit('select', props.value)
         return
     }
+    if (typeof value === 'string' ? !inBounds(value) : !inBounds(value.from) || !inBounds(value.to)) return
     if (typeof value !== 'string') emit('select', value.from, value.to)
     else if (range) emit('select', value, value)
     else emit('select', value)

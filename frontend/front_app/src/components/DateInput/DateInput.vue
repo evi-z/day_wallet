@@ -9,6 +9,7 @@
         <q-icon v-if="compact" name="sym_o_expand_more" size="16px" />
         <q-menu v-model="open" no-parent-event :offset="[0, 6]" anchor="bottom left" self="top left">
             <DatePanel :value="modelValue" :end="end" :label="label" :reset-date="resetDate"
+                :min-date="minDate" :max-date="maxDate"
                 @select="select" />
         </q-menu>
     </button>
@@ -24,6 +25,8 @@ const props = defineProps<{
     end?: string
     label: string
     compact?: boolean
+    minDate?: string
+    maxDate?: string
     resetDate?: string
 }>()
 const emit = defineEmits<{
