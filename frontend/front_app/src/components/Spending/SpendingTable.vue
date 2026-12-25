@@ -10,18 +10,6 @@
             <q-btn flat dense no-caps :icon="allClosed ? 'sym_o_unfold_more' : 'sym_o_unfold_less'"
                 :label="allClosed ? 'Развернуть дни' : 'Свернуть дни'"
                 @click="closed = allClosed ? new Set() : new Set(days.map(d => d.date))" />
-            <q-btn flat dense no-caps icon="sym_o_tune" label="Вид">
-                <q-menu anchor="bottom right" self="top right" :offset="[0,5]">
-                    <div class="column q-pa-sm view-options">
-                        <strong>Порядок дней</strong>
-                        <q-radio :model-value="prefs.desc" :val="true" size="sm" label="Сначала новые" @update:model-value="setOrder" />
-                        <q-radio :model-value="prefs.desc" :val="false" size="sm" label="Сначала старые" @update:model-value="setOrder" />
-                        <q-separator class="q-my-sm" />
-                        <strong>Колонки</strong>
-                        <q-checkbox v-for="(label,key) in optionalColumns" :key="key" v-model="prefs.visible[key]" :label="label" size="sm" />
-                    </div>
-                </q-menu>
-            </q-btn>
         </div>
         <q-markup-table ref="grid" flat dense separator="none" class="book" :style="{ '--min': minWidth + 'px' }">
             <colgroup>
@@ -29,7 +17,7 @@
                 <col style="width: clamp(139px, 9vw, 164px)"><col style="width: clamp(130px, 9vw, 170px)">
                 <col v-if="prefs.visible.article" style="width: clamp(125px, 10vw, 190px)">
                 <col v-if="prefs.visible.date" style="width: 111px">
-                <col v-if="prefs.visible.comment"><col style="width: 36px">
+                <col v-if="prefs.visible.comment" style="width: clamp(128px, 13vw, 340px)"><col style="width: 36px">
             </colgroup>
             <thead><tr>
                 <th>Операция</th><th class="text-right">Сумма банка</th><th v-if="prefs.visible.kind">Тип движения</th>
@@ -51,7 +39,7 @@
                 </th></tr>
                 <template v-if="!closed.has(day.date)">
                     <SpendingTableRow v-for="tx in day.items" :key="tx.id" :tx="tx" :articles="articles" :create-article="createArticle"
-                        :visible="prefs.visible"
+                        :visible="prefs.visible" :bank-display="prefs.bankDisplay"
                         :accounts="accounts" :primary="primary" :create-account="createAccount"
                         @edit="edit" @focus="focusRow" @save="save" />
                     <tr class="subtotal"><td :colspan="span">
@@ -79,15 +67,17 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { groupDays, optionalColumns } from 'src/domain/spending/table'
+import { groupDays } from 'src/domain/spending/table'
 import type { SpendingSummary } from 'src/domain/spending/calc'
 import { isUnreviewedTransaction } from 'src/domain/spending/calc'
 import type { SpendingTransactionData as Tx, SpendingArticle, SpendingDecision, ExpenseAccount } from 'src/domain/spending/types'
 import { formatMoney } from 'src/domain/budget/format'
 import { formatShortDate, formatSignedMoney } from './format'
+import type { JournalView } from 'src/domain/spending/view'
 import SpendingTableRow from './SpendingTableRow.vue'
 
 const props = defineProps<{
+    prefs: JournalView
     rows: Tx[]
     summary: SpendingSummary
     articles: SpendingArticle[]
@@ -106,23 +96,13 @@ const emit = defineEmits<{
     undo: []
 }>()
 
-const prefs = ref({ desc: false, visible: { kind: true, article: true, date: true, comment: true } })
-const storageKey = 'dw-spending-columns-v1'
-try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-    prefs.value.desc = saved.desc === true
-    for (const key of Object.keys(optionalColumns) as (keyof typeof optionalColumns)[]) {
-        prefs.value.visible[key] = saved.visible?.[key] !== false
-    }
-} catch { /* Повреждённые настройки вида не мешают работе с журналом. */ }
-watch(prefs, value => localStorage.setItem(storageKey, JSON.stringify(value)), { deep: true })
-const span = computed(() => 5 + Object.values(prefs.value.visible).filter(Boolean).length)
+const span = computed(() => 5 + Object.values(props.prefs.visible).filter(Boolean).length)
 const minWidth = computed(() => {
-    const v = prefs.value.visible
+    const v = props.prefs.visible
     return 610 + (v.kind ? 137 : 0) + (v.article ? 125 : 0) + (v.date ? 111 : 0) + (v.comment ? 128 : 0)
 })
 const closed = ref(new Set<string>())
-const days = computed(() => groupDays(props.rows, props.summary, prefs.value.desc, props.filtered))
+const days = computed(() => groupDays(props.rows, props.summary, props.prefs.desc, props.filtered))
 const allClosed = computed(() => days.value.every(d => closed.value.has(d.date)))
 const formatter = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })
 const dateLabel = (date: string) => formatter.format(new Date(date + 'T12:00:00')).replace(' г.', '')
@@ -133,10 +113,7 @@ const toggle = (date: string) => {
     if (closed.value.has(date)) closed.value.delete(date)
     else closed.value.add(date)
 }
-const setOrder = (descending: boolean) => {
-    prefs.value.desc = descending
-    grid.value?.$el.scrollTo(0, 0)
-}
+watch(() => props.prefs.desc, () => grid.value?.$el.scrollTo(0, 0))
 let current = ''
 const focusRow = (id: string) => {
     current = id
@@ -159,11 +136,8 @@ const save = (tx: Tx, decision: SpendingDecision, comment?: string) => emit('sav
 
 <style scoped lang="scss">
 .ledger { display: flex; flex-direction: column; min-height: 0; flex: 1; border: 1px solid #dce5e2; border-radius: 10px; overflow: hidden; background: white; }
-.tools { display: flex; align-items: center; gap: 8px; padding: 4px 9px; white-space: nowrap; color: #49635e; border-bottom: 1px solid #e1e8e6; }
+.tools { overflow-x: auto; display: flex; align-items: center; gap: 8px; padding: 4px 9px; white-space: nowrap; color: #49635e; border-bottom: 1px solid #e1e8e6; }
 .tools :deep(.q-btn) { font-size: 12px; min-height: 28px; padding-inline: 6px; }
-.view-options { font-size: 13px; min-width: 200px; }
-.view-options strong { padding: 3px 8px; color: #50645f; font-size: 12px; }
-
 .tools :deep(.q-icon) { font-size: 17px; }
 .book { flex: 1; min-height: 0; overflow: auto; border-radius: 0; scroll-padding-top: 74px; scrollbar-gutter: stable; }
 .book :deep(table) { width: 100%; min-width: var(--min); table-layout: fixed; border-spacing: 0; border-collapse: separate; }

@@ -13,10 +13,6 @@
                                 <span>·</span>
                                 <span>{{ transaction.route }}</span>
                             </template>
-                            <template v-if="transaction.source">
-                                <span>·</span>
-                                <span>{{ transaction.source }}</span>
-                            </template>
                         </div>
                     </div>
                     <div class="editor-bank">
@@ -124,7 +120,11 @@
                     <div v-else class="state-hint">
                         Операция исключена из всех итогов, но сохраняется в журнале
                     </div>
+                    <SpendingBankSelect v-model="bank" :external="transaction.kind === 'external_transfer'" />
                     <q-input v-model="note" dense outlined autogrow label="Комментарий к операции" />
+                    <div v-if="transaction.source" class="editor-meta origin">
+                        Источник · {{ sourceNames[transaction.source] ?? transaction.source }}
+                    </div>
                 </q-card-section>
             </div>
 
@@ -142,6 +142,8 @@
 
 <script setup lang="ts">
 import DateInput from 'src/components/DateInput/DateInput.vue'
+import SpendingBankSelect from './SpendingBankSelect.vue'
+import { bankFields, type BankChoice } from './banks'
 import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import MoneyInput from 'src/components/MoneyInput/index.vue'
@@ -189,11 +191,15 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
-    save: [decision: SpendingDecision, comment: string]
+    save: [decision: SpendingDecision, comment: string, bank: BankChoice]
     delete: [transactionId: string]
 }>()
 
 const $q = useQuasar()
+const bank = ref<BankChoice>({})
+const sourceNames = {
+    manual: 'Ручной ввод', 'google-sheets': 'Google Таблицы', demo: 'Демоданные', 'Демо': 'Демоданные',
+} satisfies Record<NonNullable<SpendingTransactionData['source']>, string>
 const note = ref('')
 const mode = ref<EditorMode>('review')
 const parts = ref<SpendingPart[]>([])
@@ -255,6 +261,7 @@ const createSuggestedPart = (
 const initialize = () => {
     const transaction = props.transaction
     if (!transaction) return
+    bank.value = bankFields(transaction)
     note.value = transaction.comment ?? ''
     const existing = (transaction.decision?.parts ?? []).map(clonePart)
     const action = props.initialAction
@@ -385,7 +392,7 @@ const buildDecision = (): SpendingDecision => {
 
 const save = () => {
     if (!canSave.value) return
-    emit('save', buildDecision(), note.value.trim())
+    emit('save', buildDecision(), note.value.trim(), bankFields(bank.value))
 }
 
 const confirmDelete = () => {

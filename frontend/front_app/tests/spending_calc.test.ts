@@ -7,7 +7,7 @@ import {
     calcSpendingSummary,
     parseSpendingAmount,
     hasSpendingSignMismatch,
-    isTechnicalTransaction,
+    hiddenInJournal,
     isUnreviewedTransaction,
     listSpendingJournal,
     sumSpendingParts,
@@ -72,14 +72,20 @@ test('покупка с автопополнением: техническая �
     const fee = tx('fee', '2026-12-11', -15, { state: 'review' })
     const interest = tx('interest', '2026-12-11', 20, { state: 'review' }, { kind: 'interest' })
 
-    assert.equal(isTechnicalTransaction(topUp), true)
-    assert.equal(isTechnicalTransaction(fee), true)
-    assert.equal(isTechnicalTransaction(interest), true)
-    assert.equal(isTechnicalTransaction(purchase), false)
+    const filter = {
+        kinds: ['card_top_up', 'interest'] as SpendingTransactionData['kind'][], decisions: [],
+        amount: { limit: 15, direction: 'both' as const }, keepReview: false,
+    }
+    assert.equal(hiddenInJournal(fee, { ...filter, keepReview: true }), false)
+    assert.equal(hiddenInJournal(purchase, filter), false)
+    assert.equal(hiddenInJournal(topUp, { kinds: [], decisions: ['transfer'], keepReview: true }), true)
+    assert.equal(hiddenInJournal(fee, { ...filter, amount: { limit: 15, direction: 'in' } }), false)
+    assert.equal(hiddenInJournal(fee, { ...filter, amount: { limit: 14.99, direction: 'out' } }), false)
+    assert.deepEqual(listSpendingJournal([fee, interest, purchase], { filter, onlyReview: true }), [fee, interest])
 
     const all = listSpendingJournal([topUp, purchase, fee, interest], {})
     assert.deepEqual(all.map(item => item.id), ['fee', 'interest', 'buy', 'topup'])
-    const visible = listSpendingJournal([topUp, purchase, fee, interest], { hideTechnical: true })
+    const visible = listSpendingJournal([topUp, purchase, fee, interest], { filter })
     assert.deepEqual(visible.map(item => item.id), ['buy'])
 
     const summary = calcSpendingSummary([topUp, purchase], accounts, { accountIds: ['life'] })

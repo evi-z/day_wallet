@@ -2,7 +2,19 @@
     <tr class="entry" :class="state" :data-tx="tx.id" @click.capture="emit('focus', tx.id)" @keyup.tab="emit('focus', tx.id)"
         @keydown="navigate">
         <td><button class="cell name" @click="emit('edit',tx)" :title="title">
-            {{ tx.title }} <span v-if="tx.route && tx.route !== tx.title" class="route">· {{ tx.route }}</span>
+            <span class="movement" :class="badge.tone" :title="movementLabel" role="img" :aria-label="movementLabel">
+                <q-icon :name="'sym_o_' + badge.icon" size="16px" />
+            </span>
+            <span class="operation">
+                <template v-if="directed && tx.amount < 0">{{ tx.route }} <span class="arrow">→</span> </template>
+                <span v-if="bank" class="brand" :title="bank.label">
+                    <q-icon v-if="!bank.logo && bankDisplay === 'icon'" name="sym_o_account_balance" size="16px"
+                        class="q-mr-xs" :aria-label="bank.label" />
+                    <img v-else-if="bank.logo && bankDisplay !== 'name'" :src="bank.logo" :alt="bankDisplay === 'icon' ? bank.label : ''" />
+                    <template v-if="bankDisplay !== 'icon'">{{ bank.label }} · </template>
+                </span>{{ tx.title }}<template v-if="directed && tx.amount > 0"> <span class="arrow">→</span> {{ tx.route }}</template>
+                <span v-else-if="!directed && route" class="route"> · {{ route }}</span>
+            </span>
         </button></td>
         <td class="bank money-blur" :class="{ credit: tx.amount > 0 }">{{ formatSignedMoney(tx.amount) }}</td>
         <td v-if="visible.kind" class="kind" :title="kind">{{ kind }}</td>
@@ -47,6 +59,8 @@
 </template>
 
 <script setup lang="ts">
+import { banks } from './banks'
+import { movement, type BankDisplay } from 'src/domain/spending/presentation'
 import DatePanel from 'src/components/DateInput/DatePanel.vue'
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import { type QMenu } from 'quasar'
@@ -58,6 +72,7 @@ import { formatSignedMoney, formatShortDate } from './format'
 
 const props = defineProps<{
     tx: Tx
+    bankDisplay: BankDisplay
     visible: Record<Column, boolean>
     articles: SpendingArticle[]
     createArticle: (select: (id: string) => void) => void
@@ -75,7 +90,16 @@ const state = computed(() => props.tx.decision.state)
 const split = computed(() => complex(props.tx))
 const part = computed(() => split.value ? undefined : props.tx.decision.parts?.[0])
 const kind = computed(() => SPENDING_MOVEMENT_KIND_LABELS[props.tx.kind])
-const title = computed(() => [props.tx.title, props.tx.route].filter(Boolean).join(' · '))
+const bank = computed(() => banks.find(b => b.value === props.tx.bankId)
+    ?? (props.tx.bankName ? { label: props.tx.bankName, logo: undefined } : undefined))
+const route = computed(() => props.tx.route !== props.tx.title ? props.tx.route : undefined)
+const directed = computed(() => props.tx.kind === 'external_transfer' && route.value &&
+    !/[→←↔]/.test(props.tx.title + route.value) && props.tx.amount !== 0)
+const badge = computed(() => movement(props.tx))
+const movementLabel = computed(() => props.tx.kind === 'external_transfer'
+    ? props.tx.amount > 0 ? 'Входящий перевод' : 'Исходящий перевод'
+    : kind.value)
+const title = computed(() => [movementLabel.value, bank.value?.label, props.tx.title, route.value].filter(Boolean).join(' · '))
 const label = computed(() => state.value === 'partial' ? 'Частично' :
     split.value ? (props.tx.decision.parts?.length === 1 ? 'С остатком' : 'Разделено · ' + props.tx.decision.parts?.length)
         : spendingDecisionStateLabel(props.tx))
@@ -242,6 +266,20 @@ const choose = (value: string) => {
     text-align: left; font: inherit; color: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .cell { cursor: pointer; }
+.cell.name { display: flex; align-items: center; gap: 8px; }
+.operation { overflow: hidden; text-overflow: ellipsis; }
+.movement {
+    display: inline-grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 6px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.purchase { color: #b06a16; }
+.external { color: #476dc2; }
+.internal { color: #687e87; }
+.credit.movement { color: #078369; }
+.debit { color: #966245; }
+.ignore .movement { color: #85908f; }
+.arrow { margin: 0 2px; color: #71817e; }
+.brand img { width: 17px; height: 17px; border-radius: 50%; margin-right: 4px; vertical-align: -4px; }
 .entry:hover { background: #f7f9f9; }
 .review:hover, .partial:hover { background: #fff5dc; }
 .ignore:hover { background: #eff1f3; }

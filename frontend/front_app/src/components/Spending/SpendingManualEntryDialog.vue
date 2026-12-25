@@ -16,16 +16,17 @@
                         <q-select v-model="form.kind" :options="kindOptions" emit-value map-options dense outlined
                             label="Тип движения" class="kind-field" />
                     </div>
-                    <q-input v-model="form.title" dense outlined label="Название или маршрут"
-                        placeholder="Пятёрочка, ПейСейв → Карта Пэй…" hide-bottom-space
+                    <q-input v-model="form.title" dense outlined :label="form.kind === 'external_transfer' ? 'Контрагент' : 'Название или маршрут'"
+                        :placeholder="form.kind === 'external_transfer' ? 'Имя отправителя или получателя' : 'Пятёрочка, ПейСейв → Карта Пэй…'" hide-bottom-space
                         :error="!!form.title && !form.title.trim()" />
                     <div class="form-row">
                         <q-input v-model="form.amount" dense outlined label="Банковская сумма, ₽"
                             placeholder="−800 или +1 000" inputmode="decimal" class="amount-field dw-money-field"
                             :error="!!form.amount && parsedAmount === undefined" hide-bottom-space />
-                        <q-input v-model="form.route" dense outlined label="Счёт или маршрут" placeholder="Карта Пэй"
+                        <q-input v-model="form.route" dense outlined :label="form.kind === 'external_transfer' ? 'Мой счёт' : 'Счёт или маршрут'" placeholder="Карта Пэй"
                             class="route-field" hide-bottom-space />
                     </div>
+                    <SpendingBankSelect v-model="form.bank" :external="form.kind === 'external_transfer'" />
                     <div v-if="form.amount && parsedAmount === undefined" class="field-error">
                         Укажите ненулевую сумму, минус для списания, плюс для поступления
                     </div>
@@ -40,6 +41,8 @@
 </template>
 
 <script setup lang="ts">
+import { bankFields, type BankChoice } from './banks'
+import SpendingBankSelect from './SpendingBankSelect.vue'
 import DateInput from 'src/components/DateInput/DateInput.vue'
 import { computed, reactive, watch } from 'vue'
 import { SPENDING_MOVEMENT_KINDS, SPENDING_MOVEMENT_KIND_LABELS } from 'src/domain/spending/labels'
@@ -69,6 +72,7 @@ const form = reactive({
     amount: '',
     kind: 'purchase' as SpendingMovementKind,
     route: '',
+    bank: {} as BankChoice,
 })
 
 const reset = () => {
@@ -77,6 +81,7 @@ const reset = () => {
     form.amount = ''
     form.kind = 'purchase'
     form.route = ''
+    form.bank = {}
 }
 
 watch(() => props.modelValue, value => {
@@ -97,6 +102,8 @@ const save = () => {
         amount: parsedAmount.value,
         currency: 'RUB',
         kind: form.kind,
+        source: 'manual',
+        ...bankFields(form.bank),
         ...(form.route.trim() ? { route: form.route.trim() } : {}),
         decision: createReviewDecision(),
     })

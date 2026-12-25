@@ -1,5 +1,6 @@
 import type {
     SpendingPart,
+    JournalFilter,
     SpendingPartAction,
     ExpenseAccount,
     SpendingTransactionData,
@@ -24,15 +25,6 @@ export const isSpendingIsoDate = (value?: string): value is string => {
     const [year, month, day] = value.split('-').map(Number)
     const date = new Date(year!, month! - 1, day!)
     return date.getFullYear() === year && date.getMonth() === month! - 1 && date.getDate() === day
-}
-
-/** Технический шум: автопополнения, проценты и операции до 15 ₽ включительно. */
-export const isTechnicalTransaction = (
-    transaction: Pick<SpendingTransactionData, 'kind' | 'amount'>,
-): boolean => {
-    if (transaction.kind === 'card_top_up' || transaction.kind === 'interest') return true
-    const magnitude = Math.abs(roundSpendingMoney(toNumber(transaction.amount)))
-    return magnitude > 0 && magnitude <= 15
 }
 
 export const transactionMagnitude = (
@@ -364,11 +356,20 @@ export const calcSpendingSummary = (
     }
 }
 
+/** Правила объединяются по ИЛИ. Разбор имеет приоритет над скрытием. */
+export function hiddenInJournal(tx: SpendingTransactionData, filter?: JournalFilter): boolean {
+    if (!filter || (filter.keepReview && isUnreviewedTransaction(tx))) return false
+    if (filter.kinds.includes(tx.kind) || filter.decisions.some(state => state === tx.decision.state)) return true
+    const rule = filter.amount
+    if (!rule || !tx.amount || transactionMagnitude(tx) > rule.limit) return false
+    return rule.direction === 'both' || (rule.direction === 'in' ? tx.amount > 0 : tx.amount < 0)
+}
+
 export type SpendingJournalOptions = {
     from?: string
     to?: string
     onlyReview?: boolean
-    hideTechnical?: boolean
+    filter?: JournalFilter
 }
 
 /** Список журнала: фильтр по исходной дате банковской операции, новые сверху. */
@@ -378,9 +379,7 @@ export const listSpendingJournal = (
 ): SpendingTransactionData[] => [...transactions]
     .filter(transaction => {
         if (!inRange(transaction.date, options.from, options.to)) return false
-        if (options.onlyReview && !isUnreviewedTransaction(transaction)) return false
-        if (options.hideTechnical && isTechnicalTransaction(transaction)) return false
-        return true
+        return options.onlyReview ? isUnreviewedTransaction(transaction) : !hiddenInJournal(transaction, options.filter)
     })
     .sort((left, right) => right.date.localeCompare(left.date) || left.id.localeCompare(right.id))
 

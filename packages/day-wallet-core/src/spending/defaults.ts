@@ -1,5 +1,6 @@
 import type {
     SpendingDecision,
+    JournalFilter,
     SpendingSettingsData,
 } from './types.ts'
 
@@ -13,12 +14,17 @@ export const createSpendingTransactionDocId = (id: string): string => `spending_
 
 export const createReviewDecision = (): SpendingDecision => ({ state: 'review' })
 
+export const defaultJournalFilter = (): JournalFilter => ({
+    kinds: [], decisions: [], keepReview: true,
+})
+
 export const createDefaultSpendingSettings = (): SpendingSettingsData => ({
     articles: [],
     viewMode: 'table',
 })
 
 export const normalizeSpendingSettings = (settings: Partial<SpendingSettingsData> | null | undefined): SpendingSettingsData => ({
+    journalFilter: settings?.journalFilter,
     articles: settings?.articles ?? [],
     selectedAccountIds: Array.isArray(settings?.selectedAccountIds) ? [...new Set(settings.selectedAccountIds)] : undefined,
     viewMode: settings?.viewMode === 'daily' ? 'daily' : 'table',

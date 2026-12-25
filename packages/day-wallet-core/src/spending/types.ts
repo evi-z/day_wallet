@@ -13,7 +13,15 @@ export type SpendingViewMode = 'table' | 'daily'
 
 export type SpendingArticle = { id: string; name: string; archived?: boolean }
 
+export type JournalFilter = {
+    kinds: SpendingMovementKind[]
+    decisions: ('transfer' | 'ignore')[]
+    amount?: { limit: number, direction: 'both' | 'in' | 'out' }
+    keepReview: boolean
+}
+
 export type SpendingSettingsData = {
+    journalFilter?: JournalFilter
     articles?: SpendingArticle[]
     /** Нет фильтра — все активные. Пустой список — только без счёта. */
     selectedAccountIds?: string[]
@@ -63,6 +71,8 @@ export type SpendingDecision = {
     remainder?: SpendingRemainderHandling
 }
 
+export type SpendingBank = 'sber' | 'tbank' | 'alfa' | 'yandex' | 'ozon' | 'wb'
+
 export type SpendingTransactionData = {
     /** Идентификатор операции внутри spending; документ получает префикс spending_tx: */
     id: string
@@ -75,13 +85,17 @@ export type SpendingTransactionData = {
     currency: 'RUB'
     /** Тип банковского движения */
     kind: SpendingMovementKind
-    /** Источник строки: выгрузка или ручной ввод */
-    source?: string
+    /** Как запись попала в журнал. Старые записи могут не иметь источника. */
+    source?: 'manual' | 'google-sheets' | 'demo' | 'Демо'
     /** Счёт, карта или маршрут операции */
     route?: string
+    /** Для внешнего перевода — банк контрагента. Не определяет способ учёта. */
+    bankId?: SpendingBank
+    /** Свободное название банка, только если нет bankId. */
+    bankName?: string
     /** Заметка к банковской операции, в том числе без распределения. */
     comment?: string
     decision: SpendingDecision
-    /** Внешний идентификатор появится при подключении импорта */
+    /** Идентификатор операции в исходной системе */
     externalId?: string
 }

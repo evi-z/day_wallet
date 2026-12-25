@@ -58,29 +58,14 @@
                 <span class="total">Итого <strong class="money-blur">{{ formatMoney(summary.totals.net) }}</strong></span>
                 <q-btn unelevated no-caps color="primary" icon="sym_o_add" :label="$q.screen.width > 1150 ? 'Операция' : undefined"
                     class="add-btn" title="Добавить операцию" aria-label="Добавить операцию" @click="manualOpen = true" />
-                <q-btn flat round dense icon="sym_o_settings" class="spending-settings" aria-label="Настройки трат" title="Настройки трат">
-                    <q-menu anchor="bottom right" self="top right" :offset="[0,6]">
-                        <div class="settings-menu">
-                            <div class="menu-heading">Справочники</div>
-                            <button v-close-popup @click="$router.push({ name: PAGES.Accounts })"><q-icon name="sym_o_account_balance_wallet" /><span>Счета</span></button>
-                            <button v-close-popup @click="articlesOpen = true"><q-icon name="sym_o_label" /><span>Статьи расходов</span></button>
-                            <q-separator class="q-my-sm" />
-                            <label class="menu-heading">Счёт для новых расходов
-                                <select :value="primaryAccountId ?? ''" @change="setDefault">
-                                    <option value="">Без счёта</option>
-                                    <option v-for="p in activeAccounts" :key="p.id" :value="p.id">{{ p.name }}</option>
-                                </select>
-                            </label>
-                            <div class="hint">Подставляется при выборе «Расход» или «Компенсация». В строке можно выбрать другой.</div>
-                        </div>
-                    </q-menu>
-                </q-btn>
+                <q-btn flat round dense icon="sym_o_settings" class="spending-settings" aria-label="Настройки трат" title="Настройки трат"
+                    :disable="loading" @click="settingsOpen = true" />
             </div>
 
             <template v-if="!loading">
-                <SpendingTable v-if="viewMode === 'table'" :rows="journalTransactions" :summary="summary"
+                <SpendingTable v-if="viewMode === 'table'" :rows="journalTransactions" :prefs="journalView" :summary="summary"
                     :articles="articles" :create-article="createArticle" :accounts="accounts" :primary="primaryAccountId" :create-account="createAccount"
-                    :empty-text="journalEmptyText" :filtered="statusFilter === 'review' || hideTechnical"
+                    :empty-text="journalEmptyText" :filtered="statusFilter === 'review' || (hiddenCount > 0 && !reveal)"
                     :undoable="!!lastEdit" @undo="undo" @focus="retained = $event" @edit="openEditor" @save="persistDecision">
                     <div class="segmented status" role="group" aria-label="Статус разбора">
                         <button :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">Все</button>
@@ -88,9 +73,12 @@
                             К разбору <span class="badge">{{ summary.unreviewedCount }}</span>
                         </button>
                     </div>
-                    <q-checkbox v-model="hideTechnical" dense size="xs" label="Скрыть шум" class="noise">
-                        <q-tooltip>Автопополнения, проценты и операции до 15 ₽ включительно. Итоги не меняются.</q-tooltip>
-                    </q-checkbox>
+                    <button v-if="statusFilter === 'all' && hiddenCount" class="hidden-count"
+                        :aria-pressed="reveal" @click="reveal = !reveal"
+                        :title="reveal ? 'Снова применить фильтры' : 'Временно показать все операции'">
+                        <q-icon :name="reveal ? 'sym_o_visibility' : 'sym_o_visibility_off'" size="15px" />
+                        {{ reveal ? 'Скрыть снова' : 'Скрыто' }} {{ hiddenCount }}
+                    </button>
                 </SpendingTable>
                 <div v-else class="other-view">
                     <SpendingSummary :articles="articles" :summary="summary" @edit-transaction="openTransactionById" />
@@ -99,6 +87,10 @@
             </template>
         </div>
 
+        <SpendingSettingsDialog v-if="settingsOpen" :view="journalView" :filter="journalFilter" :saving="savingSettings"
+            :primary="primaryAccountId" :accounts="activeAccounts" :rows="periodRows"
+            @close="settingsOpen = false" @apply="applySettings" @articles="articlesOpen = true"
+            :accounts-url="$router.resolve({ name: PAGES.Accounts }).href" />
         <ExpenseAccountDialog ref="dialog" :directory="directory" />
         <SpendingDirectoryDialog v-model="articlesOpen" :entries="articles" @add="addArticle"
             @rename="(id,name) => updateArticle(id, { name })"
@@ -114,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import AccountBreakdown from 'src/components/Spending/AccountBreakdown.vue'
 import { useLedgerChanges } from 'src/services/database/live'
@@ -127,6 +119,9 @@ import ExpenseAccountDialog from 'src/components/ExpenseAccountDialog.vue'
 import { PAGES } from 'src/router/models'
 import SpendingPeriodPicker from 'src/components/Spending/SpendingPeriodPicker.vue'
 import InnerLoading from 'src/components/InnerLoading/index.vue'
+import SpendingSettingsDialog from 'src/components/Spending/SpendingSettingsDialog.vue'
+import { readView, viewKey as journalViewKey, type JournalSettings } from 'src/domain/spending/view'
+import { bankFields, type BankChoice } from 'src/components/Spending/banks'
 import SpendingTable from 'src/components/Spending/SpendingTable.vue'
 import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
 import SpendingDirectoryDialog from 'src/components/Spending/SpendingDirectoryDialog.vue'
@@ -139,6 +134,7 @@ import {
     calcSpendingSummary,
     isSpendingIsoDate,
     listSpendingJournal,
+    hiddenInJournal,
     isUnreviewedTransaction,
 } from 'src/domain/spending/calc'
 import { createSpendingId } from 'src/domain/spending/defaults'
@@ -190,7 +186,10 @@ const fromDate = computed(() => selectedPeriod.value?.date ?? manualFrom.value)
 const toDate = computed(() => selectedPeriod.value?.endDate ?? manualTo.value)
 const rangeTouched = ref(false)
 const statusFilter = ref<'all' | 'review'>('all')
-const hideTechnical = ref(false)
+const settingsOpen = ref(false)
+const reveal = ref(false)
+const journalView = ref(readView())
+const journalFilter = computed(() => settingsRef.value.journalFilter)
 
 const directory = useExpenseAccounts()
 const dialog = ref<InstanceType<typeof ExpenseAccountDialog>>()
@@ -223,9 +222,30 @@ const activeAccounts = computed(() => accounts.value.filter(p => !p.archived))
 const primaryAccountId = computed(() => {
     return activeAccounts.value.find(p => p.id === defaultAccount.value)?.id
 })
-const setDefault = (e: Event) => {
-    defaultAccount.value = (e.target as HTMLSelectElement).value
-    localStorage.setItem(prefsKey + '-account', defaultAccount.value)
+const savingSettings = ref(false)
+const applySettings = async ({ view, filter, primary }: JournalSettings) => {
+    if (savingSettings.value) return
+    const previous = journalFilter.value
+    if (filter) {
+        savingSettings.value = true
+        try {
+            settingsRef.value.journalFilter = filter
+            await nextTick()
+            await settingsRef.flush()
+        } catch {
+            settingsRef.ignoreValuesUpdates(() => { settingsRef.value.journalFilter = previous })
+            $q.notify({ type: 'negative', message: 'Не удалось сохранить фильтры. Обновите страницу и повторите попытку.' })
+            return
+        } finally {
+            savingSettings.value = false
+        }
+    }
+    journalView.value = view
+    localStorage.setItem(journalViewKey, JSON.stringify(view))
+    defaultAccount.value = primary
+    localStorage.setItem(prefsKey + '-account', primary)
+    settingsOpen.value = false
+    reveal.value = false
 }
 const articlesOpen = ref(false)
 const articles = computed(() => [...(settingsRef.value.articles ?? [])].sort((a,b) => a.name.localeCompare(b.name, 'ru')))
@@ -246,7 +266,7 @@ const createArticle = (select: (id: string) => void) => {
     }).onOk((name: string) => select(addArticle(name)))
 }
 const retained = ref('')
-watch([fromDate, toDate, statusFilter, hideTechnical, viewMode], () => { retained.value = '' })
+watch([fromDate, toDate, statusFilter, reveal, viewMode], () => { retained.value = '' })
 
 const summary = computed(() => calcSpendingSummary(transactions.value, accounts.value, {
     from: fromDate.value || undefined,
@@ -254,26 +274,21 @@ const summary = computed(() => calcSpendingSummary(transactions.value, accounts.
     accountIds: selectedAccountIds.value,
 }))
 
-const journalTransactions = computed(() => listSpendingJournal(transactions.value, {
-    from: fromDate.value || undefined,
-    to: toDate.value || undefined,
-    hideTechnical: hideTechnical.value,
-}).filter(tx => statusFilter.value !== 'review' || isUnreviewedTransaction(tx) ||
-    (viewMode.value === 'table' && tx.id === retained.value)))
-
+const periodRows = computed(() => listSpendingJournal(transactions.value, {
+    from: fromDate.value || undefined, to: toDate.value || undefined,
+}))
+const visibleRows = computed(() => periodRows.value.filter(tx => !hiddenInJournal(tx, journalFilter.value)))
+const hiddenCount = computed(() => periodRows.value.length - visibleRows.value.length)
+watch([fromDate, toDate, statusFilter, viewMode, journalFilter], () => { reveal.value = false })
+const journalTransactions = computed(() => {
+    if (statusFilter.value === 'review') return periodRows.value.filter(tx =>
+        isUnreviewedTransaction(tx) || (viewMode.value === 'table' && tx.id === retained.value))
+    return reveal.value ? periodRows.value : visibleRows.value
+})
 const journalEmptyText = computed(() => {
-    if (statusFilter.value === 'review') {
-        return hideTechnical.value
-            ? 'Среди видимых операций нет неразобранных'
-            : 'За выбранный период нет операций к разбору'
-    }
-    if (hideTechnical.value && transactions.value.some(tx =>
-        isSpendingIsoDate(tx.date)
-        && (!fromDate.value || tx.date >= fromDate.value)
-        && (!toDate.value || tx.date <= toDate.value))) {
-        return 'Все операции за период скрыты фильтром «Скрыть шум»'
-    }
-    return 'За выбранный период операций нет'
+    if (statusFilter.value === 'review') return 'За выбранный период нет операций к разбору'
+    return hiddenCount.value ? 'Все операции скрыты. Нажмите «Скрыто», чтобы показать их.'
+        : 'За выбранный период операций нет'
 })
 
 const manualDefaultDate = computed(() => {
@@ -360,12 +375,17 @@ useLedgerChanges(id => id.startsWith('spending_tx:'), async () => {
 // Соседние ячейки могут измениться до ответа PouchDB. Всегда пишем с последней ревизией.
 let pending = Promise.resolve()
 const persistDecision = (transaction: SpendingTransactionData, decision: SpendingDecision,
-    comment = transaction.comment, remember = true) => {
+    comment = transaction.comment, remember = true, bank?: BankChoice) => {
     const db = app.userDb!
     const save = pending.then(async () => {
         const doc = transactions.value.find(item => item.id === transaction.id)
         if (!doc) return false
         const updated = { ...doc, decision, updated_at: new Date().toISOString() }
+        if (bank || !remember) {
+            delete updated.bankId
+            delete updated.bankName
+            Object.assign(updated, bankFields(bank ?? transaction))
+        }
         if (remember && transaction !== doc) {
             updated.decision = mergeInlineDecision(transaction.decision, decision, doc.decision)
         }
@@ -407,7 +427,7 @@ const openTransactionById = (transactionId: string) => {
     if (transaction) openEditor(transaction)
 }
 
-const handleSaveDecision = async (decision: SpendingDecision, comment: string) => {
+const handleSaveDecision = async (decision: SpendingDecision, comment: string, bank: BankChoice) => {
     if (!editingTransaction.value) return
     const transaction = editingTransaction.value
     const latest = transactions.value.find(t => t.id === transaction.id)
@@ -415,7 +435,7 @@ const handleSaveDecision = async (decision: SpendingDecision, comment: string) =
         $q.notify({ type: 'warning', message: 'Операция изменилась. Откройте её заново.' })
         return
     }
-    const saved = await persistDecision(transaction, decision, comment)
+    const saved = await persistDecision(transaction, decision, comment, true, bank)
     if (saved && editingTransaction.value === transaction) editorOpen.value = false
 }
 
@@ -578,7 +598,11 @@ onBeforeUnmount(() => {
 .status { font-size: 12px; }
 .status button { height: 24px; }
 .badge { padding: 1px 6px; background: #fbe9c9; color: #874409; border-radius: 12px; font-size: 11px; }
-.noise { font-size: 12px; margin: 0 4px; white-space: nowrap; }
+.hidden-count {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; cursor: pointer;
+    border: 1px solid #d7e3df; border-radius: 6px; background: #f5f8f7; color: #45605a; font-size: 12px;
+    &:hover, &[aria-pressed=true] { background: #e2f2ee; color: #05644e; border-color: #9bcabf; }
+}
 .account-picker {
     display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 210px; padding: 0 8px;
     background: #fff; border: 1px solid #cfd9d6; border-radius: 5px; height: 32px;
@@ -591,15 +615,8 @@ onBeforeUnmount(() => {
 }
 .add-btn { min-height: 32px; font-size: 12px; padding: 0 12px; flex-shrink: 0; }
 .spending-settings { color: #536d67; font-size: 12px; }
-.settings-menu, .account-menu { width: 290px; padding: 12px; font-size: 13px; color: #29463f; }
+.account-menu { width: 290px; padding: 12px; font-size: 13px; color: #29463f; }
 .menu-heading { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
-.settings-menu button {
-    display: flex; align-items: center; gap: 9px; padding: 8px; background: transparent; border: 0;
-    border-radius: 5px; color: inherit; font: inherit; width: 100%; cursor: pointer;
-    &:hover { background: #f0f5f3; }
-    .q-icon { font-size: 17px; }
-}
-.settings-menu select { display: block; width: 100%; background: white; padding: 7px; color: inherit; border: 1px solid #cfd9d6; border-radius: 5px; margin-top: 6px; font-weight: 400; }
 .account-list { display: flex; flex-direction: column; max-height: 35vh; overflow: auto; margin: 6px 0; }
 .account-list .q-checkbox { padding: 7px 2px; overflow-wrap: anywhere; flex: none; }
 .account-list .q-checkbox:hover { background: #f0f5f3; }
