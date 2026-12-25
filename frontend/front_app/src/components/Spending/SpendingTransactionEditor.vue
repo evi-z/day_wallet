@@ -38,13 +38,13 @@
                     </div>
 
                     <div>
-                        <div class="section-caption">Банковская природа</div>
+                        <div class="section-caption">Тип движения</div>
                         <q-select v-model="nature" :options="natureOptions" emit-value map-options dense outlined
                             class="nature-field" />
                     </div>
 
                     <div>
-                        <div class="section-caption">Разбор и бюджетный эффект</div>
+                        <div class="section-caption">Как учитывать в бюджете</div>
                         <div class="mode-tabs" role="tablist" aria-label="Разбор и бюджетный эффект">
                             <button v-for="option in modeOptions" :key="option.value" type="button" role="tab"
                                 class="mode-tab" :class="{ 'mode-tab--active': mode === option.value }"
@@ -68,7 +68,7 @@
                             <div v-for="(part, index) in parts" :key="part.id" class="part-card">
                                 <div class="part-grid">
                                     <q-select :model-value="partEffect(part)" :options="effectOptions" emit-value map-options
-                                        dense outlined label="Бюджетный эффект" class="part-action"
+                                        dense outlined label="Эффект для бюджета" class="part-action"
                                         @update:model-value="value => changePartEffect(part, value)" />
                                     <MoneyInput :model-value="part.amount" dense outlined class="part-amount budget-field"
                                         aria-label="Сумма части"

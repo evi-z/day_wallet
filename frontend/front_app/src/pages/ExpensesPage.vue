@@ -90,6 +90,7 @@
 
         <SpendingSettingsDialog v-if="settingsOpen" :view="journalView" :filter="journalFilter" :saving="savingSettings"
             :primary="primaryAccountId" :accounts="activeAccounts" :rows="periodRows" :rules="rules" :labels="availableLabels"
+            :financial-accounts="financialAccounts"
             @close="settingsOpen = false" @apply="applySettings" @articles="articlesOpen = true"
             :accounts-url="$router.resolve({ name: PAGES.Accounts }).href" />
         <ExpenseAccountDialog ref="dialog" :directory="directory" />

@@ -14,7 +14,7 @@
                     <div class="form-row">
                         <DateInput v-model="form.date" label="Дата операции" class="date-field" />
                         <q-select v-model="form.nature" :options="natureOptions" emit-value map-options dense outlined
-                            label="Банковская природа" class="nature-field" />
+                            label="Тип движения" class="nature-field" />
                     </div>
                     <q-input v-model="form.title" dense outlined label="Название или продавец"
                         placeholder="Пятёрочка, ПейСейв → Карта Пэй…" hide-bottom-space

@@ -327,3 +327,31 @@ test('миграция v1 → v2 идемпотентна для уже пере
     assert.deepEqual(second.transaction.parts, first.transaction.parts)
     assert.equal(second.transaction.reviewState, 'resolved')
 })
+
+test('миграция внешнего перевода без стрелки не выдумывает имя получателя', () => {
+    const result = migrateSpendingTransaction({
+        id: 'ambiguous-transfer', date: '2026-12-20', title: 'Перевод', amount: -100,
+        currency: 'RUB', kind: 'external_transfer', route: 'Карта Пэй', bankId: 'tbank',
+        decision: { state: 'transfer' },
+    })
+    assert.equal(result.transaction.sides?.from?.name, 'Карта Пэй')
+    assert.equal(result.transaction.sides?.to?.role, 'unknown')
+    assert.equal(result.transaction.sides?.to?.name, undefined)
+    assert.equal(result.issues.some(issue => issue.code === 'inferred_transfer_sides' && issue.ambiguous), true)
+    assert.equal(hasIncompleteSpendingSides(result.transaction), true)
+})
+
+test('правило метки может ссылаться на финансовые счета, а имена остаются fallback', () => {
+    const tx = core({
+        nature: 'transfer', amount: -100,
+        sides: {
+            from: { role: 'own', name: 'Старое имя', financialAccountId: 'save' },
+            to: { role: 'own', name: 'Карта', financialAccountId: 'card' },
+        },
+    })
+    const labels = resolveSpendingLabels(tx, [{
+        id: 'rule-account', name: 'Автопополнение', label: 'Автопополнение', enabled: true,
+        match: { nature: 'transfer', fromFinancialAccountId: 'save', toFinancialAccountId: 'card' },
+    }])
+    assert.equal(labels.some(label => label.name === 'Автопополнение'), true)
+})

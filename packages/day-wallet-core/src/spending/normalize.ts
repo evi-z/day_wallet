@@ -130,17 +130,19 @@ export const inferLegacySides = (raw: SpendingTransactionData): SpendingSides =>
         if (outgoing) {
             return {
                 from: { role: 'own', ...(route ? { name: route } : {}) },
-                to: withLegacyBank({ role: 'external', ...(title ? { name: title } : {}) }, raw),
+                // Старый title часто был просто текстом операции. Не выдаём его
+                // за имя получателя без явной стрелки.
+                to: withLegacyBank({ role: 'unknown' }, raw),
             }
         }
         if (incoming) {
             return {
-                from: withLegacyBank({ role: 'external', ...(title ? { name: title } : {}) }, raw),
+                from: withLegacyBank({ role: 'unknown' }, raw),
                 to: { role: 'own', ...(route ? { name: route } : {}) },
             }
         }
         return {
-            from: withLegacyBank({ role: 'external', ...(title ? { name: title } : {}) }, raw),
+            from: withLegacyBank({ role: 'unknown' }, raw),
             to: { role: 'own', ...(route ? { name: route } : {}) },
         }
     }
@@ -313,6 +315,7 @@ export const isInternalTransfer = (tx: SpendingTransactionData): boolean => {
 
 const isKnownSide = (side?: SpendingSide): boolean => {
     if (!side) return false
+    if (side.role === 'unknown') return false
     if (side.name || side.financialAccountId || side.bankId || side.bankName) return true
     return side.role === 'own' || side.role === 'external'
 }
@@ -322,8 +325,7 @@ export const hasIncompleteSpendingSides = (tx: SpendingTransactionData): boolean
     const normalized = normalizeSpendingTransaction(tx)
     const from = normalized.sides.from
     const to = normalized.sides.to
-    const explicitlyIncomplete = from?.role === 'unknown' && !isKnownSide(from)
-        || to?.role === 'unknown' && !isKnownSide(to)
+    const explicitlyIncomplete = from?.role === 'unknown' || to?.role === 'unknown'
     if (normalized.nature === 'transfer') {
         return explicitlyIncomplete || !isKnownSide(from) || !isKnownSide(to)
     }
@@ -380,6 +382,8 @@ export const resolveSpendingLabels = (
         if (match.nature && normalized.nature !== match.nature) continue
         if (match.fromName && norm(normalized.sides.from?.name) !== norm(match.fromName)) continue
         if (match.toName && norm(normalized.sides.to?.name) !== norm(match.toName)) continue
+        if (match.fromFinancialAccountId && normalized.sides.from?.financialAccountId !== match.fromFinancialAccountId) continue
+        if (match.toFinancialAccountId && normalized.sides.to?.financialAccountId !== match.toFinancialAccountId) continue
         const labelText = rule.label?.trim()
         if (!labelText || seen.has(labelText.toLowerCase())) continue
         seen.add(labelText.toLowerCase())

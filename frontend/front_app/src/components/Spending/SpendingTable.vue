@@ -20,7 +20,7 @@
                 <col v-if="prefs.visible.comment" style="width: clamp(128px, 13vw, 340px)"><col style="width: 36px">
             </colgroup>
             <thead><tr>
-                <th>Операция</th><th class="text-right">Сумма банка</th><th v-if="prefs.visible.nature">Банковская природа</th>
+                <th>Операция</th><th class="text-right">Сумма банка</th><th v-if="prefs.visible.nature">Тип движения</th>
                 <th>Учёт</th><th>Счёт</th><th v-if="prefs.visible.article">Статья</th>
                 <th v-if="prefs.visible.date">Дата зачёта</th><th v-if="prefs.visible.comment">Комментарий</th><th aria-label="Действия" />
             </tr></thead>
@@ -100,7 +100,7 @@ const emit = defineEmits<{
 const span = computed(() => 5 + Object.values(props.prefs.visible).filter(Boolean).length)
 const minWidth = computed(() => {
     const v = props.prefs.visible
-    return 610 + (v.nature ? 137 : 0) + (v.article ? 125 : 0) + (v.date ? 111 : 0) + (v.comment ? 128 : 0)
+    return 610 + (v.nature ? 152 : 0) + (v.article ? 125 : 0) + (v.date ? 111 : 0) + (v.comment ? 128 : 0)
 })
 const closed = ref(new Set<string>())
 const days = computed(() => groupDays(props.rows, props.summary, props.prefs.desc, props.filtered))

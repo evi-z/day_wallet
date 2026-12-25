@@ -38,7 +38,7 @@
                 </template>
                 <template v-else-if="tab === 'filter'">
                     <section>
-                        <h3><SpendingColumnLabel label="Скрывать по банковской природе"
+                        <h3><SpendingColumnLabel label="Скрывать по типу движения"
                             hint="Операция скрывается, если подходит хотя бы под одно правило. Фильтры действуют только в таблице «Все» и сохраняются в аккаунте." /></h3>
                         <div class="chips">
                             <button v-for="nature in natures" :key="nature" :aria-pressed="(filter.natures ?? []).includes(nature)" @click="toggleNature(nature)">
@@ -48,7 +48,7 @@
                         </div>
                     </section>
                     <section>
-                        <h3>Скрывать по бюджетному эффекту</h3>
+                        <h3>Скрывать по учёту в бюджете</h3>
                         <div class="choices">
                             <q-checkbox v-for="effect in effects" :key="effect" dense v-model="filter.effects" :val="effect"
                                 :label="effectLabels[effect]" />
@@ -129,9 +129,13 @@
                                 </div>
                                 <div class="rule-row">
                                     <q-select v-model="rule.match.nature" :options="ruleNatureOptions" emit-value map-options dense outlined
-                                        label="Банковская природа" class="rule-nature" clearable />
+                                        label="Тип движения" class="rule-nature" clearable />
                                     <q-input v-model="rule.match.fromName" dense outlined label="Откуда (точно)" class="rule-name" />
                                     <q-input v-model="rule.match.toName" dense outlined label="Куда (точно)" class="rule-name" />
+                                    <q-select v-model="rule.match.fromFinancialAccountId" :options="financialAccountOptions"
+                                        emit-value map-options clearable dense outlined label="Счёт откуда" class="rule-name" />
+                                    <q-select v-model="rule.match.toFinancialAccountId" :options="financialAccountOptions"
+                                        emit-value map-options clearable dense outlined label="Счёт куда" class="rule-name" />
                                 </div>
                             </div>
                         </div>
@@ -168,6 +172,7 @@ import type {
     SpendingBudgetEffect,
     SpendingNature,
     SpendingRule,
+    SpendingFinancialAccount,
     SpendingTransactionData,
 } from 'src/domain/spending/types'
 import { defaultView, type JournalSettings, type JournalView } from 'src/domain/spending/view'
@@ -183,6 +188,7 @@ const props = defineProps<{
     accounts: ExpenseAccount[]
     rows: SpendingTransactionData[]
     rules?: SpendingRule[]
+    financialAccounts?: SpendingFinancialAccount[]
     labels?: string[]
 }>()
 const emit = defineEmits<{ close: [], apply: [settings: JournalSettings], accounts: [], articles: [] }>()
@@ -222,6 +228,9 @@ const ruleDraft = ref<SpendingRule[]>(JSON.parse(JSON.stringify(props.rules ?? [
 const initialRules = JSON.stringify(ruleDraft.value)
 const availableLabels = computed(() => [...new Set(props.labels ?? [])].sort((a, b) => a.localeCompare(b, 'ru')))
 const ruleNatureOptions = natures.map(nature => ({ label: natureLabels[nature], value: nature }))
+const financialAccountOptions = computed(() => (props.financialAccounts ?? [])
+    .filter(account => !account.archived)
+    .map(account => ({ label: account.name, value: account.id })))
 
 function toggleNature(nature: SpendingNature) {
     const list = filter.value.natures ??= []
@@ -260,6 +269,8 @@ function emitApply() {
             ...(rule.match.nature ? { nature: rule.match.nature as SpendingNature } : {}),
             ...(rule.match.fromName?.trim() ? { fromName: rule.match.fromName.trim() } : {}),
             ...(rule.match.toName?.trim() ? { toName: rule.match.toName.trim() } : {}),
+            ...(rule.match.fromFinancialAccountId ? { fromFinancialAccountId: rule.match.fromFinancialAccountId } : {}),
+            ...(rule.match.toFinancialAccountId ? { toFinancialAccountId: rule.match.toFinancialAccountId } : {}),
         },
     })).filter(rule => rule.label)
     emit('apply', { view: view.value, filter: changedFilter.value, primary: primary.value, ...(nextRules ? { rules: nextRules } : {}) })

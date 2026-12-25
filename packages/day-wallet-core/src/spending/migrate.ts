@@ -151,6 +151,14 @@ export const migrateSpendingTransaction = (raw: SpendingTransactionData): Spendi
     let remainder: SpendingTransactionData['remainder']
     const labels: SpendingLabel[] = raw.labels ? clone(raw.labels) : []
 
+    // Без явной стрелки старый title не доказывает имя внешней стороны. Оставляем
+    // запись рабочей, но явно просим проверить автоматически выведенный маршрут.
+    if (legacyKind === 'external_transfer'
+        && !raw.title?.includes('→')
+        && !raw.route?.includes('→')) {
+        issue('inferred_transfer_sides', 'Стороны внешнего перевода выведены из старых полей; проверьте маршрут', true)
+    }
+
     if (!decisionState) {
         issue('missing_decision', 'В старой записи нет решения пользователя; запись оставлена к разбору', true)
         reviewState = 'review'

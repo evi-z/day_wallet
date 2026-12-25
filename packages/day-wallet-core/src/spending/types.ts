@@ -105,6 +105,9 @@ export type SpendingRuleMatch = {
     nature?: SpendingNature
     fromName?: string
     toName?: string
+    /** Необязательная устойчивая привязка к финансовым счетам. */
+    fromFinancialAccountId?: string
+    toFinancialAccountId?: string
 }
 
 /** Прозрачное правило метки. Оно не меняет бюджетный эффект и не связывает сущности. */
