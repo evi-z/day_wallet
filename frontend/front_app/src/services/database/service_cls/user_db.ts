@@ -419,7 +419,7 @@ export class UserDatabaseService extends DBWithRemoteSync(BaseTypeDatabaseServic
                 && !(doc as { _deleted?: boolean })._deleted
                 && (doc as { type?: string }).type === UserDBDataType.spending_transaction)
             .map(doc => {
-                for (const part of doc.decision.parts ?? []) {
+                for (const part of doc.parts ?? doc.decision?.parts ?? []) {
                     if ('pocketId' in part && typeof part.pocketId === 'string') {
                         part.accountId ??= part.pocketId
                         delete part.pocketId

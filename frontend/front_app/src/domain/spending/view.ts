@@ -3,11 +3,11 @@ import type { BankDisplay } from './presentation.ts'
 import type { JournalFilter } from './types.ts'
 
 export type JournalView = { desc: boolean, bankDisplay: BankDisplay, visible: Record<Column, boolean> }
-export type JournalSettings = { view: JournalView, filter: JournalFilter | undefined, primary: string }
+export type JournalSettings = { view: JournalView, filter: JournalFilter | undefined, primary: string, rules?: import('./types.ts').SpendingRule[] }
 
-export const viewKey = 'dw-spending-columns-v1'
+export const viewKey = 'dw-spending-columns-v2'
 export const defaultView = (): JournalView => ({
-    desc: false, bankDisplay: 'icon', visible: { kind: false, article: true, date: true, comment: true },
+    desc: false, bankDisplay: 'icon', visible: { nature: true, article: true, date: true, comment: true },
 })
 
 export function readView() {

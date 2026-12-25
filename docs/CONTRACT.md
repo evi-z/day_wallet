@@ -113,3 +113,7 @@ REST-маршруты: `POST /api/v1/pulse/{pulse_id}/adjustments`, `GET|POST /a
 В `get_pulse_period` добавлены `adjustments`, `scenarios`, `active_scenario_id`, `scenario_state_rev` и `parts`. В `get_pulse_periods` — `active_scenario_id`, `active_scenario_name`, `scenario_state_rev`, `adjustments_count`, `scenarios_count`. В `get_daily_budget` действующий сценарий и поправки уже учтены в `summary`, а также возвращаются `active_scenario_id`, `active_scenario_name` и `adjustments`.
 
 Конфликт любой из новых записей (как и факта/параметров) блокирует расчёт затронутого периода: REST отвечает `409`, MCP возвращает ошибку инструмента, запись отклоняется. После явного выбора версии в интерфейсе перечитайте период.
+
+## Траты v2
+
+Документы `spending_transaction` в CouchDB могут быть старого формата v1 (`kind`, `decision`) или v2 (`schemaVersion: 2`, `sides`, `nature`, `reviewState`, `effect`, `parts`, `labels`). Общее ядро нормализует оба формата перед расчётом, поэтому `pulseDays`, Пульс и REST/MCP, читающие `spending_transaction`, продолжают работать без двойного учёта. Контракт сущностей, совместимость и порядок миграции — в [SPENDING_MODEL_V2.md](SPENDING_MODEL_V2.md). Записи Трат по-прежнему доступны только через синхронизацию браузера; REST/MCP для них не добавлены.

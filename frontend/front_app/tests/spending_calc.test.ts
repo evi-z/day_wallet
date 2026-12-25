@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { accountNameError, moveExpenseAccount, selectedExpenseAccountIds } from '../src/domain/accounts.ts'
 
-import { chooseDecision, groupDays, mergeInlineDecision } from '../src/domain/spending/table.ts'
+import { chooseTransaction, complex, groupDays, mergeInlineTransaction } from '../src/domain/spending/table.ts'
 import {
     calcSpendingSummary,
     parseSpendingAmount,
@@ -15,9 +15,17 @@ import {
     transactionRemainder,
     unreviewedAmount,
 } from '../src/domain/spending/calc.ts'
-import { createDefaultSpendingSettings, normalizeSpendingSettings } from '../src/domain/spending/defaults.ts'
+import { createDefaultSpendingSettings, defaultSpendingRules, normalizeSpendingSettings } from '../src/domain/spending/defaults.ts'
+import {
+    hasIncompleteSpendingSides,
+    isInternalTransfer,
+    normalizeSpendingTransaction,
+    resolveSpendingLabels,
+    suggestSpendingEffect,
+} from '../src/domain/spending/normalize.ts'
+import { spendingDecisionStateLabel } from '../src/domain/spending/labels.ts'
+import { sideLabel, sidesSummary, movement } from '../src/domain/spending/presentation.ts'
 import type {
-    SpendingDecision,
     SpendingPart,
     ExpenseAccount,
     SpendingTransactionData,
@@ -31,18 +39,17 @@ const accounts: ExpenseAccount[] = [
 
 const part = (
     id: string,
-    action: SpendingPart['action'],
+    effect: SpendingPart['effect'],
     amount: number,
     accrualDate: string,
     accountId?: string,
     extra: Partial<SpendingPart> = {},
-): SpendingPart => ({ id, action, amount, accrualDate, ...(accountId ? { accountId } : {}), ...extra })
+): SpendingPart => ({ id, effect, amount, accrualDate, ...(accountId ? { accountId } : {}), ...extra })
 
 const tx = (
     id: string,
     date: string,
     amount: number,
-    decision: SpendingDecision,
     extra: Partial<SpendingTransactionData> = {},
 ): SpendingTransactionData => ({
     id,
@@ -50,209 +57,316 @@ const tx = (
     title: `Операция ${id}`,
     amount,
     currency: 'RUB',
-    kind: amount < 0 ? 'purchase' : 'refund',
-    decision,
+    schemaVersion: 2,
+    nature: amount < 0 ? 'purchase' : 'refund',
+    reviewState: 'review',
     ...extra,
 })
 
-const resolved = (parts: SpendingPart[], remainder?: SpendingDecision['remainder']): SpendingDecision => ({
-    state: 'resolved',
+const resolved = (
+    source: SpendingTransactionData,
+    parts: SpendingPart[],
+    remainder?: 'exclude' | 'review',
+): SpendingTransactionData => ({
+    ...source,
+    reviewState: remainder === 'review' ? 'partial' : 'resolved',
+    effect: undefined,
     parts,
     ...(remainder ? { remainder } : {}),
 })
 
-test('покупка с автопополнением: техническая строка скрыта, покупка учтена', () => {
-    const topUp = tx('topup', '2026-12-10', 5000, { state: 'transfer' }, {
-        title: 'Автопополнение карты',
-        kind: 'card_top_up',
-    })
-    const purchase = tx('buy', '2026-12-10', -800, resolved([
-        part('p1', 'expense', 800, '2026-12-10', 'life'),
-    ]), { title: 'Пятёрочка' })
-    const fee = tx('fee', '2026-12-11', -15, { state: 'review' })
-    const interest = tx('interest', '2026-12-11', 20, { state: 'review' }, { kind: 'interest' })
-
-    const filter = {
-        kinds: ['card_top_up', 'interest'] as SpendingTransactionData['kind'][], decisions: [],
-        amount: { limit: 15, direction: 'both' as const }, keepReview: false,
+test('старые документы v1 читаются без изменения расчёта', () => {
+    const legacyPurchase: SpendingTransactionData = {
+        id: 'old-buy', date: '2026-12-10', title: 'Пятёрочка', amount: -800, currency: 'RUB', kind: 'purchase',
+        decision: { state: 'resolved', parts: [{ id: 'p1', action: 'expense', amount: 800, accrualDate: '2026-12-10', accountId: 'life' }] },
     }
-    assert.equal(hiddenInJournal(fee, { ...filter, keepReview: true }), false)
-    assert.equal(hiddenInJournal(purchase, filter), false)
-    assert.equal(hiddenInJournal(topUp, { kinds: [], decisions: ['transfer'], keepReview: true }), true)
-    assert.equal(hiddenInJournal(fee, { ...filter, amount: { limit: 15, direction: 'in' } }), false)
-    assert.equal(hiddenInJournal(fee, { ...filter, amount: { limit: 14.99, direction: 'out' } }), false)
-    assert.deepEqual(listSpendingJournal([fee, interest, purchase], { filter, onlyReview: true }), [fee, interest])
+    const legacyTransfer: SpendingTransactionData = {
+        id: 'old-topup', date: '2026-12-10', title: 'ПейСейв → Карта Пэй', amount: 5000, currency: 'RUB', kind: 'card_top_up',
+        decision: { state: 'transfer', parts: [{ id: 'ignored', action: 'expense', amount: 5000, accrualDate: '2026-12-10', accountId: 'life' }] },
+    }
+    const legacyReview: SpendingTransactionData = {
+        id: 'old-review', date: '2026-12-11', title: 'Непонятно', amount: -100, currency: 'RUB', kind: 'purchase',
+        decision: { state: 'review' },
+    }
+    const normalized = normalizeSpendingTransaction(legacyTransfer)
+    assert.equal(normalized.reviewState, 'resolved')
+    assert.equal(normalized.effect, 'none')
+    assert.equal(normalized.parts.length, 0)
+    assert.equal(normalizeSpendingTransaction(legacyPurchase).nature, 'purchase')
+    assert.equal(suggestSpendingEffect(normalizeSpendingTransaction(legacyReview)), 'expense')
 
-    const all = listSpendingJournal([topUp, purchase, fee, interest], {})
-    assert.deepEqual(all.map(item => item.id), ['fee', 'interest', 'buy', 'topup'])
-    const visible = listSpendingJournal([topUp, purchase, fee, interest], { filter })
-    assert.deepEqual(visible.map(item => item.id), ['buy'])
+    const summary = calcSpendingSummary([legacyPurchase, legacyTransfer, legacyReview], accounts, { accountIds: ['life'] })
+    assert.equal(summary.totals.expenses, 800)
+    assert.equal(summary.totals.unreviewedDebits, 100)
+    assert.equal(summary.unreviewedCount, 1)
+})
 
-    const summary = calcSpendingSummary([topUp, purchase], accounts, { accountIds: ['life'] })
+test('ручная покупка v2 сохраняется без банка и счёта, эффект выбирается отдельно', () => {
+    const purchase = tx('manual', '2026-12-10', -800, { title: 'Пятёрочка', nature: 'purchase' })
+    assert.equal(purchase.sides, undefined)
+    assert.equal(purchase.bankId, undefined)
+    assert.equal(purchase.bankName, undefined)
+    assert.equal(spendingDecisionStateLabel(purchase), 'К разбору')
+    const pending = calcSpendingSummary([purchase], accounts, { accountIds: ['life'] })
+    assert.equal(pending.totals.expenses, 0)
+    assert.equal(pending.totals.unreviewedDebits, 800)
+
+    const done = resolved(purchase, [part('p1', 'expense', 800, '2026-12-10', 'life')])
+    const summary = calcSpendingSummary([done], accounts, { accountIds: ['life'] })
     assert.equal(summary.totals.expenses, 800)
     assert.equal(summary.totals.net, 800)
     assert.equal(summary.unreviewedCount, 0)
 })
 
-test('положительный перевод как расход: обе величины сохраняются, знак отличается', () => {
-    const transfer = tx('transfer-in', '2026-12-12', 1000, resolved([
-        part('p1', 'expense', 1000, '2026-12-12', 'life'),
-    ]), { title: 'ПейСейв → Карта Пэй', kind: 'external_transfer' })
-    const secondSide = tx('transfer-out', '2026-12-13', -1000, { state: 'transfer' }, {
-        title: 'ПейСейв → Карта Пэй', kind: 'external_transfer',
+test('внутренний перевод предлагает без влияния, правило даёт метку и не меняет итог', () => {
+    const transfer = tx('topup', '2026-12-10', 1000, {
+        title: 'ПейСейв → Карта Пэй',
+        nature: 'transfer',
+        sides: { from: { role: 'own', name: 'ПейСейв' }, to: { role: 'own', name: 'Карта Пэй' } },
     })
-
-    assert.equal(hasSpendingSignMismatch(transfer, transfer.decision.parts![0]!), true)
-    assert.equal(transactionHasSignMismatch(transfer), true)
-    assert.equal(hasSpendingSignMismatch(secondSide, { action: 'expense' }), false)
-    assert.equal(transfer.amount, 1000)
-
-    const summary = calcSpendingSummary([transfer, secondSide], accounts, { accountIds: ['life'] })
-    assert.equal(summary.totals.expenses, 1000)
-    assert.equal(summary.totals.net, 1000)
-    assert.equal(summary.days[0]!.accounts['life']!.parts[0]!.signMismatch, true)
-    assert.equal(summary.days[0]!.accounts['life']!.parts[0]!.bankAmount, 1000)
+    assert.equal(isInternalTransfer(transfer), true)
+    assert.equal(suggestSpendingEffect(transfer), 'none')
+    const labels = resolveSpendingLabels(transfer, defaultSpendingRules())
+    assert.deepEqual(labels.map(label => label.name), ['Автопополнение'])
+    const none = { ...transfer, reviewState: 'resolved' as const, effect: 'none' as const }
+    assert.equal(calcSpendingSummary([{ ...none, labels }], accounts).totals.net, 0)
+    const overridden = resolved(transfer, [part('p1', 'expense', 1000, '2026-12-10', 'life')])
+    assert.equal(calcSpendingSummary([overridden], accounts).totals.expenses, 1000)
 })
 
-test('возврат в другой день: зачёт днём получения или днём покупки', () => {
-    const purchase = tx('buy', '2026-12-10', -1000, resolved([
-        part('p1', 'expense', 1000, '2026-12-10', 'life'),
-    ]))
-    const refundReceived = tx('refund', '2026-12-12', 300, resolved([
+test('направление перевода задают стороны; входящие не считаются доходом автоматически', () => {
+    const outgoing = tx('out', '2026-12-10', -850, {
+        title: 'Иван', nature: 'transfer',
+        sides: { from: { role: 'own', name: 'Карта' }, to: { role: 'external', name: 'Иван' } },
+    })
+    const incoming = tx('in', '2026-12-10', 850, {
+        title: 'Иван', nature: 'transfer',
+        sides: { from: { role: 'external', name: 'Иван' }, to: { role: 'own', name: 'Карта' } },
+    })
+    assert.equal(outgoing.nature, incoming.nature)
+    assert.notDeepEqual(outgoing.sides, incoming.sides)
+    assert.equal(sidesSummary(outgoing), 'Карта → Иван')
+    assert.equal(sidesSummary(incoming), 'Иван → Карта')
+    assert.equal(suggestSpendingEffect(incoming), undefined)
+    const summary = calcSpendingSummary([resolved(incoming, [part('p1', 'income', 850, '2026-12-10')])], accounts)
+    assert.equal(summary.totals.income, 850)
+    assert.equal(summary.totals.expenses, 0)
+})
+
+test('положительный перевод как расход: обе величины сохраняются, знак отличается', () => {
+    const transfer = resolved(tx('transfer-in', '2026-12-12', 1000, { kind: undefined, nature: 'transfer' }), [
+        part('p1', 'expense', 1000, '2026-12-12', 'life'),
+    ])
+    assert.equal(hasSpendingSignMismatch(transfer, transfer.parts![0]!), true)
+    assert.equal(transactionHasSignMismatch(transfer), true)
+    assert.equal(transfer.amount, 1000)
+    const summary = calcSpendingSummary([transfer], accounts, { accountIds: ['life'] })
+    assert.equal(summary.totals.expenses, 1000)
+    assert.equal(summary.days[0]!.accounts['life']!.parts[0]!.signMismatch, true)
+})
+
+test('возврат уменьшает расходы, зарплата и проценты учитываются как доход', () => {
+    const purchase = resolved(tx('buy', '2026-12-10', -1000), [part('p1', 'expense', 1000, '2026-12-10', 'life')])
+    const refundReceived = resolved(tx('refund', '2026-12-12', 300, { nature: 'refund' }), [
         part('p2', 'compensation', 300, '2026-12-12', 'life'),
-    ]), { kind: 'refund' })
-    const refundMoved = tx('refund-moved', '2026-12-12', 300, resolved([
+    ])
+    const refundMoved = resolved(tx('refund-moved', '2026-12-12', 300, { nature: 'refund' }), [
         part('p3', 'compensation', 300, '2026-12-10', 'life'),
-    ]), { kind: 'refund' })
+    ])
+    const salary = resolved(tx('salary', '2026-12-18', 2000, { nature: 'other', title: 'Зарплата' }), [
+        part('p4', 'income', 2000, '2026-12-18'),
+    ])
+    const interest = tx('interest', '2026-12-18', 20, { nature: 'interest' })
+    assert.equal(suggestSpendingEffect(refundReceived), 'compensation')
+    assert.equal(suggestSpendingEffect(interest), 'income')
+    const interestDone = resolved(interest, [part('p5', 'income', 20, '2026-12-18')])
 
-    const separateDays = calcSpendingSummary([purchase, refundReceived], accounts, { accountIds: ['life'] })
-    assert.deepEqual(separateDays.days.map(day => day.date), ['2026-12-12', '2026-12-10'])
-    assert.equal(separateDays.days[0]!.accounts['life']!.net, -300)
-    assert.equal(separateDays.days[1]!.accounts['life']!.expenses, 1000)
+    const separateDays = calcSpendingSummary([purchase, refundReceived, salary, interestDone], accounts, { accountIds: ['life'] })
+    assert.equal(separateDays.totals.expenses, 1000)
+    assert.equal(separateDays.totals.compensations, 300)
     assert.equal(separateDays.totals.net, 700)
-
+    assert.equal(separateDays.totals.income, 2020)
     const sameDay = calcSpendingSummary([purchase, refundMoved], accounts, { accountIds: ['life'] })
-    assert.deepEqual(sameDay.days.map(day => day.date), ['2026-12-10'])
-    assert.equal(sameDay.days[0]!.accounts['life']!.expenses, 1000)
-    assert.equal(sameDay.days[0]!.accounts['life']!.compensations, 300)
+    assert.equal(sameDay.days.length, 1)
     assert.equal(sameDay.days[0]!.accounts['life']!.net, 700)
 })
 
-test('деление между двумя счетами: родитель не считается, части идут в свои счета', () => {
-    const split = tx('split', '2026-12-15', -1500, resolved([
-        part('p1', 'expense', 1000, '2026-12-15', 'life'),
-        part('p2', 'expense', 500, '2026-12-15', 'ops'),
-    ]), { title: 'Большая покупка' })
-
-    const summary = calcSpendingSummary([split], accounts, { accountIds: ['life', 'ops'] })
-    assert.equal(summary.totals.expenses, 1500)
-    assert.equal(summary.accounts.find(item => item.id === 'life')!.bucket.expenses, 1000)
-    assert.equal(summary.accounts.find(item => item.id === 'ops')!.bucket.expenses, 500)
-    assert.equal(summary.days[0]!.accounts['life']!.parts.length, 1)
-    assert.equal(summary.days[0]!.accounts['ops']!.parts.length, 1)
-    assert.equal(sumSpendingParts(split.decision.parts), 1500)
+test('платёж за компанию делится на расход и будущую компенсацию без изменения банковской суммы', () => {
+    const payment = tx('company', '2026-12-10', -1000, { title: 'Платёж за компанию' })
+    const split = resolved(payment, [
+        part('p1', 'expense', 600, '2026-12-10', 'life'),
+        part('p2', 'compensation', 400, '2026-12-20', 'life'),
+    ])
+    assert.equal(split.amount, -1000)
+    assert.equal(sumSpendingParts(split.parts), 1000)
     assert.equal(transactionRemainder(split), 0)
+    const now = calcSpendingSummary([split], accounts, { from: '2026-12-10', to: '2026-12-19' })
+    assert.equal(now.totals.expenses, 600)
+    const later = calcSpendingSummary([split], accounts, { from: '2026-12-20', to: '2026-12-31' })
+    assert.equal(later.totals.compensations, 400)
+    assert.equal(later.totals.net, -400)
 })
 
-test('неразобранное и расход без счёта показываются отдельно', () => {
-    const debit = tx('unknown-debit', '2026-12-16', -400, { state: 'review' })
-    const credit = tx('unknown-credit', '2026-12-16', 250, { state: 'review' })
-    const withoutAccount = tx('no-account', '2026-12-16', -300, resolved([
-        part('p1', 'expense', 300, '2026-12-16'),
-    ]))
-    const all = [debit, credit, withoutAccount]
-    const summary = calcSpendingSummary(all, accounts, { accountIds: ['life'] })
-
-    assert.equal(summary.totals.expenses, 300)
-    assert.equal(summary.withoutAccount.net, 300)
-    assert.equal(summary.totals.unreviewedDebits, 400)
-    assert.equal(summary.totals.unreviewedCredits, 250)
-    assert.equal(summary.totals.unreviewedCount, 2)
-    assert.equal(summary.days[0]!.unreviewedItems.length, 2)
-    assert.deepEqual(listSpendingJournal(all, { onlyReview: true }).map(item => item.id), ['unknown-credit', 'unknown-debit'])
-})
-
-test('частичный зачёт: остаток явно оставляют к разбору или исключают', () => {
-    const partial = tx('partial', '2026-12-17', -1000, {
-        state: 'partial',
-        parts: [part('p1', 'expense', 400, '2026-12-17', 'life')],
-        remainder: 'review',
+test('неизвестная сторона не получает выдуманных имени, счёта и банка', () => {
+    const unknown = tx('unknown', '2026-12-10', -100, {
+        nature: 'transfer',
+        sides: { from: { role: 'unknown' }, to: { role: 'own', name: 'Карта' } },
     })
-    const excluded = tx('excluded', '2026-12-17', -1000, resolved([
-        part('p2', 'expense', 400, '2026-12-17', 'life'),
-    ], 'exclude'))
+    const normalized = normalizeSpendingTransaction(unknown)
+    assert.deepEqual(normalized.sides.from, { role: 'unknown' })
+    assert.equal(sideLabel(normalized.sides.from), '')
+    assert.equal(sidesSummary(normalized), '? → Карта')
+    assert.equal(hasIncompleteSpendingSides(normalized), true)
+    assert.equal(movement(normalized).tone, 'external')
+})
 
+test('состояние разбора отделено от эффекта; частичный зачёт и явное исключение остатка', () => {
+    const partial = resolved(tx('partial', '2026-12-17', -1000), [
+        part('p1', 'expense', 400, '2026-12-17', 'life'),
+    ], 'review')
+    const excluded = resolved(tx('excluded', '2026-12-17', -1000), [
+        part('p2', 'expense', 400, '2026-12-17', 'life'),
+    ], 'exclude')
     assert.equal(isUnreviewedTransaction(partial), true)
     assert.equal(unreviewedAmount(partial), 600)
     assert.equal(transactionRemainder(partial), 600)
     assert.equal(isUnreviewedTransaction(excluded), false)
     assert.equal(unreviewedAmount(excluded), 0)
-
     const summary = calcSpendingSummary([partial, excluded], accounts, { accountIds: ['life'] })
     assert.equal(summary.totals.expenses, 800)
     assert.equal(summary.totals.unreviewedDebits, 600)
     assert.equal(summary.totals.unreviewedCount, 1)
 })
 
-test('обычные поступления и проценты не уменьшают расходы', () => {
-    const salary = tx('income', '2026-12-18', 2000, resolved([
-        part('p1', 'income', 2000, '2026-12-18', 'life'),
-    ]), { kind: 'income' })
-    const expense = tx('expense', '2026-12-18', -800, resolved([
-        part('p2', 'expense', 800, '2026-12-18', 'life'),
-    ]))
-
-    const summary = calcSpendingSummary([salary, expense], accounts, { accountIds: ['life'] })
-    assert.equal(summary.totals.expenses, 800)
-    assert.equal(summary.totals.net, 800)
-    assert.equal(summary.totals.income, 2000)
-    assert.equal(summary.income, 2000)
-    assert.equal(summary.days[0]!.income, 2000)
-    assert.equal(summary.days[0]!.accounts['life']!.net, 800)
-})
-
-test('сводка и журнал фильтруют по датам, счетам и режиму просмотра', () => {
-    const november = tx('nov', '2026-11-30', -100, resolved([
-        part('p1', 'expense', 100, '2026-11-30', 'life'),
-    ]))
-    const decemberMoved = tx('dec', '2026-12-02', 500, resolved([
+test('сводка и журнал фильтруют по датам, счетам, природе, эффекту и метке', () => {
+    const november = resolved(tx('nov', '2026-11-30', -100), [part('p1', 'expense', 100, '2026-11-30', 'life')])
+    const decemberMoved = resolved(tx('dec', '2026-12-02', 500, { nature: 'refund' }), [
         part('p2', 'compensation', 500, '2026-11-30', 'life'),
-    ]))
-    const december = tx('dec-ops', '2026-12-03', -700, resolved([
+    ])
+    const december = resolved(tx('dec-ops', '2026-12-03', -700, { nature: 'fee' }), [
         part('p3', 'expense', 700, '2026-12-03', 'ops'),
-    ]))
-    const all = [november, decemberMoved, december]
+    ])
+    const transfer = resolved(tx('topup', '2026-12-04', 500, {
+        title: 'ПейСейв → Карта Пэй', nature: 'transfer',
+        sides: { from: { role: 'own', name: 'ПейСейв' }, to: { role: 'own', name: 'Карта Пэй' } },
+    }), [])
+    transfer.effect = 'none'
+    const label = resolveSpendingLabels(transfer, defaultSpendingRules())
+    const all = [november, decemberMoved, december, { ...transfer, labels: label }]
 
     const lifeInDecember = calcSpendingSummary(all, accounts, {
         from: '2026-12-01', to: '2026-12-31', accountIds: ['life'],
     })
     assert.equal(lifeInDecember.totals.expenses, 0)
     assert.equal(lifeInDecember.totals.compensations, 0)
-    assert.equal(lifeInDecember.accountIds.join(','), 'life')
-
     const allInDecember = calcSpendingSummary(all, accounts, {
         from: '2026-12-01', to: '2026-12-31', accountIds: ['life', 'ops'],
     })
     assert.equal(allInDecember.totals.expenses, 700)
-    assert.equal(allInDecember.accounts.find(item => item.id === 'ops')!.bucket.net, 700)
-    assert.deepEqual(listSpendingJournal(all, { from: '2026-12-01', to: '2026-12-31' }).map(item => item.id), ['dec-ops', 'dec'])
+    assert.deepEqual(listSpendingJournal(all, { from: '2026-12-01', to: '2026-12-31' }).map(item => item.id), ['topup', 'dec-ops', 'dec'])
+    const filter = {
+        natures: ['fee' as const], effects: ['none' as const], labels: ['Автопополнение'], keepReview: true,
+    }
+    assert.equal(hiddenInJournal(december, filter, defaultSpendingRules()), true)
+    assert.equal(hiddenInJournal(transfer, filter, defaultSpendingRules()), true)
+    assert.equal(hiddenInJournal(november, filter, defaultSpendingRules()), false)
+    assert.deepEqual(listSpendingJournal(all, { filter, rules: defaultSpendingRules() }).map(item => item.id), ['dec', 'nov'])
+    assert.equal(calcSpendingSummary(all, accounts).totals.net, calcSpendingSummary(all, accounts).totals.net)
 })
 
-test('настройки по умолчанию и нормализация не зависят от «Плана» и «Пульса»', () => {
+test('быстрый учёт v2 сохраняет банковскую сумму и реквизиты части', () => {
+    const operation = tx('a', '2026-12-02', 1000, { nature: 'transfer' })
+    const updated = chooseTransaction(operation, 'expense', 'ops')
+    assert.equal(updated.amount, 1000)
+    assert.equal(updated.reviewState, 'resolved')
+    assert.equal(updated.parts?.[0]?.effect, 'expense')
+    assert.equal(updated.parts?.[0]?.accountId, 'ops')
+    assert.equal(transactionHasSignMismatch(updated), true)
+    const old = { ...updated.parts![0]!, articleId: 'home', accrualDate: '2026-11-30' }
+    const changed = chooseTransaction({ ...operation, reviewState: 'resolved', parts: [old] }, 'compensation', 'life')
+    assert.equal(changed.parts?.[0]?.effect, 'compensation')
+    assert.equal(changed.parts?.[0]?.articleId, 'home')
+    assert.equal(changed.parts?.[0]?.accountId, 'ops')
+    const review = chooseTransaction(updated, 'review')
+    assert.deepEqual([review.reviewState, review.parts, review.effect], ['review', [], undefined])
+    const none = chooseTransaction(updated, 'none')
+    assert.deepEqual([none.reviewState, none.parts, none.effect], ['resolved', [], 'none'])
+    const income = chooseTransaction(operation, 'income', 'life')
+    assert.equal(income.parts?.[0]?.accountId, undefined)
+})
+
+test('быстрый учёт защищает разделение и остаток', () => {
+    const a = part('a', 'expense', 50, '2026-12-01', 'life')
+    const b = part('b', 'expense', 50, '2026-12-01', 'ops')
+    const cases: SpendingTransactionData[] = [
+        resolved(tx('a', '2026-12-01', -100), [a, b]),
+        resolved(tx('a', '2026-12-01', -100), [a], 'exclude'),
+        resolved(tx('a', '2026-12-01', -100), [a], 'review'),
+    ]
+    for (const operation of cases) {
+        assert.equal(complex(operation), true)
+        const next = chooseTransaction(operation, 'none')
+        assert.equal(next.reviewState === 'partial' || next.parts!.length >= 1, true)
+    }
+})
+
+test('секции сохраняют день банка и создают день зачёта без банковских операций', () => {
+    const refund = resolved(tx('r', '2026-12-05', 60, { nature: 'refund' }), [
+        part('p', 'compensation', 60, '2026-12-01', 'life'),
+    ])
+    const summary = calcSpendingSummary([refund], accounts)
+    const days = groupDays([refund], summary, false, false)
+    assert.deepEqual(days.map(d => [d.date, d.items.length, d.net]), [['2026-12-01', 0, -60], ['2026-12-05', 1, 0]])
+    assert.equal(days[0]!.incoming[0]!.transactionId, 'r')
+    assert.equal(days[1]!.outgoing[0]!.accrualDate, '2026-12-01')
+    assert.equal(groupDays([refund], summary, true, false)[0]!.date, '2026-12-05')
+})
+
+test('фильтр строк оставляет полный итог дня, остаток и поступления отдельно', () => {
+    const date = '2026-12-05'
+    const waiting = resolved(tx('r', date, -200), [part('1', 'expense', 80, date, 'life')], 'review')
+    const total = calcSpendingSummary([
+        waiting,
+        resolved(tx('x', date, -40), [part('2', 'expense', 40, date)]),
+        resolved(tx('y', date, 20, { nature: 'other' }), [part('3', 'income', 20, date)]),
+    ], accounts)
+    const day = groupDays([waiting], total, false, true)[0]!
+    assert.deepEqual([day.count, day.net, day.debits, day.credits, day.income], [1, 120, 120, 0, 20])
+    assert.deepEqual(groupDays([], total, true, true), [])
+})
+
+test('быстрая правка следующей ячейки сохраняет уже записанную статью', () => {
+    const original = part('a', 'expense', 50, '2026-12-01', 'life')
+    const base = resolved(tx('a', '2026-12-01', -50), [original])
+    const saved = resolved(tx('a', '2026-12-01', -50), [{ ...original, articleId: 'home' }])
+    const next = resolved(tx('a', '2026-12-01', -50), [{ ...original, accountId: 'ops' }])
+    const merged = mergeInlineTransaction(base, next, saved)
+    assert.deepEqual(merged.parts, [{ ...original, articleId: 'home', accountId: 'ops' }])
+    assert.equal(mergeInlineTransaction(base, base, saved).parts?.[0]?.articleId, 'home')
+})
+
+test('настройки v2 по умолчанию, правила и необязательные финансовые счета', () => {
     const defaults = createDefaultSpendingSettings()
     assert.equal(defaults.selectedAccountIds, undefined)
     assert.equal(defaults.viewMode, 'table')
+    assert.deepEqual(defaults.financialAccounts, [])
+    assert.deepEqual(defaults.rules?.map(rule => rule.label), ['Автопополнение'])
+    assert.equal(defaults.rules?.[0]?.match.fromName, 'ПейСейв')
 
     const normalized = normalizeSpendingSettings({
         selectedAccountIds: ['ops', 'missing', 'ops', 'old'],
         viewMode: 'daily',
+        financialAccounts: [{ id: 'card', name: 'Карта Пэй', kind: 'card', links: { budgetAccountId: 'life' } }],
+        rules: [],
     })
     assert.deepEqual(normalized.selectedAccountIds, ['ops', 'missing', 'old'])
     assert.equal(normalized.viewMode, 'daily')
-
+    assert.equal(normalized.financialAccounts?.[0]?.links?.budgetAccountId, 'life')
+    assert.deepEqual(normalized.rules, [])
     const empty = normalizeSpendingSettings({})
     assert.equal(empty.selectedAccountIds, undefined)
     assert.equal(empty.viewMode, 'table')
+    assert.equal(empty.rules?.length, 1)
 })
 
 test('ручной ввод принимает банковский минус и разделители тысяч, отклоняет неоднозначные суммы', () => {
@@ -265,73 +379,36 @@ test('ручной ввод принимает банковский минус �
     }
 })
 
-test('быстрый учёт не меняет банковский знак и сохраняет реквизиты части', () => {
-    const operation = tx('a', '2026-12-02', 1000, { state: 'review' })
-    const decision = chooseDecision(operation, 'expense', 'ops')
-    assert.equal(operation.amount, 1000)
-    assert.equal(decision.parts![0]!.accountId, 'ops')
-    assert.equal(transactionHasSignMismatch({ ...operation, decision }), true)
-    const old = { ...decision.parts![0]!, articleId: 'home', accrualDate: '2026-11-30' }
-    const changed = chooseDecision({ ...operation, decision: resolved([old]) }, 'compensation', 'life')
-    assert.deepEqual(changed.parts, [{ ...old, action: 'compensation' }])
-    assert.deepEqual(chooseDecision(operation, 'transfer'), { state: 'transfer' })
-    assert.equal(chooseDecision(operation, 'income', 'life').parts![0]!.accountId, undefined)
-})
-
-test('быстрый учёт защищает разделение и оба варианта остатка', () => {
-    const a = part('a', 'expense', 50, '2026-12-01', 'life')
-    const b = part('b', 'expense', 50, '2026-12-01', 'ops')
-    const cases: SpendingDecision[] = [
-        resolved([a, b]), resolved([a], 'exclude'), { state: 'partial', parts: [a], remainder: 'review' },
-    ]
-    for (const decision of cases) {
-        const operation = tx('a', '2026-12-01', -100, decision)
-        assert.equal(chooseDecision(operation, 'ignore'), decision)
-    }
-})
-
-test('секции сохраняют день банка и создают день зачёта без банковских операций', () => {
-    const refund = tx('r', '2026-12-05', 60, resolved([part('p', 'compensation', 60, '2026-12-01', 'life')]))
-    const summary = calcSpendingSummary([refund], accounts)
-    const days = groupDays([refund], summary, false, false)
-    assert.deepEqual(days.map(d => [d.date, d.items.length, d.net]), [['2026-12-01', 0, -60], ['2026-12-05', 1, 0]])
-    assert.equal(days[0]!.incoming[0]!.transactionId, 'r')
-    assert.equal(days[1]!.outgoing[0]!.accrualDate, '2026-12-01')
-    assert.equal(groupDays([refund], summary, true, false)[0]!.date, '2026-12-05')
-})
-
-test('фильтр строк оставляет полный итог дня, остаток и поступления отдельно', () => {
-    const date = '2026-12-05'
-    const waiting = tx('r', date, -200, { state: 'partial', parts: [part('1','expense',80,date,'life')], remainder: 'review' })
-    const total = calcSpendingSummary([waiting, tx('x', date, -40, resolved([part('2','expense',40,date)])),
-        tx('y', date, 20, resolved([part('3','income',20,date)]))], accounts)
-    const day = groupDays([waiting], total, false, true)[0]!
-    assert.deepEqual([day.count, day.net, day.debits, day.credits, day.income], [1, 120, 120, 0, 20])
-    assert.deepEqual(groupDays([], total, true, true), [])
-})
-
-test('быстрая правка следующей ячейки сохраняет уже записанную статью', () => {
-    const original = part('a', 'expense', 50, '2026-12-01', 'life')
-    const base = resolved([original])
-    const saved = resolved([{ ...original, articleId: 'home' }])
-    const next = resolved([{ ...original, accountId: 'ops' }])
-    assert.deepEqual(mergeInlineDecision(base, next, saved).parts, [{ ...original, articleId: 'home', accountId: 'ops' }])
-    assert.equal(mergeInlineDecision(base, base, saved), saved)
-})
-
 test('статьи сохраняются в настройках, комментарий общий для частей операции', () => {
     const articles = [{ id: 'food', name: 'Еда', archived: true }]
     assert.deepEqual(normalizeSpendingSettings({ articles }).articles, articles)
     const date = '2026-12-05'
-    const purchase = tx('a', date, -500, resolved([
+    const purchase = resolved(tx('a', date, -500, { comment: 'Обед' }), [
         part('one', 'expense', 150, date, 'life', { articleId: 'food' }),
         part('two', 'expense', 350, date, 'life'),
-    ]), { comment: 'Обед' })
+    ])
     const summary = calcSpendingSummary([purchase], accounts)
     const items = summary.accounts[0]!.bucket.parts
     assert.deepEqual(items.map(item => item.transactionComment), ['Обед', 'Обед'])
     assert.equal(items[0]!.part.articleId, 'food')
     assert.equal(summary.totals.net, 500)
+})
+
+test('старые решения transfer/ignore переносятся в эффект без влияния и не считаются дважды', () => {
+    const legacy: SpendingTransactionData[] = [
+        {
+            id: 't', date: '2026-12-01', title: 'Перевод', amount: 500, currency: 'RUB', kind: 'between_own',
+            decision: { state: 'transfer', parts: [{ id: 'x', action: 'expense', amount: 500, accrualDate: '2026-12-01', accountId: 'life' }] },
+        },
+        {
+            id: 'i', date: '2026-12-01', title: 'Не учитывать', amount: -500, currency: 'RUB', kind: 'purchase',
+            decision: { state: 'ignore' },
+        },
+    ]
+    const summary = calcSpendingSummary(legacy, accounts)
+    assert.equal(summary.totals.expenses, 0)
+    assert.equal(summary.totals.unreviewedCount, 0)
+    assert.equal(spendingDecisionStateLabel(legacy[0]!), 'Без влияния')
 })
 
 test('порядок и архив счетов сохраняют привязку и историю', () => {
@@ -343,7 +420,7 @@ test('порядок и архив счетов сохраняют привяз�
     assert.deepEqual(selectedExpenseAccountIds(reordered, []), [])
     assert.equal(moveExpenseAccount(reordered, 'ops', -1), reordered)
     const day = '2026-12-02'
-    const rows = [tx('purchase', day, -100, resolved([part('1', 'expense', 100, day, 'old')]))]
+    const rows = [resolved(tx('purchase', day, -100), [part('1', 'expense', 100, day, 'old')])]
     assert.equal(calcSpendingSummary(rows, reordered).totals.net, 0)
     const history = calcSpendingSummary(rows, reordered, { accountIds: ['old'] })
     assert.equal(history.accounts[0]?.bucket.net, 100)

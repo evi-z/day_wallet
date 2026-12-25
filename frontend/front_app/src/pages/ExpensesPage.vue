@@ -65,8 +65,9 @@
             <template v-if="!loading">
                 <SpendingTable v-if="viewMode === 'table'" :rows="journalTransactions" :prefs="journalView" :summary="summary"
                     :articles="articles" :create-article="createArticle" :accounts="accounts" :primary="primaryAccountId" :create-account="createAccount"
+                    :rules="rules"
                     :empty-text="journalEmptyText" :filtered="statusFilter === 'review' || (hiddenCount > 0 && !reveal)"
-                    :undoable="!!lastEdit" @undo="undo" @focus="retained = $event" @edit="openEditor" @save="persistDecision">
+                    :undoable="!!lastEdit" @undo="undo" @focus="retained = $event" @edit="openEditor" @save="handleInlineSave">
                     <div class="segmented status" role="group" aria-label="Статус разбора">
                         <button :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">Все</button>
                         <button :aria-pressed="statusFilter === 'review'" @click="statusFilter = 'review'">
@@ -88,7 +89,7 @@
         </div>
 
         <SpendingSettingsDialog v-if="settingsOpen" :view="journalView" :filter="journalFilter" :saving="savingSettings"
-            :primary="primaryAccountId" :accounts="activeAccounts" :rows="periodRows"
+            :primary="primaryAccountId" :accounts="activeAccounts" :rows="periodRows" :rules="rules" :labels="availableLabels"
             @close="settingsOpen = false" @apply="applySettings" @articles="articlesOpen = true"
             :accounts-url="$router.resolve({ name: PAGES.Accounts }).href" />
         <ExpenseAccountDialog ref="dialog" :directory="directory" />
@@ -96,12 +97,13 @@
             @rename="(id,name) => updateArticle(id, { name })"
             @archive="(article,archived) => updateArticle(article.id, { archived })" />
         <SpendingManualEntryDialog v-model="manualOpen" :saving="creatingManual" :default-date="manualDefaultDate"
-            @create="handleCreateManual" />
+            :financial-accounts="financialAccounts" @create="handleCreateManual" />
 
         <SpendingTransactionEditor v-model="editorOpen" :transaction="editingTransaction"
             :articles="articles" :create-article="createArticle"
             :accounts="accounts" :default-account-id="primaryAccountId" :initial-action="editorAction"
-            :create-account="createAccount" @save="handleSaveDecision" @delete="handleDeleteTransaction" />
+            :financial-accounts="financialAccounts" :rules="rules"
+            :create-account="createAccount" @save="handleSaveTransaction" @delete="handleDeleteTransaction" />
     </q-page>
 </template>
 
@@ -121,13 +123,12 @@ import SpendingPeriodPicker from 'src/components/Spending/SpendingPeriodPicker.v
 import InnerLoading from 'src/components/InnerLoading/index.vue'
 import SpendingSettingsDialog from 'src/components/Spending/SpendingSettingsDialog.vue'
 import { readView, viewKey as journalViewKey, type JournalSettings } from 'src/domain/spending/view'
-import { bankFields, type BankChoice } from 'src/components/Spending/banks'
 import SpendingTable from 'src/components/Spending/SpendingTable.vue'
 import SpendingSummary from 'src/components/Spending/SpendingSummary.vue'
 import SpendingDirectoryDialog from 'src/components/Spending/SpendingDirectoryDialog.vue'
 import SpendingManualEntryDialog from 'src/components/Spending/SpendingManualEntryDialog.vue'
 import SpendingTransactionEditor from 'src/components/Spending/SpendingTransactionEditor.vue'
-import { mergeInlineDecision } from 'src/domain/spending/table'
+import { mergeInlineTransaction } from 'src/domain/spending/table'
 import { formatMoney } from 'src/domain/budget/format'
 import { findCurrentPeriodId, periodBounds, todayIso } from 'src/domain/budget/periods'
 import {
@@ -138,10 +139,14 @@ import {
     isUnreviewedTransaction,
 } from 'src/domain/spending/calc'
 import { createSpendingId } from 'src/domain/spending/defaults'
+import {
+    normalizeSpendingTransaction,
+    resolveSpendingLabels,
+    spendingV2PersistedFields,
+} from 'src/domain/spending/normalize'
 import type {
     SpendingArticle,
-    SpendingDecision,
-    SpendingPartAction,
+    SpendingBudgetEffect,
     SpendingTransactionData,
     SpendingViewMode,
 } from 'src/domain/spending/types'
@@ -190,6 +195,16 @@ const settingsOpen = ref(false)
 const reveal = ref(false)
 const journalView = ref(readView())
 const journalFilter = computed(() => settingsRef.value.journalFilter)
+const rules = computed(() => settingsRef.value.rules ?? [])
+const financialAccounts = computed(() => settingsRef.value.financialAccounts ?? [])
+const availableLabels = computed(() => {
+    const names = new Set<string>()
+    for (const tx of transactions.value) {
+        for (const label of resolveSpendingLabels(tx, rules.value)) names.add(label.name)
+    }
+    for (const label of settingsRef.value.journalFilter?.labels ?? []) names.add(label)
+    return [...names].sort((a, b) => a.localeCompare(b, 'ru'))
+})
 
 const directory = useExpenseAccounts()
 const dialog = ref<InstanceType<typeof ExpenseAccountDialog>>()
@@ -197,7 +212,7 @@ const manualOpen = ref(false)
 const creatingManual = ref(false)
 const editorOpen = ref(false)
 const editingTransaction = ref<SpendingTransactionData | null>(null)
-const editorAction = ref<SpendingPartAction | 'split' | null>(null)
+const editorAction = ref<SpendingBudgetEffect | 'split' | null>(null)
 
 const accounts = directory.accounts
 const selectedAccountIds = computed(() =>
@@ -223,18 +238,23 @@ const primaryAccountId = computed(() => {
     return activeAccounts.value.find(p => p.id === defaultAccount.value)?.id
 })
 const savingSettings = ref(false)
-const applySettings = async ({ view, filter, primary }: JournalSettings) => {
+const applySettings = async ({ view, filter, primary, rules: nextRules }: JournalSettings) => {
     if (savingSettings.value) return
-    const previous = journalFilter.value
-    if (filter) {
+    const previousFilter = journalFilter.value
+    const previousRules = rules.value
+    if (filter || nextRules) {
         savingSettings.value = true
         try {
-            settingsRef.value.journalFilter = filter
+            if (filter) settingsRef.value.journalFilter = filter
+            if (nextRules) settingsRef.value.rules = nextRules
             await nextTick()
             await settingsRef.flush()
         } catch {
-            settingsRef.ignoreValuesUpdates(() => { settingsRef.value.journalFilter = previous })
-            $q.notify({ type: 'negative', message: 'Не удалось сохранить фильтры. Обновите страницу и повторите попытку.' })
+            settingsRef.ignoreValuesUpdates(() => {
+                settingsRef.value.journalFilter = previousFilter
+                settingsRef.value.rules = previousRules
+            })
+            $q.notify({ type: 'negative', message: 'Не удалось сохранить настройки. Обновите страницу и повторите попытку.' })
             return
         } finally {
             savingSettings.value = false
@@ -277,7 +297,7 @@ const summary = computed(() => calcSpendingSummary(transactions.value, accounts.
 const periodRows = computed(() => listSpendingJournal(transactions.value, {
     from: fromDate.value || undefined, to: toDate.value || undefined,
 }))
-const visibleRows = computed(() => periodRows.value.filter(tx => !hiddenInJournal(tx, journalFilter.value)))
+const visibleRows = computed(() => periodRows.value.filter(tx => !hiddenInJournal(tx, journalFilter.value, rules.value)))
 const hiddenCount = computed(() => periodRows.value.length - visibleRows.value.length)
 watch([fromDate, toDate, statusFilter, viewMode, journalFilter], () => { reveal.value = false })
 const journalTransactions = computed(() => {
@@ -374,48 +394,68 @@ useLedgerChanges(id => id.startsWith('spending_tx:'), async () => {
 }, () => $q.notify({ type: 'negative', message: 'Не удалось обновить операции. Перезагрузите страницу.' }))
 // Соседние ячейки могут измениться до ответа PouchDB. Всегда пишем с последней ревизией.
 let pending = Promise.resolve()
-const persistDecision = (transaction: SpendingTransactionData, decision: SpendingDecision,
-    comment = transaction.comment, remember = true, bank?: BankChoice) => {
+const buildPersistedDoc = (doc: SpendingTransactionDBData, updated: SpendingTransactionData): SpendingTransactionDBData => {
+    const base: Record<string, unknown> = { ...doc }
+    if (!base.legacy && (base.kind !== undefined || base.decision !== undefined || base.route !== undefined
+        || base.bankId !== undefined || base.bankName !== undefined)) {
+        const legacy: Record<string, unknown> = {}
+        if (base.kind !== undefined) legacy.kind = base.kind
+        if (base.route !== undefined) legacy.route = base.route
+        if (base.bankId !== undefined) legacy.bankId = base.bankId
+        if (base.bankName !== undefined) legacy.bankName = base.bankName
+        if (base.decision !== undefined) legacy.decision = JSON.parse(JSON.stringify(base.decision))
+        base.legacy = legacy
+    }
+    delete base.kind
+    delete base.route
+    delete base.bankId
+    delete base.bankName
+    delete base.decision
+    const persisted = spendingV2PersistedFields(updated)
+    const next = { ...base, ...persisted, updated_at: new Date().toISOString() } as SpendingTransactionDBData
+    if (!('effect' in persisted)) delete (next as unknown as Record<string, unknown>).effect
+    if (updated.comment === undefined) delete (next as unknown as Record<string, unknown>).comment
+    else next.comment = updated.comment
+    return next
+}
+const persistUpdated = (baseTx: SpendingTransactionData, updated: SpendingTransactionData,
+    remember = true): Promise<boolean> => {
     const db = app.userDb!
     const save = pending.then(async () => {
-        const doc = transactions.value.find(item => item.id === transaction.id)
+        const doc = transactions.value.find(item => item.id === updated.id)
         if (!doc) return false
-        const updated = { ...doc, decision, updated_at: new Date().toISOString() }
-        if (bank || !remember) {
-            delete updated.bankId
-            delete updated.bankName
-            Object.assign(updated, bankFields(bank ?? transaction))
-        }
-        if (remember && transaction !== doc) {
-            updated.decision = mergeInlineDecision(transaction.decision, decision, doc.decision)
-        }
-        if (!remember || comment !== transaction.comment) {
-            if (comment !== undefined) updated.comment = comment
-            else delete updated.comment
-        }
+        const nextTx = remember && baseTx !== doc
+            ? mergeInlineTransaction(baseTx, updated, doc)
+            : updated
+        const nextDoc = buildPersistedDoc(doc, nextTx)
         try {
-            const result = await db.saveSpendingTransaction(updated)
-            const index = transactions.value.findIndex(item => item.id === transaction.id)
+            const result = await db.saveSpendingTransaction(nextDoc)
+            const index = transactions.value.findIndex(item => item.id === updated.id)
             if (index < 0) return false
-            transactions.value[index] = { ...updated, _rev: result.rev }
+            transactions.value[index] = { ...nextDoc, _rev: result.rev }
             lastEdit.value = remember ? doc : undefined
             return true
         } catch (error) {
-            console.error('Не удалось сохранить решение по операции:', error)
-            $q.notify({ type: 'negative', message: 'Не удалось сохранить решение' })
+            console.error('Не удалось сохранить операцию:', error)
+            $q.notify({ type: 'negative', message: 'Не удалось сохранить операцию' })
             return false
         }
     })
     pending = save.then(() => undefined)
     return save
 }
+const handleInlineSave = (baseTx: SpendingTransactionData, updated: SpendingTransactionData) =>
+    persistUpdated(baseTx, updated, true)
 const undo = async () => {
     await pending
     const previous = lastEdit.value
-    if (previous) await persistDecision(previous, previous.decision, previous.comment, false)
+    if (!previous) return
+    const current = transactions.value.find(item => item.id === previous.id)
+    if (!current) return
+    await persistUpdated(current, normalizeSpendingTransaction(previous), false)
 }
 
-const openEditor = async (transaction: SpendingTransactionData, action?: SpendingPartAction | 'split') => {
+const openEditor = async (transaction: SpendingTransactionData, action?: SpendingBudgetEffect | 'split') => {
     await pending
     editingTransaction.value = transactions.value.find(tx => tx.id === transaction.id) ?? transaction
     editorAction.value = action ?? null
@@ -424,10 +464,10 @@ const openEditor = async (transaction: SpendingTransactionData, action?: Spendin
 
 const openTransactionById = (transactionId: string) => {
     const transaction = transactions.value.find(item => item.id === transactionId)
-    if (transaction) openEditor(transaction)
+    if (transaction) void openEditor(transaction)
 }
 
-const handleSaveDecision = async (decision: SpendingDecision, comment: string, bank: BankChoice) => {
+const handleSaveTransaction = async (updated: SpendingTransactionData) => {
     if (!editingTransaction.value) return
     const transaction = editingTransaction.value
     const latest = transactions.value.find(t => t.id === transaction.id)
@@ -435,7 +475,7 @@ const handleSaveDecision = async (decision: SpendingDecision, comment: string, b
         $q.notify({ type: 'warning', message: 'Операция изменилась. Откройте её заново.' })
         return
     }
-    const saved = await persistDecision(transaction, decision, comment, true, bank)
+    const saved = await persistUpdated(transaction, updated, true)
     if (saved && editingTransaction.value === transaction) editorOpen.value = false
 }
 
@@ -537,7 +577,7 @@ onMounted(async () => {
                 (accrual < pulseIso(focus.value.from_date) || accrual > pulseIso(focus.value.to_date)))) throw new Error()
             if (breakdown && typeof query.transaction === 'string') {
                 const day = pulseDays(focus.value.accountId, [], transactions.value)[accrual]
-                if (day?.parts.some(part => part.id === query.transaction)) openTransactionById(query.transaction)
+                if (day?.parts.some(part => part.id === query.transaction)) void openTransactionById(query.transaction)
                 else $q.notify({ type: 'warning', message: 'Операция больше не входит в сумму дня' })
             }
         } catch {

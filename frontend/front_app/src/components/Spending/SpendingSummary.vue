@@ -191,7 +191,7 @@
                                 <div class="composition-item__meta">
                                     {{ formatShortDate(item.transactionDate) }}
                                     · банк <span class="money-blur">{{ formatSignedMoney(item.bankAmount) }}</span>
-                                    · {{ SPENDING_MOVEMENT_KIND_LABELS[item.kind] ?? item.kind }}
+                                    · {{ SPENDING_NATURE_LABELS[item.kind] ?? item.kind }}
                                 </div>
                             </div>
                             <div class="composition-item__amount money-blur">
@@ -213,7 +213,7 @@
                                 </div>
                                 <div class="composition-item__meta">
                                     {{ formatShortDate(part.part.accrualDate) }}
-                                    · {{ SPENDING_ACTION_LABELS[part.part.action] }}
+                                    · {{ SPENDING_EFFECT_LABELS[part.part.effect] }}
                                     · {{ part.part.accountId ? (accountNameById.get(part.part.accountId) ?? 'Счёт недоступен') : 'Без счёта' }}
                                     <template v-if="part.part.articleId"> · {{ articles.find(a => a.id === part.part.articleId)?.name }}</template>
                                     <template v-if="part.transactionComment"> · {{ part.transactionComment }}</template>
@@ -234,7 +234,7 @@
 import { computed, ref } from 'vue'
 import { formatMoney } from 'src/domain/budget/format'
 import { emptySpendingBucket } from 'src/domain/spending/calc'
-import { SPENDING_ACTION_LABELS, SPENDING_MOVEMENT_KIND_LABELS } from 'src/domain/spending/labels'
+import { SPENDING_EFFECT_LABELS, SPENDING_NATURE_LABELS } from 'src/domain/spending/labels'
 import type {
     SpendingSummary,
     SpendingSummaryBucket,

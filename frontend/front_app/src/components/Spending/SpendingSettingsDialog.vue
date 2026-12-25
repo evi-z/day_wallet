@@ -38,13 +38,28 @@
                 </template>
                 <template v-else-if="tab === 'filter'">
                     <section>
-                        <h3><SpendingColumnLabel label="Скрывать по типу движения"
+                        <h3><SpendingColumnLabel label="Скрывать по банковской природе"
                             hint="Операция скрывается, если подходит хотя бы под одно правило. Фильтры действуют только в таблице «Все» и сохраняются в аккаунте." /></h3>
                         <div class="chips">
-                            <button v-for="kind in kinds" :key="kind" :aria-pressed="filter.kinds.includes(kind)" @click="toggle(kind)">
-                                <q-icon :name="'sym_o_' + (kind === 'external_transfer' ? 'compare_arrows' : movement({ kind, amount: -1 }).icon)" size="16px" />
-                                {{ kind === 'card_top_up' ? 'Автопополнение' : labels[kind] }}
+                            <button v-for="nature in natures" :key="nature" :aria-pressed="(filter.natures ?? []).includes(nature)" @click="toggleNature(nature)">
+                                <q-icon :name="'sym_o_' + movement({ id: '', date: '', title: '', amount: -1, currency: 'RUB', nature }).icon" size="16px" />
+                                {{ natureLabels[nature] }}
                             </button>
+                        </div>
+                    </section>
+                    <section>
+                        <h3>Скрывать по бюджетному эффекту</h3>
+                        <div class="choices">
+                            <q-checkbox v-for="effect in effects" :key="effect" dense v-model="filter.effects" :val="effect"
+                                :label="effectLabels[effect]" />
+                        </div>
+                    </section>
+                    <section v-if="availableLabels.length">
+                        <h3><SpendingColumnLabel label="Скрывать по метке"
+                            hint="Метки и правила не меняют бюджетный эффект и итоги." /></h3>
+                        <div class="choices">
+                            <q-checkbox v-for="label in availableLabels" :key="label" dense v-model="filter.labels" :val="label"
+                                :label="label" />
                         </div>
                     </section>
                     <section>
@@ -60,13 +75,6 @@
                             </select>
                         </div>
                         <small v-if="invalid" class="text-negative">Введите сумму больше нуля, с точностью до копейки.</small>
-                    </section>
-                    <section>
-                        <h3>Скрывать по решению</h3>
-                        <div class="choices">
-                            <q-checkbox dense v-model="filter.decisions" val="transfer" label="Перевод себе" />
-                            <q-checkbox dense v-model="filter.decisions" val="ignore" label="Не учитывать" />
-                        </div>
                     </section>
                     <section>
                         <q-checkbox dense v-model="filter.keepReview" label="Всегда показывать неразобранные операции" />
@@ -87,7 +95,7 @@
                         </div>
                     </div>
                 </template>
-                <template v-else>
+                <template v-else-if="tab === 'accounting'">
                     <section>
                         <h3><SpendingColumnLabel label="Счёт для новых расходов"
                             hint="Подставляется при выборе расхода или компенсации. В каждой операции его можно изменить." /></h3>
@@ -104,13 +112,39 @@
                         </div>
                     </section>
                 </template>
+                <template v-else>
+                    <section>
+                        <h3>Правила меток</h3>
+                        <p class="rules-hint">
+                            Правило добавляет метку по банковской природе и точным названиям сторон. Оно не связывает счета
+                            по имени и не меняет бюджетный эффект.
+                        </p>
+                        <div class="rules-list">
+                            <div v-for="rule in ruleDraft" :key="rule.id" class="rule-card">
+                                <div class="rule-row">
+                                    <q-checkbox dense v-model="rule.enabled" label="Включено" />
+                                    <q-input v-model="rule.label" dense outlined label="Текст метки" class="rule-label" />
+                                    <q-btn flat round dense size="sm" icon="sym_o_delete" color="grey-7" aria-label="Удалить правило"
+                                        @click="removeRule(rule.id)" />
+                                </div>
+                                <div class="rule-row">
+                                    <q-select v-model="rule.match.nature" :options="ruleNatureOptions" emit-value map-options dense outlined
+                                        label="Банковская природа" class="rule-nature" clearable />
+                                    <q-input v-model="rule.match.fromName" dense outlined label="Откуда (точно)" class="rule-name" />
+                                    <q-input v-model="rule.match.toName" dense outlined label="Куда (точно)" class="rule-name" />
+                                </div>
+                            </div>
+                        </div>
+                        <q-btn flat dense no-caps color="primary" icon="sym_o_add" label="Добавить правило" @click="addRule" />
+                    </section>
+                </template>
             </div>
             <footer>
                 <q-btn flat no-caps dense label="Сбросить раздел" @click="reset" />
                 <q-space />
                 <q-btn v-close-popup flat no-caps label="Отмена" />
                 <q-btn unelevated no-caps color="primary" label="Применить" :disable="invalid" :loading="saving"
-                    @click="emit('apply', { view, filter: changedFilter, primary })" />
+                    @click="emitApply" />
             </footer>
         </q-card>
     </q-dialog>
@@ -118,12 +152,24 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { defaultJournalFilter } from 'src/domain/spending/defaults'
+import { createSpendingId, defaultJournalFilter, defaultSpendingRules, normalizeJournalFilter } from 'src/domain/spending/defaults'
 import { hiddenInJournal, parseSpendingAmount } from 'src/domain/spending/calc'
-import { SPENDING_MOVEMENT_KINDS as kinds, SPENDING_MOVEMENT_KIND_LABELS as labels } from 'src/domain/spending/labels'
+import {
+    SPENDING_EFFECTS as effects,
+    SPENDING_EFFECT_LABELS as effectLabels,
+    SPENDING_NATURES as natures,
+    SPENDING_NATURE_LABELS as natureLabels,
+} from 'src/domain/spending/labels'
 import { movement } from 'src/domain/spending/presentation'
 import { optionalColumns } from 'src/domain/spending/table'
-import type { ExpenseAccount, JournalFilter, SpendingMovementKind, SpendingTransactionData } from 'src/domain/spending/types'
+import type {
+    ExpenseAccount,
+    JournalFilter,
+    SpendingBudgetEffect,
+    SpendingNature,
+    SpendingRule,
+    SpendingTransactionData,
+} from 'src/domain/spending/types'
 import { defaultView, type JournalSettings, type JournalView } from 'src/domain/spending/view'
 import { formatShortDate, formatSignedMoney } from './format'
 import SpendingColumnLabel from './SpendingColumnLabel.vue'
@@ -136,40 +182,68 @@ const props = defineProps<{
     primary?: string
     accounts: ExpenseAccount[]
     rows: SpendingTransactionData[]
+    rules?: SpendingRule[]
+    labels?: string[]
 }>()
 const emit = defineEmits<{ close: [], apply: [settings: JournalSettings], accounts: [], articles: [] }>()
-const tabs = { view: 'Отображение', filter: 'Фильтрация', accounting: 'Учёт' }
+const tabs = { view: 'Отображение', filter: 'Фильтрация', accounting: 'Учёт', rules: 'Правила' }
 const tab = ref<keyof typeof tabs>('view')
 const view = ref({ ...props.view, visible: { ...props.view.visible } })
 const primary = ref(props.primary ?? '')
-const filter = ref<JournalFilter>(props.filter ? {
-    ...props.filter, kinds: [...props.filter.kinds], decisions: [...props.filter.decisions],
-} : defaultJournalFilter())
+const normalizedFilter = normalizeJournalFilter(props.filter)
+const filter = ref<JournalFilter>({
+    ...normalizedFilter,
+    natures: normalizedFilter.natures ?? [],
+    effects: normalizedFilter.effects ?? [],
+    labels: normalizedFilter.labels ?? [],
+})
 const byAmount = ref(!!props.filter?.amount)
 const amount = ref(String(props.filter?.amount?.limit ?? 15))
 const direction = ref<NonNullable<JournalFilter['amount']>['direction']>(props.filter?.amount?.direction ?? 'both')
 const limit = computed(() => parseSpendingAmount(amount.value))
 const invalid = computed(() => byAmount.value && !(Number(limit.value) > 0))
 const rules = computed<JournalFilter>(() => ({
-    kinds: filter.value.kinds, decisions: filter.value.decisions, keepReview: filter.value.keepReview,
+    natures: [...(filter.value.natures ?? [])],
+    effects: [...(filter.value.effects ?? [])],
+    labels: [...(filter.value.labels ?? [])],
+    keepReview: filter.value.keepReview,
     ...(byAmount.value && !invalid.value ? { amount: { limit: limit.value!, direction: direction.value } } : {}),
 }))
 const initialFilter = JSON.stringify(rules.value)
 const changedFilter = computed(() => JSON.stringify(rules.value) === initialFilter ? undefined : rules.value)
 const expanded = ref(false)
-const hidden = computed(() => props.rows.filter(tx => hiddenInJournal(tx, rules.value)))
-const counts = computed(() => kinds.flatMap(kind => {
-    const count = hidden.value.filter(tx => tx.kind === kind).length
-    return count ? [labels[kind] + ' · ' + count] : []
+const hidden = computed(() => props.rows.filter(tx => hiddenInJournal(tx, rules.value, props.rules)))
+const counts = computed(() => natures.flatMap(nature => {
+    const count = hidden.value.filter(tx => (tx.nature ?? 'other') === nature).length
+    return count ? [natureLabels[nature] + ' · ' + count] : []
 }).join('   /   '))
-function toggle(kind: SpendingMovementKind) {
-    const list = filter.value.kinds
-    if (list.includes(kind)) list.splice(list.indexOf(kind), 1)
-    else list.push(kind)
+
+const ruleDraft = ref<SpendingRule[]>(JSON.parse(JSON.stringify(props.rules ?? [])) as SpendingRule[])
+const initialRules = JSON.stringify(ruleDraft.value)
+const availableLabels = computed(() => [...new Set(props.labels ?? [])].sort((a, b) => a.localeCompare(b, 'ru')))
+const ruleNatureOptions = natures.map(nature => ({ label: natureLabels[nature], value: nature }))
+
+function toggleNature(nature: SpendingNature) {
+    const list = filter.value.natures ??= []
+    if (list.includes(nature)) list.splice(list.indexOf(nature), 1)
+    else list.push(nature)
+}
+function addRule() {
+    ruleDraft.value.push({
+        id: createSpendingId('rule'),
+        name: 'Новое правило',
+        enabled: true,
+        match: { nature: 'transfer' },
+        label: '',
+    })
+}
+function removeRule(id: string) {
+    ruleDraft.value = ruleDraft.value.filter(rule => rule.id !== id)
 }
 function reset() {
     if (tab.value === 'view') view.value = defaultView()
     else if (tab.value === 'accounting') primary.value = ''
+    else if (tab.value === 'rules') ruleDraft.value = defaultSpendingRules()
     else {
         filter.value = defaultJournalFilter()
         byAmount.value = false
@@ -178,14 +252,26 @@ function reset() {
         expanded.value = false
     }
 }
+function emitApply() {
+    const nextRules = JSON.stringify(ruleDraft.value) === initialRules ? undefined : ruleDraft.value.map(rule => ({
+        ...rule,
+        label: rule.label.trim(),
+        match: {
+            ...(rule.match.nature ? { nature: rule.match.nature as SpendingNature } : {}),
+            ...(rule.match.fromName?.trim() ? { fromName: rule.match.fromName.trim() } : {}),
+            ...(rule.match.toName?.trim() ? { toName: rule.match.toName.trim() } : {}),
+        },
+    })).filter(rule => rule.label)
+    emit('apply', { view: view.value, filter: changedFilter.value, primary: primary.value, ...(nextRules ? { rules: nextRules } : {}) })
+}
 </script>
 
 <style scoped lang="scss">
 .journal-settings {
-    width: 570px; max-width: 96vw; max-height: 92vh; display: flex; flex-direction: column;
+    width: 600px; max-width: 96vw; max-height: 92vh; display: flex; flex-direction: column;
     border-radius: 14px; color: #233f39; font-size: 13px;
 }
-header, nav, footer, .choices, .chips, .limit, .chips button, .preview button {
+header, nav, footer, .choices, .chips, .limit, .chips button, .preview button, .rule-row {
     display: flex; align-items: center;
 }
 header, nav, footer { flex: none; }
@@ -218,6 +304,14 @@ small { display: block; color: #647975; font-size: 12px; line-height: 1.55; }
 .preview button:disabled { cursor: default; }
 .examples { max-height: 155px; overflow: auto; margin-top: 8px; }
 .examples > div { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; border-top: 1px solid #dce9e4; padding: 5px 0; }
+.rules-hint { margin: 0 0 10px; color: #647975; font-size: 12px; line-height: 1.5; }
+.rules-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.rule-card { border: 1px solid #e1e9e7; border-radius: 9px; padding: 8px 10px; background: #fbfcfc; }
+.rule-row { gap: 8px; align-items: flex-start; }
+.rule-row + .rule-row { margin-top: 6px; }
+.rule-label { flex: 1 1 auto; min-width: 0; }
+.rule-nature { flex: 0 0 170px; }
+.rule-name { flex: 1 1 0; min-width: 0; }
 footer { padding: 12px 18px; gap: 6px; border-top: 1px solid #e0e9e6; }
 footer :deep(.q-btn) { font-size: 13px; }
 footer :deep(.q-btn:first-child) { color: #637974; }
@@ -233,6 +327,8 @@ footer :deep(.q-btn:first-child) { color: #637974; }
     section { padding: 12px 0; }
     footer { gap: 2px; padding: 10px; }
     footer :deep(.q-btn) { padding-inline: 6px; font-size: 12px; }
+    .rule-row { flex-wrap: wrap; }
+    .rule-nature, .rule-name { flex: 1 1 100%; }
 }
 @media (max-width: 375px) {
     .inclusive { font-size: 0; }

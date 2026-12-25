@@ -35,9 +35,9 @@
                     </div>
                     <template v-if="version.type === 'spending_transaction'">
                         <div>{{ version.date }} · {{ version.title }} · <span class="money-blur">{{ formatMoney(version.amount ?? 0) }}</span></div>
-                        <div v-for="(part,i) in transaction(version).decision.parts" :key="i" class="text-caption">
+                        <div v-for="(part,i) in parts(version)" :key="i" class="text-caption">
                             {{ part.accrualDate }} · {{ names.get(part.accountId ?? '') ?? part.accountId ?? 'Без счёта' }}
-                            · {{ part.action === 'compensation' ? 'Компенсация' : part.action === 'expense' ? 'Расход' : 'Поступление' }}
+                            · {{ SPENDING_EFFECT_LABELS[part.effect] }}
                             · <strong class="money-blur">{{ formatMoney(part.amount) }}</strong>
                         </div>
                     </template>
@@ -59,6 +59,8 @@ import { useQuasar } from 'quasar'
 import { canChooseVersion, conflicts, keepVersion } from 'src/services/database/conflicts'
 import { formatMoney } from 'src/domain/budget/format'
 import type { SyncRevision } from 'src/domain/pulseFacts'
+import { normalizeSpendingTransaction, spendingTransactionParts } from 'src/domain/spending/normalize'
+import { SPENDING_EFFECT_LABELS } from 'src/domain/spending/labels'
 import type { SpendingTransactionData } from 'src/domain/spending/types'
 import app from 'src/services/app'
 
@@ -67,6 +69,7 @@ const saving = ref(false)
 const $q = useQuasar()
 const names = ref(new Map<string, string>())
 const transaction = (v: SyncRevision) => v as unknown as SpendingTransactionData
+const parts = (v: SyncRevision) => spendingTransactionParts(normalizeSpendingTransaction(transaction(v)))
 const adjustmentKind = (kind?: string) => kind === 'carryover' ? 'перенос остатка' : kind === 'reconcile' ? 'сверка остатка' : 'ручная'
 const groups = computed(() => {
     const map = new Map<string, SyncRevision[]>()

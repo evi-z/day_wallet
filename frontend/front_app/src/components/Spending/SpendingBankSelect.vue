@@ -26,9 +26,9 @@ import { computed } from 'vue'
 import type { SpendingBank } from 'src/domain/spending/types'
 import { banks, type BankChoice } from './banks'
 
-const props = defineProps<{ external: boolean }>()
+const props = defineProps<{ external: boolean, label?: string }>()
 const model = defineModel<BankChoice>({ required: true })
-const label = computed(() => (props.external ? 'Банк контрагента' : 'Банк операции') + ' · необязательно')
+const label = computed(() => props.label ?? ((props.external ? 'Банк контрагента' : 'Банк операции') + ' · необязательно'))
 const selected = computed(() => banks.find(b => b.value === model.value.bankId))
 const options = [
     { value: 'none', label: 'Не указывать', icon: 'sym_o_remove' },

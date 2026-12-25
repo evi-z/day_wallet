@@ -31,13 +31,22 @@ export const selectedExpenseAccountIds = (accounts: ExpenseAccount[], ids?: stri
 export type ExpenseAccountReference = {
     type?: string
     accountId?: string
-    decision?: { parts?: { accountId?: string, pocketId?: string }[] }
+    parts?: unknown[]
+    decision?: { parts?: unknown[] }
+}
+
+const partAccountId = (part: unknown): string | undefined => {
+    if (!part || typeof part !== 'object') return undefined
+    const value = part as { accountId?: unknown, pocketId?: unknown }
+    if (typeof value.accountId === 'string') return value.accountId
+    if (typeof value.pocketId === 'string') return value.pocketId
+    return undefined
 }
 
 export function expenseAccountInUse(id: string, docs: ExpenseAccountReference[]) {
+    const uses = (parts?: unknown[]) => (parts ?? []).some(part => partAccountId(part) === id)
     return docs.some(doc => {
         if (doc.type === 'document' || doc.type === 'pulse_fact') return doc.accountId === id
-        return doc.type === 'spending_transaction' &&
-            doc.decision?.parts?.some(part => (part.accountId ?? part.pocketId) === id)
+        return doc.type === 'spending_transaction' && (uses(doc.parts) || uses(doc.decision?.parts))
     })
 }

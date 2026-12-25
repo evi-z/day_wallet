@@ -13,14 +13,14 @@
         </div>
         <q-markup-table ref="grid" flat dense separator="none" class="book" :style="{ '--min': minWidth + 'px' }">
             <colgroup>
-                <col><col style="width: clamp(118px, 8vw, 145px)"><col v-if="prefs.visible.kind" style="width: clamp(137px, 10vw, 182px)">
+                <col><col style="width: clamp(118px, 8vw, 145px)"><col v-if="prefs.visible.nature" style="width: clamp(137px, 10vw, 182px)">
                 <col style="width: clamp(139px, 9vw, 164px)"><col style="width: clamp(130px, 9vw, 170px)">
                 <col v-if="prefs.visible.article" style="width: clamp(125px, 10vw, 190px)">
                 <col v-if="prefs.visible.date" style="width: 111px">
                 <col v-if="prefs.visible.comment" style="width: clamp(128px, 13vw, 340px)"><col style="width: 36px">
             </colgroup>
             <thead><tr>
-                <th>Операция</th><th class="text-right">Сумма банка</th><th v-if="prefs.visible.kind">Тип движения</th>
+                <th>Операция</th><th class="text-right">Сумма банка</th><th v-if="prefs.visible.nature">Банковская природа</th>
                 <th>Учёт</th><th>Счёт</th><th v-if="prefs.visible.article">Статья</th>
                 <th v-if="prefs.visible.date">Дата зачёта</th><th v-if="prefs.visible.comment">Комментарий</th><th aria-label="Действия" />
             </tr></thead>
@@ -40,7 +40,7 @@
                 <template v-if="!closed.has(day.date)">
                     <SpendingTableRow v-for="tx in day.items" :key="tx.id" :tx="tx" :articles="articles" :create-article="createArticle"
                         :visible="prefs.visible" :bank-display="prefs.bankDisplay"
-                        :accounts="accounts" :primary="primary" :create-account="createAccount"
+                        :accounts="accounts" :primary="primary" :create-account="createAccount" :rules="rules"
                         @edit="edit" @focus="focusRow" @save="save" />
                     <tr class="subtotal"><td :colspan="span">
                         <div class="totals">
@@ -70,7 +70,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { groupDays } from 'src/domain/spending/table'
 import type { SpendingSummary } from 'src/domain/spending/calc'
 import { isUnreviewedTransaction } from 'src/domain/spending/calc'
-import type { SpendingTransactionData as Tx, SpendingArticle, SpendingDecision, ExpenseAccount } from 'src/domain/spending/types'
+import type { SpendingTransactionData as Tx, SpendingArticle, ExpenseAccount, SpendingRule } from 'src/domain/spending/types'
 import { formatMoney } from 'src/domain/budget/format'
 import { formatShortDate, formatSignedMoney } from './format'
 import type { JournalView } from 'src/domain/spending/view'
@@ -88,18 +88,19 @@ const props = defineProps<{
     emptyText: string
     filtered: boolean
     undoable: boolean
+    rules?: SpendingRule[]
 }>()
 const emit = defineEmits<{
     focus: [id: string]
     edit: [tx: Tx, action?: 'split']
-    save: [tx: Tx, decision: SpendingDecision, comment?: string]
+    save: [base: Tx, updated: Tx]
     undo: []
 }>()
 
 const span = computed(() => 5 + Object.values(props.prefs.visible).filter(Boolean).length)
 const minWidth = computed(() => {
     const v = props.prefs.visible
-    return 610 + (v.kind ? 137 : 0) + (v.article ? 125 : 0) + (v.date ? 111 : 0) + (v.comment ? 128 : 0)
+    return 610 + (v.nature ? 137 : 0) + (v.article ? 125 : 0) + (v.date ? 111 : 0) + (v.comment ? 128 : 0)
 })
 const closed = ref(new Set<string>())
 const days = computed(() => groupDays(props.rows, props.summary, props.prefs.desc, props.filtered))
@@ -131,7 +132,7 @@ const jump = async () => {
     button?.focus({ preventScroll: true })
 }
 const edit = (tx: Tx, action?: 'split') => emit('edit', tx, action)
-const save = (tx: Tx, decision: SpendingDecision, comment?: string) => emit('save',tx,decision,comment)
+const save = (base: Tx, updated: Tx) => emit('save', base, updated)
 </script>
 
 <style scoped lang="scss">

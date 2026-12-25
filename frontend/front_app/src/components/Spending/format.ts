@@ -1,6 +1,7 @@
 import { formatMoney } from 'src/domain/budget/format'
-import { SPENDING_ACTION_LABELS } from 'src/domain/spending/labels'
+import { SPENDING_EFFECT_LABELS } from 'src/domain/spending/labels'
 import { roundSpendingMoney } from 'src/domain/spending/calc'
+import { normalizeSpendingTransaction, spendingPartEffect } from 'src/domain/spending/normalize'
 import type {
     SpendingPart,
     SpendingTransactionData,
@@ -40,9 +41,10 @@ export const formatDayShort = (iso?: string): string => {
 
 export const decisionMismatchText = (
     transaction: SpendingTransactionData,
-    parts: SpendingPart[] = transaction.decision?.parts ?? [],
+    parts: SpendingPart[] = normalizeSpendingTransaction(transaction).parts ?? [],
 ): string => {
-    const bank = formatSignedMoney(transaction.amount)
-    const actions = [...new Set(parts.map(part => SPENDING_ACTION_LABELS[part.action]))].join(', ')
-    return `Банковская сумма ${bank}, а решение «${actions}» противоположно банковскому знаку. Покажем обе величины; проверьте, не учтена ли вторая сторона перевода.`
+    const normalized = normalizeSpendingTransaction(transaction)
+    const bank = formatSignedMoney(normalized.amount)
+    const effects = [...new Set(parts.map(part => SPENDING_EFFECT_LABELS[spendingPartEffect(part)]))].join(', ')
+    return `Банковская сумма ${bank}, а решение «${effects}» противоположно банковскому знаку. Покажем обе величины; проверьте, не учтена ли вторая сторона перевода.`
 }
