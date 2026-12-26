@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="35 36 448 448">
+  <defs>
+    <linearGradient id="body3" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#217950"/>
+      <stop offset="0.5" stop-color="#14553C"/>
+      <stop offset="1" stop-color="#10412F"/>
+    </linearGradient>
+    <linearGradient id="wedgeUpper3" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#1A553B"/>
+      <stop offset="0.5" stop-color="#2F8058"/>
+      <stop offset="1" stop-color="#55AD77"/>
+    </linearGradient>
+    <linearGradient id="wedgeLower3" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#154834"/>
+      <stop offset="0.55" stop-color="#256F4C"/>
+      <stop offset="1" stop-color="#3A8B60"/>
+    </linearGradient>
+    <linearGradient id="clasp3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#49A36F"/>
+      <stop offset="1" stop-color="#1B6144"/>
+    </linearGradient>
+  </defs>
+
+  <g id="cards3">
+    <path d="M 97 156 L 319 72 Q 333 67 338 81 L 347 106 L 98 160 Z" fill="url(#wedgeUpper3)" stroke="#57AE84" stroke-opacity="0.42" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M 167 173 L 373 128 Q 386 125 389 139 L 396 177 H 167 Z" fill="url(#wedgeLower3)" stroke="#2F7C5E" stroke-opacity="0.55" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+
+  <g id="body3-layer">
+    <path d="M 72 202 H 384 Q 434 202 434 244 V 388 Q 434 442 380 442 H 100 Q 46 442 46 384 V 222 Q 46 202 72 202 Z" fill="url(#body3)" stroke="#327F5B" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+
+  <g id="clasp3-layer">
+    <path d="M 298 270 H 460 Q 472 270 472 282 V 350 Q 472 362 460 362 H 298 A 46 46 0 0 1 298 270 Z" fill="url(#clasp3)" stroke="#48B07C" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="316" cy="316" r="23" fill="#0B3326"/>
+  </g>
+</svg>
